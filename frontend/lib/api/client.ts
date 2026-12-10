@@ -515,6 +515,25 @@ export type EventMyRegistrationPage = components["schemas"]["MyRegistrationPage"
 export type EventRegistrationPage = components["schemas"]["RegistrationPage"];
 export type EventRegistrationRead = components["schemas"]["RegistrationRead"];
 
+export interface MentorshipFileRead {
+  id: string;
+  mentorship_id: string;
+  file_id: string;
+  file_name: string;
+  kind: string;
+  mime_type: string;
+  byte_size: number;
+  shared_by: string | null;
+  shared_by_name: string | null;
+  created_at: string;
+}
+
+export interface MentorshipFilePage {
+  items: MentorshipFileRead[];
+  total: number;
+  agreement_signed: boolean;
+}
+
 // Startup/member read-only view of published opportunities.
 export interface PublicOpportunityRead {
   id: string;
@@ -5189,6 +5208,28 @@ export const api = {
 
     get: (opportunityId: string, signal?: AbortSignal) =>
       apiRequest<PublicOpportunityRead>(`/opportunities/${opportunityId}`, { method: "GET", signal }),
+  },
+
+  /** Mentorship-scoped shared files (gated on signed agreement for mentors). */
+  mentorshipFiles: {
+    list: (mentorshipId: string, signal?: AbortSignal) =>
+      apiRequest<MentorshipFilePage>(`/mentorships/${mentorshipId}/files`, { method: "GET", signal }),
+
+    share: (mentorshipId: string, fileId: string) =>
+      apiRequest<MentorshipFileRead>(`/mentorships/${mentorshipId}/files`, {
+        method: "POST",
+        body: { file_id: fileId },
+      }),
+
+    unshare: (mentorshipId: string, shareId: string) =>
+      apiRequest<void>(`/mentorships/${mentorshipId}/files/${shareId}`, { method: "DELETE" }),
+
+    downloadUrl: (mentorshipId: string, shareId: string, inline = false) =>
+      apiRequest<FileDownloadRead>(`/mentorships/${mentorshipId}/files/${shareId}/download-url`, {
+        method: "POST",
+        query: { inline },
+        body: {},
+      }).then((result) => ({ ...result, url: browserStorageUrl(result.url) })),
   },
 
   /**

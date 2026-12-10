@@ -88,6 +88,7 @@ from app.routers import (
     mentor,
     mentor_workspace,
     mentorship,
+    mentorship_files,
     metrics,
     milestones,
     offers,
@@ -308,6 +309,7 @@ def create_app() -> FastAPI:
     app.include_router(mentorship.router, prefix=settings.API_V1_PREFIX)
     app.include_router(mentorship.org_router, prefix=settings.API_V1_PREFIX)
     app.include_router(mentorship.mentor_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(mentorship_files.router, prefix=settings.API_V1_PREFIX)
     # Step 8c: mentor weekly availability + the bookable-slot read.
     app.include_router(availability.router, prefix=settings.API_V1_PREFIX)
     app.include_router(availability.public_router, prefix=settings.API_V1_PREFIX)

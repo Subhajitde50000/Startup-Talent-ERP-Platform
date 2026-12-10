@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { api, ApiError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { StartupAgreementPanel } from '@/components/agreement-ui';
+import { MentorshipFilesPanel } from '@/components/mentorship/MentorshipFilesPanel';
 import {
   formatDate,
   formatInstant,
@@ -563,12 +564,11 @@ function WorkspaceContent({ mentorshipId }: { mentorshipId: string }) {
               value: 'files',
               label: 'Files',
               content: (
-                <EmptyState
-                  icon="documents"
-                  title="Shared documents"
-                  description="Access decks, pitch materials, and documents in your Startup Profile and Data Room."
-                  actionLabel="Open Startup Profile"
-                  actionHref="/startup/profile"
+                <MentorshipFilesPanel
+                  mentorshipId={m.id}
+                  role="startup"
+                  startupOrgId={m.startup_org_id}
+                  canShare={m.status === 'active' || m.status === 'paused'}
                 />
               ),
             },

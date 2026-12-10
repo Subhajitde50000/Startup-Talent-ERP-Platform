@@ -32,6 +32,7 @@ import {
   formatInstant,
 } from '@/lib/mentorship-labels';
 import { MentorshipWorkspaceSkeleton } from './loading';
+import { MentorshipFilesPanel } from '@/components/mentorship/MentorshipFilesPanel';
 
 function sessionBadgeVariant(status) {
   if (status === 'completed' || status === 'confirmed' || status === 'live') return 'green';
@@ -548,10 +549,10 @@ function MentorshipWorkspaceContent() {
                   )}
 
                   {workspaceTab === 'Files' && (
-                    <EmptyState
-                      icon="documents"
-                      title="Startup documents"
-                      description="Shared documents are not available here yet."
+                    <MentorshipFilesPanel
+                      mentorshipId={mentorship.id}
+                      role="mentor"
+                      canShare={mentorship.status === 'active' || mentorship.status === 'paused'}
                     />
                   )}
                 </Card>
