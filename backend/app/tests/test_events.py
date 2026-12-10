@@ -402,6 +402,7 @@ async def test_event_banner_upload_and_visibility(client: AsyncClient, db_sessio
 
     host = await make_host(db_session, "investor_banner@test.in", role=UserRole.investor)
     await make_user(db_session, "founder_banner@test.in", roles=(UserRole.startup,))
+    now = datetime.now(UTC)
     banner = File(
         id=uuid.uuid4(),
         owner_org_id=None,
@@ -411,9 +412,12 @@ async def test_event_banner_upload_and_visibility(client: AsyncClient, db_sessio
         storage_key=f"personal/{host.id}/banner.png",
         mime_type="image/png",
         byte_size=1024,
+        checksum_sha256="a" * 64,
         scan_status="clean",
         upload_status="ready",
-        upload_expires_at=datetime.now(UTC) + timedelta(hours=1),
+        scanned_at=now,
+        confirmed_at=now,
+        upload_expires_at=now + timedelta(hours=1),
     )
     db_session.add(banner)
     await db_session.commit()
@@ -463,7 +467,8 @@ async def test_event_banner_rejects_foreign_or_invalid_file(
 
     host = await make_host(db_session, "investor_b2@test.in", role=UserRole.investor)
     other = await make_user(db_session, "other_b2@test.in", roles=(UserRole.startup,))
-    exp = datetime.now(UTC) + timedelta(hours=1)
+    now = datetime.now(UTC)
+    exp = now + timedelta(hours=1)
     foreign = File(
         id=uuid.uuid4(),
         owner_org_id=None,
@@ -473,8 +478,11 @@ async def test_event_banner_rejects_foreign_or_invalid_file(
         storage_key=f"personal/{other.id}/foreign.png",
         mime_type="image/png",
         byte_size=1024,
+        checksum_sha256="b" * 64,
         scan_status="clean",
         upload_status="ready",
+        scanned_at=now,
+        confirmed_at=now,
         upload_expires_at=exp,
     )
     pdf = File(
@@ -486,8 +494,11 @@ async def test_event_banner_rejects_foreign_or_invalid_file(
         storage_key=f"personal/{host.id}/deck.pdf",
         mime_type="application/pdf",
         byte_size=1024,
+        checksum_sha256="c" * 64,
         scan_status="clean",
         upload_status="ready",
+        scanned_at=now,
+        confirmed_at=now,
         upload_expires_at=exp,
     )
     pending = File(
