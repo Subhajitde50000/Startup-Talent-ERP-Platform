@@ -88,6 +88,7 @@ function OpportunitiesDirectoryView() {
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
   const [archiveTarget, setArchiveTarget] = useState<OpportunityItem | null>(null);
+  const [publishTarget, setPublishTarget] = useState<OpportunityItem | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => setQuery(searchQuery.trim()), 300);
@@ -183,6 +184,14 @@ function OpportunitiesDirectoryView() {
     await api.admin.opportunities.update(archiveTarget.id, { reason: why, status: 'archived' });
     toast({ title: 'Opportunity archived', description: `"${archiveTarget.name}" archived.` });
     setArchiveTarget(null);
+    refresh();
+  };
+
+  const submitPublish = async ({ reason: why }: ReasonSubmitValues) => {
+    if (!publishTarget) return;
+    await api.admin.opportunities.update(publishTarget.id, { reason: why, status: 'active' });
+    toast({ title: 'Opportunity published', description: `"${publishTarget.name}" is now active.` });
+    setPublishTarget(null);
     refresh();
   };
 
@@ -342,6 +351,12 @@ function OpportunitiesDirectoryView() {
                   Referred Founders: <strong>—</strong>
                 </span>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  {canPublish && ['draft', 'under_review', 'paused'].includes(op.status) && !op.is_expired && (
+                    <Button variant="primary" onClick={() => setPublishTarget(op)}>
+                      <Icon name="done" size={14} />
+                      Publish
+                    </Button>
+                  )}
                   {isEditable(op) && (
                     <Button variant="sm" onClick={() => openDrawer(op)}>
                       <Icon name="edit" size={14} />
@@ -471,6 +486,17 @@ function OpportunitiesDirectoryView() {
           </form>
         </div>
       </Drawer>
+
+      <ReasonDrawer
+        open={Boolean(publishTarget)}
+        title={publishTarget ? `Publish ${publishTarget.name}?` : 'Publish Opportunity'}
+        description="Publishing makes this opportunity active and visible to startups."
+        confirmLabel="Publish"
+        messageLabel="Audit Reason"
+        messageRequired
+        onSubmit={submitPublish}
+        onClose={() => setPublishTarget(null)}
+      />
 
       <ReasonDrawer
         open={Boolean(archiveTarget)}

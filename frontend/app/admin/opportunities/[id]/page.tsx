@@ -78,6 +78,7 @@ function OpportunityEditorView() {
   const [form, setForm] = useState<OpportunityFormState>(() => formFromOpportunity(null));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState(false);
+  const [publishing, setPublishing] = useState(false);
 
   useEffect(() => {
     if (!oppId) return undefined;
@@ -175,6 +176,24 @@ function OpportunityEditorView() {
     }
   };
 
+  const publishNow = async ({ reason }: ReasonSubmitValues) => {
+    const updated = await api.admin.opportunities.update(opp.id, {
+      reason,
+      status: 'active',
+    } as OpportunityUpdateBody);
+    setPublishing(false);
+    setErrors({});
+    setState({ opp: updated, loading: false, error: '' });
+    setForm(formFromOpportunity(updated));
+    toast({
+      title: `Opportunity ${updated.reference} published`,
+      description: 'This opportunity is now active and visible to startups.',
+    });
+  };
+
+  const canPublishListing =
+    canPublish && ['draft', 'under_review', 'paused'].includes(opp.status) && !opp.is_expired;
+
   const readOnlyNote = !canEdit
     ? 'Read-only: your level can view listings but not change them.'
     : opp.status === 'archived'
@@ -206,8 +225,14 @@ function OpportunityEditorView() {
                 </Button>
               </a>
             )}
+            {canPublishListing && (
+              <Button variant="primary" onClick={() => setPublishing(true)}>
+                <Icon name="done" size={16} />
+                Publish Opportunity
+              </Button>
+            )}
             {editable && (
-              <Button variant="primary" onClick={() => handleSave()}>
+              <Button variant={canPublishListing ? 'light' : 'primary'} onClick={() => handleSave()}>
                 <Icon name="done" size={16} />
                 Save Changes
               </Button>
@@ -313,6 +338,17 @@ function OpportunityEditorView() {
           </Card>
         </div>
       </div>
+
+      <ReasonDrawer
+        open={publishing}
+        title={`Publish ${opp.reference}?`}
+        description="Publishing makes this opportunity active and visible to startups."
+        confirmLabel="Publish Opportunity"
+        messageLabel="Audit Reason"
+        messageRequired
+        onSubmit={publishNow}
+        onClose={() => setPublishing(false)}
+      />
 
       <ReasonDrawer
         open={confirming}
