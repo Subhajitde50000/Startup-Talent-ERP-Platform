@@ -24088,7 +24088,7 @@ export interface components {
          * PolicySurface
          * @enum {string}
          */
-        PolicySurface: "job_posting" | "screening_question" | "message" | "offer_letter" | "assessment" | "profile" | "mentorship_session" | "applicant_note" | "data_room" | "review";
+        PolicySurface: "job_posting" | "screening_question" | "message" | "offer_letter" | "assessment" | "profile" | "mentorship_session" | "applicant_note" | "data_room" | "review" | "community";
         /**
          * PolicyUpdate
          * @description Edit in place (D8). Change ``version`` when the text changes; the
