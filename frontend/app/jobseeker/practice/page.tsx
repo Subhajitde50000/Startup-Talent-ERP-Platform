@@ -197,6 +197,7 @@ function TrainerHomeContent() {
                             ) : (
                               <Badge variant="neutral">{session.status.replace('_', ' ')}</Badge>
                             )}
+                            {session.is_video_mode && <Badge variant="soft">Video</Badge>}
                           </div>
                           <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--fm-muted)' }}>
                             {session.focus_area || 'General'} · {mins} · {dateLabel(session.created_at)}
@@ -216,7 +217,9 @@ function TrainerHomeContent() {
                             href={
                               isCompleted
                                 ? `/jobseeker/practice/new${session.drill_id ? `?drill=${session.drill_id}` : ''}`
-                                : `/jobseeker/practice/${session.id}`
+                                : session.is_video_mode
+                                  ? `/jobseeker/practice/${session.id}/video`
+                                  : `/jobseeker/practice/${session.id}`
                             }
                             className="fm-btn fm-btn--primary fm-btn--sm"
                             style={{ backgroundColor: 'var(--fm-green)', color: '#fff' }}

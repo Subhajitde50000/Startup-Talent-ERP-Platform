@@ -164,6 +164,7 @@ function PracticeHistoryContent() {
                             <Badge variant="neutral">{s.status.replace('_', ' ')}</Badge>
                           )}
                           {s.focus_area && <Badge variant="neutral">{s.focus_area}</Badge>}
+                          {s.is_video_mode && <Badge variant="soft">Video</Badge>}
                         </div>
                         <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--fm-muted)' }}>
                           {dateLabel(s.created_at)} · Duration: {mins} · {s.question_count} questions
@@ -175,7 +176,9 @@ function PracticeHistoryContent() {
                           href={
                             isCompleted
                               ? `/jobseeker/practice/${s.id}/report`
-                              : `/jobseeker/practice/${s.id}`
+                              : s.is_video_mode
+                                ? `/jobseeker/practice/${s.id}/video`
+                                : `/jobseeker/practice/${s.id}`
                           }
                           className="fm-btn fm-btn--primary fm-btn--sm"
                           style={{ backgroundColor: 'var(--fm-green)', color: '#fff' }}

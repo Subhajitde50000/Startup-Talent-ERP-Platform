@@ -52,10 +52,20 @@ function LivePracticeSessionContent() {
   const isInProgress = session?.status === 'in_progress';
 
   useEffect(() => {
+    if (session?.is_video_mode) {
+      router.replace(`/jobseeker/practice/${session.id}/video`);
+    }
+  }, [session?.is_video_mode, session?.id, router]);
+
+  useEffect(() => {
     if (!isInProgress) return undefined;
     const interval = setInterval(() => setSeconds((prev) => prev + 1), 1000);
     return () => clearInterval(interval);
   }, [isInProgress]);
+
+  if (session?.is_video_mode) {
+    return <PracticeSessionSkeletonContent />;
+  }
 
   const handleStart = async () => {
     if (!sessionId) return;
