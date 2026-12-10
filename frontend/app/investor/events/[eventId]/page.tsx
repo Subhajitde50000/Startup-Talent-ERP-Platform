@@ -3,7 +3,13 @@
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { InvestorDisclaimer } from '../../investor-data';
-import { api, ApiError } from '@/lib/api/client';
+import {
+  api,
+  ApiError,
+  type EventRead,
+  type EventRegistrationRead,
+} from '@/lib/api/client';
+import { EventHostDrawer } from '@/components/events/EventHostDrawer';
 import {
   accessLabel,
   formatEventWhen,
@@ -24,27 +30,7 @@ import {
 } from '@/components/ui/index';
 import { InvestorEventDetailSkeletonContent } from './loading';
 
-interface InvestorEventDetail {
-  id: string;
-  name: string;
-  description?: string | null;
-  starts_at: string;
-  ends_at?: string | null;
-  format: string;
-  focus?: string | null;
-  location?: string | null;
-  meeting_url?: string | null;
-  capacity?: number | null;
-  attendee_count: number;
-  access: string;
-  bookable: boolean;
-  is_host?: boolean;
-  status?: string;
-  my_registration?: string | null;
-  host?: {
-    display_name?: string | null;
-  } | null;
-}
+type InvestorEventDetail = EventRead;
 
 export default function InvestorEventDetailPage({
   params,
@@ -67,6 +53,26 @@ function InvestorEventDetailContent({ eventId }: { eventId?: string }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const [hostDrawerOpen, setHostDrawerOpen] = useState(false);
+  const [roster, setRoster] = useState<EventRegistrationRead[]>([]);
+  const [rosterLoading, setRosterLoading] = useState(false);
+  const [rosterError, setRosterError] = useState('');
+  const [attendanceBusyId, setAttendanceBusyId] = useState<string | null>(null);
+
+  const loadRoster = useCallback(async (id: string, signal?: AbortSignal) => {
+    setRosterLoading(true);
+    setRosterError('');
+    try {
+      const page = await api.events.registrations(id, { limit: 100 }, signal);
+      setRoster(page.items);
+    } catch (err: unknown) {
+      if ((err as { name?: string })?.name === 'AbortError') return;
+      setRosterError(err instanceof ApiError ? err.message : 'Could not load attendee roster.');
+    } finally {
+      setRosterLoading(false);
+    }
+  }, []);
+
   const load = useCallback(
     async (signal?: AbortSignal) => {
       if (!eventId) return;
@@ -75,6 +81,9 @@ function InvestorEventDetailContent({ eventId }: { eventId?: string }) {
         const data = (await api.events.get(eventId, signal)) as InvestorEventDetail;
         setEvent(data);
         setError('');
+        if (data.is_host) {
+          void loadRoster(data.id, signal);
+        }
       } catch (err: unknown) {
         if ((err as { name?: string })?.name === 'AbortError') return;
         if (err instanceof ApiError && err.status === 404) {
@@ -86,7 +95,7 @@ function InvestorEventDetailContent({ eventId }: { eventId?: string }) {
         setLoading(false);
       }
     },
-    [eventId]
+    [eventId, loadRoster]
   );
 
   useEffect(() => {
@@ -130,7 +139,50 @@ function InvestorEventDetailContent({ eventId }: { eventId?: string }) {
     }
   };
 
+  const publishEvent = async () => {
+    if (!event) return;
+    setBusy(true);
+    try {
+      const updated = await api.events.publish(event.id);
+      setEvent(updated);
+      toast({ title: 'Event published!' });
+    } catch (err: unknown) {
+      toast({ title: err instanceof ApiError ? err.message : 'Could not publish event.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancelHostedEvent = async () => {
+    if (!event) return;
+    setBusy(true);
+    try {
+      const updated = await api.events.cancel(event.id);
+      setEvent(updated);
+      toast({ title: 'Event cancelled.' });
+    } catch (err: unknown) {
+      toast({ title: err instanceof ApiError ? err.message : 'Could not cancel event.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const markAttendance = async (regId: string, status: 'attended' | 'no_show') => {
+    if (!event) return;
+    setAttendanceBusyId(regId);
+    try {
+      const updated = await api.events.setAttendance(event.id, regId, { status });
+      setRoster((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      toast({ title: status === 'attended' ? 'Marked as attended.' : 'Marked as no-show.' });
+    } catch (err: unknown) {
+      toast({ title: err instanceof ApiError ? err.message : 'Could not update attendance.' });
+    } finally {
+      setAttendanceBusyId(null);
+    }
+  };
+
   const badge = event ? registrationBadge(event) : null;
+  const hasStarted = event ? new Date(event.starts_at).getTime() <= Date.now() : false;
   const seatsLeft =
     event && event.capacity != null ? Math.max(0, event.capacity - event.attendee_count) : null;
 
@@ -274,6 +326,41 @@ function InvestorEventDetailContent({ eventId }: { eventId?: string }) {
                     </div>
                   </dl>
 
+                  {event.is_host && (
+                    <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {(event.status === 'draft' || event.status === 'scheduled') && (
+                        <Button
+                          variant="light"
+                          disabled={busy}
+                          onClick={() => setHostDrawerOpen(true)}
+                          style={{ width: '100%', justifyContent: 'center' }}
+                        >
+                          Edit event
+                        </Button>
+                      )}
+                      {event.status === 'draft' && (
+                        <Button
+                          variant="primary"
+                          disabled={busy}
+                          onClick={() => void publishEvent()}
+                          style={{ width: '100%', justifyContent: 'center' }}
+                        >
+                          {busy ? 'Working…' : 'Publish event'}
+                        </Button>
+                      )}
+                      {event.status === 'scheduled' && (
+                        <Button
+                          variant="ghost"
+                          disabled={busy}
+                          onClick={() => void cancelHostedEvent()}
+                          style={{ width: '100%', justifyContent: 'center' }}
+                        >
+                          {busy ? 'Working…' : 'Cancel event'}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+
                   {!event.is_host && (
                     <div style={{ marginTop: 16 }}>
                       {badge ? (
@@ -350,11 +437,96 @@ function InvestorEventDetailContent({ eventId }: { eventId?: string }) {
                 </Card>
               </div>
             </div>
+            {event.is_host && (
+              <Card>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                  <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
+                    Attendee &amp; waitlist roster
+                  </h2>
+                  <Badge variant="neutral">{roster.length} total</Badge>
+                </div>
+                {rosterLoading ? (
+                  <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>Loading registrations…</p>
+                ) : rosterError ? (
+                  <Banner>{rosterError}</Banner>
+                ) : roster.length === 0 ? (
+                  <p style={{ margin: 0, fontSize: 13, color: 'var(--text-muted)' }}>
+                    No registrations yet. Once published, attendees will appear here.
+                  </p>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {roster.map((r) => {
+                      const canMark =
+                        hasStarted &&
+                        event.status !== 'cancelled' &&
+                        r.status !== 'waitlisted';
+                      return (
+                        <div
+                          key={r.id}
+                          style={{
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 10,
+                            padding: '10px 12px',
+                            borderRadius: 10,
+                            background: 'var(--bg-muted)',
+                            border: '1px solid var(--border-subtle)',
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+                              {r.user?.display_name || 'Member'}
+                            </div>
+                            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                              Status: {r.status}
+                            </div>
+                          </div>
+                          {canMark ? (
+                            <div style={{ display: 'flex', gap: 6 }}>
+                              <Button
+                                variant="sm"
+                                disabled={attendanceBusyId === r.id || r.status === 'attended'}
+                                onClick={() => void markAttendance(r.id, 'attended')}
+                              >
+                                Attended
+                              </Button>
+                              <Button
+                                variant="sm"
+                                disabled={attendanceBusyId === r.id || r.status === 'no_show'}
+                                onClick={() => void markAttendance(r.id, 'no_show')}
+                              >
+                                No-show
+                              </Button>
+                            </div>
+                          ) : (
+                            <Badge variant={r.status === 'waitlisted' ? 'warn' : 'soft'}>{r.status}</Badge>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </Card>
+            )}
           </>
         )}
 
         <InvestorDisclaimer onLearnMore={() => toast({ title: 'Platform disclaimer opened.' })} />
       </div>
+
+      {event && (
+        <EventHostDrawer
+          open={hostDrawerOpen}
+          onOpenChange={setHostDrawerOpen}
+          editing={event}
+          onSaved={(updated, published) => {
+            setEvent(updated);
+            toast({ title: published ? 'Event published!' : 'Event updated.' });
+          }}
+        />
+      )}
     </AppShell>
   );
 }

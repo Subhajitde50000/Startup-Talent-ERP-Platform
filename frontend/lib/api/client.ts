@@ -501,10 +501,53 @@ export type UserReportPage = components["schemas"]["ReportPage"];
 export type CommunityAmaRead = components["schemas"]["AmaRead"];
 export type CommunityAmaPage = components["schemas"]["AmaPage"];
 // Step 10j/10k events and registrations.
+export type EventFormat = components["schemas"]["EventFormat"];
+export type EventAccess = components["schemas"]["EventAccess"];
+export type EventCreate = components["schemas"]["EventCreate"];
+export type EventUpdate = components["schemas"]["EventUpdate"];
+export type AttendanceSet = components["schemas"]["AttendanceSet"];
 export type EventRead = components["schemas"]["EventRead"];
 export type EventPage = components["schemas"]["EventPage"];
 export type EventMyRegistrationPage = components["schemas"]["MyRegistrationPage"];
 export type EventRegistrationPage = components["schemas"]["RegistrationPage"];
+export type EventRegistrationRead = components["schemas"]["RegistrationRead"];
+
+// Startup/member read-only view of published opportunities.
+export interface PublicOpportunityRead {
+  id: string;
+  reference: string;
+  name: string;
+  category: OpportunityCategory;
+  provider: string | null;
+  support_summary: string;
+  grant_amount: string | null;
+  currency: string;
+  stages: StartupStage[];
+  deadline: string | null;
+  verification_source: VerificationSource;
+  url: string | null;
+  description: string | null;
+  is_expired: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PublicOpportunityPage {
+  items: PublicOpportunityRead[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface PublicOpportunityQuery {
+  category?: OpportunityCategory;
+  verification_source?: VerificationSource;
+  stage?: StartupStage;
+  include_expired?: boolean;
+  q?: string;
+  limit?: number;
+  offset?: number;
+}
 // Community user profiles (profile card & posts).
 export type CommunityProfileRead = components["schemas"]["CommunityProfileRead"];
 export type CommunityProfilePostPage = components["schemas"]["ProfilePostPage"];
@@ -5077,8 +5120,8 @@ export const api = {
   /**
    * Step 10j/10k events: upcoming list with filters, detail (meeting link
    * only for the host and registered callers), register/cancel with
-   * waitlist, and the caller's registrations. Host create/edit/publish/
-   * cancel and attendance marking stay API-only for now.
+   * waitlist, the caller's registrations, and host create/edit/publish/
+   * cancel/attendance management.
    */
   events: {
     list: (query: EventListQuery = {}, signal?: AbortSignal) =>
@@ -5090,6 +5133,31 @@ export const api = {
 
     get: (eventId: string, signal?: AbortSignal) =>
       apiRequest<EventRead>(`/events/${eventId}`, { method: "GET", signal }),
+
+    create: (body: EventCreate) =>
+      apiRequest<EventRead>("/events", { method: "POST", body }),
+
+    update: (eventId: string, body: EventUpdate) =>
+      apiRequest<EventRead>(`/events/${eventId}`, { method: "PATCH", body }),
+
+    publish: (eventId: string) =>
+      apiRequest<EventRead>(`/events/${eventId}/publish`, { method: "POST", body: {} }),
+
+    cancel: (eventId: string) =>
+      apiRequest<EventRead>(`/events/${eventId}/cancel`, { method: "POST", body: {} }),
+
+    registrations: (eventId: string, query?: { cursor?: string; limit?: number }, signal?: AbortSignal) =>
+      apiRequest<EventRegistrationPage>(`/events/${eventId}/registrations`, {
+        method: "GET",
+        query,
+        signal,
+      }),
+
+    setAttendance: (eventId: string, registrationId: string, body: AttendanceSet) =>
+      apiRequest<EventRegistrationRead>(`/events/${eventId}/registrations/${registrationId}`, {
+        method: "PATCH",
+        body,
+      }),
 
     /** Register (or join the waitlist when full); idempotent. 409 NOT_BOOKABLE / INVITE_ONLY. */
     register: (eventId: string) =>
@@ -5105,6 +5173,19 @@ export const api = {
         query,
         signal,
       }),
+  },
+
+  /** Published opportunities (grants, accelerators, incubators, seed funds) for startups/members. */
+  opportunities: {
+    list: (query: PublicOpportunityQuery = {}, signal?: AbortSignal) =>
+      apiRequest<PublicOpportunityPage>("/opportunities", {
+        method: "GET",
+        query: query as Record<string, string | number | boolean | undefined>,
+        signal,
+      }),
+
+    get: (opportunityId: string, signal?: AbortSignal) =>
+      apiRequest<PublicOpportunityRead>(`/opportunities/${opportunityId}`, { method: "GET", signal }),
   },
 
   /**

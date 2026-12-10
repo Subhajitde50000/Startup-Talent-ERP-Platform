@@ -3,7 +3,8 @@
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { InvestorDisclaimer } from '../investor-data';
-import { api, ApiError } from '@/lib/api/client';
+import { api, ApiError, type EventRead } from '@/lib/api/client';
+import { EventHostDrawer } from '@/components/events/EventHostDrawer';
 import {
   accessLabel,
   formatEventWhen,
@@ -28,23 +29,8 @@ import {
 } from '@/components/ui/index';
 import { InvestorEventsSkeletonContent } from './loading';
 
-type EventTab = 'Upcoming' | 'My registrations' | 'Past';
-
-interface InvestorEventItem {
-  id: string;
-  name: string;
-  starts_at: string;
-  format: string;
-  focus?: string | null;
-  capacity?: number | null;
-  attendee_count: number;
-  access: string;
-  bookable: boolean;
-  my_registration?: string | null;
-  host?: {
-    display_name?: string | null;
-  } | null;
-}
+type EventTab = 'Upcoming' | 'Hosting' | 'My registrations' | 'Past';
+type InvestorEventItem = EventRead;
 
 interface EventRegistration {
   id: string;
@@ -84,6 +70,13 @@ function InvestorEventsContent() {
   const [regs, setRegs] = useState<EventRegistration[]>([]);
   const [regsLoading, setRegsLoading] = useState(true);
   const [regsError, setRegsError] = useState('');
+
+  const [hosted, setHosted] = useState<InvestorEventItem[]>([]);
+  const [hostedLoading, setHostedLoading] = useState(true);
+  const [hostedError, setHostedError] = useState('');
+  const [hostDrawerOpen, setHostDrawerOpen] = useState(false);
+  const [editingEvent, setEditingEvent] = useState<InvestorEventItem | null>(null);
+  const [hostActionId, setHostActionId] = useState<string | null>(null);
 
   const [modalEvent, setModalEvent] = useState<InvestorEventItem | null>(null);
   const [retainedModalEvent, setRetainedModalEvent] = useState<InvestorEventItem | null>(null);
@@ -156,11 +149,25 @@ function InvestorEventsContent() {
     };
   }, [loadEvents]);
 
+  const loadHosted = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const page = await api.events.list({ mine: 'hosting', limit: 50 }, signal);
+      setHosted(page.items);
+      setHostedError('');
+    } catch (err: unknown) {
+      if ((err as { name?: string })?.name === 'AbortError') return;
+      setHostedError(err instanceof ApiError ? err.message : 'Could not load hosted events.');
+    } finally {
+      setHostedLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     const controller = new AbortController();
     void loadRegs(controller.signal);
+    void loadHosted(controller.signal);
     return () => controller.abort();
-  }, [loadRegs]);
+  }, [loadRegs, loadHosted]);
 
   const now = Date.now();
   const activeRegs = regs.filter(
@@ -208,7 +215,38 @@ function InvestorEventsContent() {
     }
   };
 
+  const publishHosted = async (eventId: string) => {
+    setHostActionId(eventId);
+    try {
+      const pub = await api.events.publish(eventId);
+      setHosted((prev) => prev.map((e) => (e.id === pub.id ? pub : e)));
+      void loadEvents(null);
+      toast({ title: `"${pub.name}" is now live.` });
+    } catch (err: unknown) {
+      toast({ title: err instanceof ApiError ? err.message : 'Could not publish event.' });
+    } finally {
+      setHostActionId(null);
+    }
+  };
+
+  const cancelHosted = async (eventId: string) => {
+    setHostActionId(eventId);
+    try {
+      const cancelled = await api.events.cancel(eventId);
+      setHosted((prev) => prev.map((e) => (e.id === cancelled.id ? cancelled : e)));
+      void loadEvents(null);
+      toast({ title: `"${cancelled.name}" cancelled.` });
+    } catch (err: unknown) {
+      toast({ title: err instanceof ApiError ? err.message : 'Could not cancel event.' });
+    } finally {
+      setHostActionId(null);
+    }
+  };
+
   const registerControl = (e: InvestorEventItem) => {
+    if (e.is_host) {
+      return <Badge variant="soft">Hosting</Badge>;
+    }
     const badge = registrationBadge(e);
     if (badge) {
       return <Badge variant="soft">{badge}</Badge>;
@@ -246,6 +284,18 @@ function InvestorEventsContent() {
           ]}
           title="Investor events & demo days"
           subtitle="Connect directly with curated founder cohorts and co-investors at exclusive showcases."
+          actions={
+            <Button
+              variant="primary"
+              onClick={() => {
+                setEditingEvent(null);
+                setHostDrawerOpen(true);
+              }}
+            >
+              <Icon name="add" size={16} />
+              <span>Host an Event</span>
+            </Button>
+          }
         />
 
         {/* KPI Summary */}
@@ -281,6 +331,11 @@ function InvestorEventsContent() {
           <FilterChips
             options={[
               { value: 'Upcoming', label: 'Upcoming' },
+              {
+                value: 'Hosting',
+                label: 'Hosting',
+                count: hosted.length > 0 ? hosted.length : undefined,
+              },
               {
                 value: 'My registrations',
                 label: 'My registrations',
@@ -447,6 +502,124 @@ function InvestorEventsContent() {
               </div>
             )}
           </div>
+        )}
+
+        {eventTab === 'Hosting' && (
+          <Card>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 10 }}>
+              <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
+                Events you host
+              </h2>
+              <Button
+                variant="sm"
+                onClick={() => {
+                  setEditingEvent(null);
+                  setHostDrawerOpen(true);
+                }}
+              >
+                New event
+              </Button>
+            </div>
+            {hostedLoading ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <SkeletonRow />
+                <SkeletonRow />
+              </div>
+            ) : hostedError ? (
+              <Banner
+                action={
+                  <Button variant="sm" onClick={() => void loadHosted()}>
+                    Retry
+                  </Button>
+                }
+              >
+                {hostedError}
+              </Banner>
+            ) : hosted.length === 0 ? (
+              <EmptyState
+                icon="events"
+                title="No hosted events yet"
+                description="Verified investors and mentors can create demo days, roundtables, and office hours."
+                actionLabel="Host an Event"
+                onAction={() => {
+                  setEditingEvent(null);
+                  setHostDrawerOpen(true);
+                }}
+              />
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {hosted.map((e) => (
+                  <div
+                    key={e.id}
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      padding: '12px 14px',
+                      borderRadius: 12,
+                      background: 'var(--bg-muted)',
+                      border: '1px solid var(--border-subtle)',
+                    }}
+                  >
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <Link
+                          href={`/investor/events/${e.id}`}
+                          style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}
+                        >
+                          {e.name}
+                        </Link>
+                        <Badge variant={e.status === 'scheduled' ? 'soft' : e.status === 'cancelled' ? 'warn' : 'neutral'}>
+                          {e.status}
+                        </Badge>
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                        {formatEventWhen(e.starts_at)} · {formatLabel(e.format)} · {e.attendee_count}
+                        {e.capacity != null ? `/${e.capacity}` : ''} registered
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <Link href={`/investor/events/${e.id}`}>
+                        <Button variant="sm">Manage</Button>
+                      </Link>
+                      {(e.status === 'draft' || e.status === 'scheduled') && (
+                        <Button
+                          variant="sm"
+                          disabled={hostActionId === e.id}
+                          onClick={() => {
+                            setEditingEvent(e);
+                            setHostDrawerOpen(true);
+                          }}
+                        >
+                          Edit
+                        </Button>
+                      )}
+                      {e.status === 'draft' && (
+                        <Button
+                          variant="primary"
+                          disabled={hostActionId === e.id}
+                          onClick={() => void publishHosted(e.id)}
+                        >
+                          {hostActionId === e.id ? 'Publishing…' : 'Publish'}
+                        </Button>
+                      )}
+                      {e.status === 'scheduled' && (
+                        <Button
+                          variant="light"
+                          disabled={hostActionId === e.id}
+                          onClick={() => void cancelHosted(e.id)}
+                        >
+                          Cancel event
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
         )}
 
         {eventTab === 'My registrations' && (
@@ -629,6 +802,27 @@ function InvestorEventsContent() {
           </div>
         )}
       </Modal>
+      <EventHostDrawer
+        open={hostDrawerOpen}
+        onOpenChange={setHostDrawerOpen}
+        editing={editingEvent}
+        onSaved={(saved, published) => {
+          setHosted((prev) => {
+            const exists = prev.some((x) => x.id === saved.id);
+            return exists ? prev.map((x) => (x.id === saved.id ? saved : x)) : [saved, ...prev];
+          });
+          if (published || saved.status === 'scheduled') {
+            void loadEvents(null);
+          }
+          toast({
+            title: published
+              ? `"${saved.name}" published!`
+              : editingEvent
+                ? `"${saved.name}" updated.`
+                : `"${saved.name}" saved as draft.`,
+          });
+        }}
+      />
     </AppShell>
   );
 }

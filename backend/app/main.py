@@ -91,6 +91,7 @@ from app.routers import (
     metrics,
     milestones,
     offers,
+    opportunities,
     organizations,
     practice,
     public,
@@ -221,6 +222,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_system.router, prefix=settings.API_V1_PREFIX)
     # Step 15n
     app.include_router(admin_opportunities.router, prefix=settings.API_V1_PREFIX)
+    app.include_router(opportunities.router, prefix=settings.API_V1_PREFIX)
     app.include_router(admin_matching.router, prefix=settings.API_V1_PREFIX)
     # Step 15o
     app.include_router(admin_ai_quality.router, prefix=settings.API_V1_PREFIX)

@@ -177,3 +177,31 @@ class OpportunityPage(BaseModel):
     limit: int
     offset: int
     counts: OpportunityCounts
+
+
+class PublicOpportunityRead(BaseModel):
+    """Startup/member-facing view of a published opportunity (no admin creator PII)."""
+
+    id: UUID
+    reference: str
+    name: str
+    category: OpportunityCategory
+    provider: str | None
+    support_summary: str
+    grant_amount: Decimal | None
+    currency: str
+    stages: list[StartupStage]
+    deadline: date | None
+    verification_source: VerificationSource
+    url: str | None
+    description: str | None
+    is_expired: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class PublicOpportunityPage(BaseModel):
+    items: list[PublicOpportunityRead]
+    total: int
+    limit: int
+    offset: int
