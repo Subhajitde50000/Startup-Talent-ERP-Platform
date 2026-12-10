@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { api, ApiError, type EventRead } from '@/lib/api/client';
+import { api, ApiError, browserStorageUrl, type EventRead } from '@/lib/api/client';
 import {
   accessLabel,
   formatEventWhen,
@@ -437,6 +437,15 @@ export function EventsDirectoryView({
                   {events.map((e) => (
                     <div key={e.id} className="fm-col-6">
                       <Card style={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {e.banner_url && (
+                          <div style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid var(--border-subtle)' }}>
+                            <img
+                              src={browserStorageUrl(e.banner_url)}
+                              alt={`${e.name} banner`}
+                              style={{ width: '100%', height: 150, objectFit: 'cover', display: 'block' }}
+                            />
+                          </div>
+                        )}
                         <div style={{ flex: 1 }}>
                           <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
                             {e.name}

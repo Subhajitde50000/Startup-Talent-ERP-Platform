@@ -503,10 +503,13 @@ export type CommunityAmaPage = components["schemas"]["AmaPage"];
 // Step 10j/10k events and registrations.
 export type EventFormat = components["schemas"]["EventFormat"];
 export type EventAccess = components["schemas"]["EventAccess"];
-export type EventCreate = components["schemas"]["EventCreate"];
-export type EventUpdate = components["schemas"]["EventUpdate"];
+export type EventCreate = components["schemas"]["EventCreate"] & { banner_file_id?: string | null };
+export type EventUpdate = components["schemas"]["EventUpdate"] & { banner_file_id?: string | null };
 export type AttendanceSet = components["schemas"]["AttendanceSet"];
-export type EventRead = components["schemas"]["EventRead"];
+export type EventRead = components["schemas"]["EventRead"] & {
+  banner_file_id?: string | null;
+  banner_url?: string | null;
+};
 export type EventPage = components["schemas"]["EventPage"];
 export type EventMyRegistrationPage = components["schemas"]["MyRegistrationPage"];
 export type EventRegistrationPage = components["schemas"]["RegistrationPage"];

@@ -392,3 +392,138 @@ async def test_events_require_auth(client: AsyncClient):
     missing = "00000000-0000-0000-0000-000000000009"
     assert (await client.get(f"{EVENTS}/{missing}")).status_code == 401
     assert (await client.put(f"{EVENTS}/{missing}/registration")).status_code == 401
+
+
+async def test_event_banner_upload_and_visibility(client: AsyncClient, db_session: AsyncSession):
+    import uuid
+    from datetime import UTC, datetime, timedelta
+
+    from app.models.file import File
+
+    host = await make_host(db_session, "investor_banner@test.in", role=UserRole.investor)
+    await make_user(db_session, "founder_banner@test.in", roles=(UserRole.startup,))
+    banner = File(
+        id=uuid.uuid4(),
+        owner_org_id=None,
+        uploaded_by=host.id,
+        kind="image",
+        file_name="banner.png",
+        storage_key=f"personal/{host.id}/banner.png",
+        mime_type="image/png",
+        byte_size=1024,
+        scan_status="clean",
+        upload_status="ready",
+        upload_expires_at=datetime.now(UTC) + timedelta(hours=1),
+    )
+    db_session.add(banner)
+    await db_session.commit()
+
+    host_headers = await user_headers(client, "investor_banner@test.in")
+    created = await client.post(
+        EVENTS,
+        headers=host_headers,
+        json={
+            "name": "Demo Day with Banner",
+            "starts_at": iso_in_hours(48),
+            "banner_file_id": str(banner.id),
+        },
+    )
+    assert created.status_code == 201, created.text
+    eid = created.json()["id"]
+    assert created.json()["banner_file_id"] == str(banner.id)
+    assert created.json()["banner_url"]
+
+    pub = await client.post(f"{EVENTS}/{eid}/publish", headers=host_headers)
+    assert pub.status_code == 200
+
+    founder_headers = await user_headers(client, "founder_banner@test.in")
+    listed = await client.get(EVENTS, headers=founder_headers)
+    assert listed.status_code == 200
+    assert listed.json()["items"][0]["banner_url"]
+
+    detail = await client.get(f"{EVENTS}/{eid}", headers=founder_headers)
+    assert detail.status_code == 200
+    assert detail.json()["banner_url"]
+
+    cleared = await client.patch(
+        f"{EVENTS}/{eid}", headers=host_headers, json={"banner_file_id": None}
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["banner_file_id"] is None
+    assert cleared.json()["banner_url"] is None
+
+
+async def test_event_banner_rejects_foreign_or_invalid_file(
+    client: AsyncClient, db_session: AsyncSession
+):
+    import uuid
+    from datetime import UTC, datetime, timedelta
+
+    from app.models.file import File
+
+    host = await make_host(db_session, "investor_b2@test.in", role=UserRole.investor)
+    other = await make_user(db_session, "other_b2@test.in", roles=(UserRole.startup,))
+    exp = datetime.now(UTC) + timedelta(hours=1)
+    foreign = File(
+        id=uuid.uuid4(),
+        owner_org_id=None,
+        uploaded_by=other.id,
+        kind="image",
+        file_name="foreign.png",
+        storage_key=f"personal/{other.id}/foreign.png",
+        mime_type="image/png",
+        byte_size=1024,
+        scan_status="clean",
+        upload_status="ready",
+        upload_expires_at=exp,
+    )
+    pdf = File(
+        id=uuid.uuid4(),
+        owner_org_id=None,
+        uploaded_by=host.id,
+        kind="document",
+        file_name="deck.pdf",
+        storage_key=f"personal/{host.id}/deck.pdf",
+        mime_type="application/pdf",
+        byte_size=1024,
+        scan_status="clean",
+        upload_status="ready",
+        upload_expires_at=exp,
+    )
+    pending = File(
+        id=uuid.uuid4(),
+        owner_org_id=None,
+        uploaded_by=host.id,
+        kind="image",
+        file_name="pending.png",
+        storage_key=f"personal/{host.id}/pending.png",
+        mime_type="image/png",
+        byte_size=1024,
+        scan_status="pending",
+        upload_status="uploaded",
+        upload_expires_at=exp,
+    )
+    db_session.add_all([foreign, pdf, pending])
+    await db_session.commit()
+
+    host_headers = await user_headers(client, "investor_b2@test.in")
+    r_foreign = await client.post(
+        EVENTS,
+        headers=host_headers,
+        json={"name": "Bad banner 1", "starts_at": iso_in_hours(24), "banner_file_id": str(foreign.id)},
+    )
+    assert r_foreign.status_code == 404
+
+    r_pdf = await client.post(
+        EVENTS,
+        headers=host_headers,
+        json={"name": "Bad banner 2", "starts_at": iso_in_hours(24), "banner_file_id": str(pdf.id)},
+    )
+    assert r_pdf.status_code == 422
+
+    r_pending = await client.post(
+        EVENTS,
+        headers=host_headers,
+        json={"name": "Bad banner 3", "starts_at": iso_in_hours(24), "banner_file_id": str(pending.id)},
+    )
+    assert r_pending.status_code == 409

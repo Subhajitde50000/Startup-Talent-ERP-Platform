@@ -67,6 +67,7 @@ class EventCreate(_Strict):
     ends_at: datetime | None = None
     capacity: int | None = Field(default=None, ge=1, le=CAPACITY_MAX)
     host_org_id: uuid.UUID | None = None
+    banner_file_id: uuid.UUID | None = None
 
     @field_validator("name")
     @classmethod
@@ -119,6 +120,7 @@ class EventUpdate(_Strict):
     ends_at: datetime | None = None
     capacity: int | None = Field(default=None, ge=1, le=CAPACITY_MAX)
     host_org_id: uuid.UUID | None = None
+    banner_file_id: uuid.UUID | None = None
 
     @field_validator("name")
     @classmethod
@@ -168,6 +170,8 @@ class EventRead(BaseModel):
     location: str | None
     # None unless the caller is the host or actively registered.
     meeting_url: str | None
+    banner_file_id: uuid.UUID | None = None
+    banner_url: str | None = None
     starts_at: datetime
     ends_at: datetime | None
     capacity: int | None

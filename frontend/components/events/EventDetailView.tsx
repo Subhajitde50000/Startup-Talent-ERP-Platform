@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   api,
   ApiError,
+  browserStorageUrl,
   type EventRead,
   type EventRegistrationRead,
 } from '@/lib/api/client';
@@ -230,6 +231,23 @@ export function EventDetailView({
           </div>
         ) : (
           <>
+            {event.banner_url && (
+              <div
+                style={{
+                  borderRadius: 20,
+                  overflow: 'hidden',
+                  border: '1px solid var(--border-subtle)',
+                  background: 'var(--fm-surface)',
+                }}
+              >
+                <img
+                  src={browserStorageUrl(event.banner_url)}
+                  alt={`${event.name} banner`}
+                  style={{ width: '100%', maxHeight: 280, objectFit: 'cover', display: 'block' }}
+                />
+              </div>
+            )}
+
             <Card variant="hero">
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>

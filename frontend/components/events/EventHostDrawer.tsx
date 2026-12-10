@@ -4,6 +4,8 @@ import React, { useEffect, useState } from 'react';
 import {
   api,
   ApiError,
+  browserStorageUrl,
+  FILE_ACCEPT,
   type EventAccess,
   type EventCreate,
   type EventFormat,
@@ -23,6 +25,8 @@ interface EventFormState {
   starts_at: string;
   ends_at: string;
   capacity: string;
+  banner_file_id: string | null;
+  banner_preview_url: string | null;
 }
 
 function toLocalInputValue(iso: string | null | undefined): string {
@@ -52,6 +56,8 @@ function initialForm(event: EventRead | null): EventFormState {
       starts_at: defaultStartInput(),
       ends_at: '',
       capacity: '',
+      banner_file_id: null,
+      banner_preview_url: null,
     };
   }
   return {
@@ -65,6 +71,8 @@ function initialForm(event: EventRead | null): EventFormState {
     starts_at: toLocalInputValue(event.starts_at),
     ends_at: toLocalInputValue(event.ends_at),
     capacity: event.capacity != null ? String(event.capacity) : '',
+    banner_file_id: event.banner_file_id ?? null,
+    banner_preview_url: event.banner_url ? browserStorageUrl(event.banner_url) : null,
   };
 }
 
@@ -84,16 +92,39 @@ export function EventHostDrawer({
   const [form, setForm] = useState<EventFormState>(() => initialForm(editing));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
 
   useEffect(() => {
     if (open) {
       setForm(initialForm(editing));
       setError('');
+      setUploadingBanner(false);
     }
   }, [open, editing]);
 
   const setField = <K extends keyof EventFormState>(key: K, val: EventFormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: val }));
+  };
+
+  const handleBannerSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingBanner(true);
+    setError('');
+    try {
+      const uploaded = await api.files.uploadPersonal('image', file);
+      const signed = await api.files.download(uploaded.id, 'original');
+      setForm((prev) => ({
+        ...prev,
+        banner_file_id: uploaded.id,
+        banner_preview_url: signed.url,
+      }));
+    } catch (err: unknown) {
+      setError(err instanceof ApiError ? err.message : 'Could not upload banner image.');
+    } finally {
+      setUploadingBanner(false);
+    }
   };
 
   const validateAndBuild = (): { ok: true; startsIso: string; endsIso: string | null; cap: number | null } | { ok: false; msg: string } => {
@@ -149,6 +180,7 @@ export function EventHostDrawer({
           starts_at: check.startsIso,
           ends_at: check.endsIso,
           capacity: check.cap,
+          banner_file_id: form.banner_file_id,
         };
         if (editing.status === 'draft') {
           body.access = form.access;
@@ -175,6 +207,7 @@ export function EventHostDrawer({
         starts_at: check.startsIso,
         ends_at: check.endsIso,
         capacity: check.cap,
+        banner_file_id: form.banner_file_id,
       };
       const created = await api.events.create(createBody);
       if (publishNow) {
@@ -207,14 +240,14 @@ export function EventHostDrawer({
       }
       footer={
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, width: '100%' }}>
-          <Button variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>
+          <Button variant="ghost" disabled={busy || uploadingBanner} onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button variant="light" disabled={busy} onClick={() => void submit(false)}>
+          <Button variant="light" disabled={busy || uploadingBanner} onClick={() => void submit(false)}>
             {busy ? 'Saving…' : editing ? 'Save changes' : 'Save draft'}
           </Button>
           {isDraft && (
-            <Button variant="primary" disabled={busy} onClick={() => void submit(true)}>
+            <Button variant="primary" disabled={busy || uploadingBanner} onClick={() => void submit(true)}>
               {busy ? 'Publishing…' : editing ? 'Save & publish' : 'Create & publish'}
             </Button>
           )}
@@ -223,6 +256,44 @@ export function EventHostDrawer({
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {error && <Banner>{error}</Banner>}
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <span style={{ fontSize: 12, fontWeight: 600 }}>Event banner (optional, max 5 MiB)</span>
+          {form.banner_preview_url && (
+            <div style={{ position: 'relative', borderRadius: 12, overflow: 'hidden', border: '1px solid var(--border-subtle)' }}>
+              <img
+                src={form.banner_preview_url}
+                alt="Event banner preview"
+                style={{ width: '100%', height: 150, objectFit: 'cover', display: 'block' }}
+              />
+            </div>
+          )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <label style={{ cursor: uploadingBanner ? 'not-allowed' : 'pointer' }}>
+              <input
+                type="file"
+                accept={FILE_ACCEPT.image}
+                disabled={uploadingBanner || busy}
+                onChange={(e) => void handleBannerSelect(e)}
+                style={{ display: 'none' }}
+              />
+              <span className="fm-btn fm-btn--sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                {uploadingBanner ? 'Uploading banner…' : form.banner_preview_url ? 'Replace banner' : 'Upload banner'}
+              </span>
+            </label>
+            {form.banner_file_id && (
+              <Button
+                variant="sm"
+                disabled={uploadingBanner || busy}
+                onClick={() =>
+                  setForm((prev) => ({ ...prev, banner_file_id: null, banner_preview_url: null }))
+                }
+              >
+                Remove
+              </Button>
+            )}
+          </div>
+        </div>
 
         <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 600 }}>
           Event name *

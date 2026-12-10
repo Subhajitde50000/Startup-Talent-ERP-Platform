@@ -35,6 +35,7 @@ from app.models.events import (
     EventStatus,
     RegistrationStatus,
 )
+from app.models.file import File, FileKind
 from app.models.organization import MemberStatus, Organization, OrganizationMember, OrgRole
 from app.models.user import User, UserRole
 from app.schemas.events import (
@@ -44,7 +45,7 @@ from app.schemas.events import (
     EventRead,
     EventUpdate,
 )
-from app.services import audit_service
+from app.services import audit_service, file_service
 from app.services.community_ama_service import require_host_ability
 from app.services.community_comment_service import decode_cursor, encode_cursor
 from app.services.community_space_service import (
@@ -53,6 +54,7 @@ from app.services.community_space_service import (
     held_roles,
     require_verified_email,
 )
+from app.services.storage_service import get_storage
 
 # Statuses a host may still edit in.
 EDITABLE_STATUSES = (EventStatus.draft.value, EventStatus.scheduled.value)
@@ -187,6 +189,45 @@ async def _is_active_org_member(db: AsyncSession, user: User, org_id: uuid.UUID)
     ).scalar_one_or_none() is not None
 
 
+async def _validate_banner_file(db: AsyncSession, user: User, file_id: uuid.UUID) -> File:
+    row = (
+        await db.execute(
+            select(File).where(
+                File.id == file_id,
+                File.owner_org_id.is_(None),
+                File.uploaded_by == user.id,
+                File.deleted_at.is_(None),
+                File.purged_at.is_(None),
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise not_found("Banner file not found.")
+    if row.kind != FileKind.image.value or not row.mime_type.startswith("image/"):
+        raise validation_error("Banner must be an image file.")
+    if row.upload_status != "ready" or row.scan_status != "clean":
+        raise conflict("Banner file is not ready yet.", "FILE_NOT_READY")
+    return row
+
+
+async def _banner_url(db: AsyncSession, file_id: uuid.UUID | None) -> str | None:
+    if file_id is None:
+        return None
+    row = (
+        await db.execute(
+            select(File).where(
+                File.id == file_id,
+                File.deleted_at.is_(None),
+                File.purged_at.is_(None),
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None or row.upload_status != "ready" or row.scan_status != "clean":
+        return None
+    url, _ = await file_service.sign_ready_download(row, "original", get_storage(), inline=True)
+    return url
+
+
 async def event_read(
     db: AsyncSession,
     user: User,
@@ -224,6 +265,8 @@ async def event_read(
         access=event.access,  # type: ignore[arg-type]
         location=event.location,
         meeting_url=event.meeting_url if (is_host or actively_registered) else None,
+        banner_file_id=event.banner_file_id,
+        banner_url=await _banner_url(db, event.banner_file_id),
         starts_at=event.starts_at,
         ends_at=event.ends_at,
         capacity=event.capacity,
@@ -249,6 +292,8 @@ async def create_event(db: AsyncSession, user: User, data: EventCreate) -> Event
         raise validation_error("starts_at must be in the future.")
     if data.host_org_id is not None:
         await _owned_org_or_404(db, user, data.host_org_id)
+    if data.banner_file_id is not None:
+        await _validate_banner_file(db, user, data.banner_file_id)
     event = Event(
         host_org_id=data.host_org_id,
         host_user_id=user.id,
@@ -259,6 +304,7 @@ async def create_event(db: AsyncSession, user: User, data: EventCreate) -> Event
         access=data.access.value,
         location=data.location,
         meeting_url=data.meeting_url,
+        banner_file_id=data.banner_file_id,
         starts_at=data.starts_at,
         ends_at=data.ends_at,
         capacity=data.capacity,
@@ -390,6 +436,10 @@ async def update_event(
         )
     if "host_org_id" in changes and data.host_org_id is not None:
         await _owned_org_or_404(db, user, data.host_org_id)
+    if "banner_file_id" in changes:
+        if data.banner_file_id is not None:
+            await _validate_banner_file(db, user, data.banner_file_id)
+        event.banner_file_id = data.banner_file_id
 
     for field in ("name", "description", "format", "focus", "location", "meeting_url"):
         if field in changes:

@@ -114,6 +114,9 @@ class Event(Base):
     location: Mapped[str | None] = mapped_column(String(200))
     # Shown only to the host and actively registered users (plan).
     meeting_url: Mapped[str | None] = mapped_column(String(500))
+    banner_file_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("files.id", ondelete="SET NULL"), nullable=True
+    )
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     capacity: Mapped[int | None] = mapped_column(SmallInteger)
