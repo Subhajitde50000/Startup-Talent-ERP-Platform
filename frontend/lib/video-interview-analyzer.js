@@ -10,9 +10,17 @@ function clamp(val, min = 0, max = 100) {
   return Math.max(min, Math.min(max, Math.round(val)));
 }
 
-function avg(arr, fallback = 75) {
-  if (!arr.length) return fallback;
-  return arr.reduce((a, b) => a + b, 0) / arr.length;
+function createStat() {
+  return { sum: 0, count: 0 };
+}
+
+function pushStat(stat, value) {
+  stat.sum += value;
+  stat.count += 1;
+}
+
+function avgStat(stat, fallback = 75) {
+  return stat.count > 0 ? stat.sum / stat.count : fallback;
 }
 
 export function computeCommunicationMetrics(transcripts, speakingSec) {
@@ -52,52 +60,71 @@ export class VideoInterviewAnalyzer {
     this.faceLandmarker = null;
     this.poseLandmarker = null;
     this.mediapipeReady = false;
+    this._visionPromise = null;
+    this._destroyed = false;
+    this._frameToggle = false;
     this.audioContext = null;
     this.analyser = null;
     this.audioData = null;
 
-    this.eyeContactSamples = [];
-    this.headStabilitySamples = [];
-    this.postureSamples = [];
-    this.composureSamples = [];
-    this.voiceEnergySamples = [];
+    this.eyeContactStats = createStat();
+    this.headStabilityStats = createStat();
+    this.postureStats = createStat();
+    this.composureStats = createStat();
+    this.voiceEnergyStats = createStat();
 
     this.prevNose = null;
     this.prevWrists = null;
   }
 
   async initVision() {
-    if (typeof window === 'undefined') return false;
-    try {
-      const vision = await import('@mediapipe/tasks-vision');
-      const { FilesetResolver, FaceLandmarker, PoseLandmarker } = vision;
-      const fileset = await FilesetResolver.forVisionTasks(
-        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm',
-      );
-      this.faceLandmarker = await FaceLandmarker.createFromOptions(fileset, {
-        baseOptions: {
-          modelAssetPath:
-            'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
-          delegate: 'GPU',
-        },
-        runningMode: 'VIDEO',
-        numFaces: 1,
-      });
-      this.poseLandmarker = await PoseLandmarker.createFromOptions(fileset, {
-        baseOptions: {
-          modelAssetPath:
-            'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
-          delegate: 'GPU',
-        },
-        runningMode: 'VIDEO',
-        numPoses: 1,
-      });
-      this.mediapipeReady = true;
-      return true;
-    } catch {
-      this.mediapipeReady = false;
-      return false;
-    }
+    if (typeof window === 'undefined' || this._destroyed) return false;
+    if (this.mediapipeReady) return true;
+    if (this._visionPromise) return this._visionPromise;
+
+    this._visionPromise = (async () => {
+      try {
+        const vision = await import('@mediapipe/tasks-vision');
+        const { FilesetResolver, FaceLandmarker, PoseLandmarker } = vision;
+        const fileset = await FilesetResolver.forVisionTasks(
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm',
+        );
+        const [face, pose] = await Promise.all([
+          FaceLandmarker.createFromOptions(fileset, {
+            baseOptions: {
+              modelAssetPath:
+                'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+              delegate: 'GPU',
+            },
+            runningMode: 'VIDEO',
+            numFaces: 1,
+          }),
+          PoseLandmarker.createFromOptions(fileset, {
+            baseOptions: {
+              modelAssetPath:
+                'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+              delegate: 'GPU',
+            },
+            runningMode: 'VIDEO',
+            numPoses: 1,
+          }),
+        ]);
+        if (this._destroyed) {
+          face?.close();
+          pose?.close();
+          return false;
+        }
+        this.faceLandmarker = face;
+        this.poseLandmarker = pose;
+        this.mediapipeReady = true;
+        return true;
+      } catch {
+        this.mediapipeReady = false;
+        return false;
+      }
+    })();
+
+    return this._visionPromise;
   }
 
   initAudio(stream) {
@@ -126,7 +153,7 @@ export class VideoInterviewAnalyzer {
     const avgBin = sum / this.audioData.length;
     const normalized = clamp((avgBin / 64) * 100, 15, 100);
     if (avgBin > 4) {
-      this.voiceEnergySamples.push(normalized);
+      pushStat(this.voiceEnergyStats, normalized);
     }
     return normalized;
   }
@@ -136,8 +163,13 @@ export class VideoInterviewAnalyzer {
       return this.getLiveMetrics();
     }
 
+    // Alternate face and pose inference across ticks to halve main-thread work.
+    this._frameToggle = !this._frameToggle;
+    const runFace = this._frameToggle || !this.poseLandmarker;
+    const runPose = !this._frameToggle || !this.faceLandmarker;
+
     try {
-      if (this.faceLandmarker) {
+      if (runFace && this.faceLandmarker) {
         const faceRes = this.faceLandmarker.detectForVideo(videoEl, timestampMs);
         const landmarks = faceRes?.faceLandmarks?.[0];
         if (landmarks && landmarks.length > 263) {
@@ -150,18 +182,18 @@ export class VideoInterviewAnalyzer {
           const yawOffset = Math.abs(nose.x - eyeMidX) / eyeSpan;
           const centeredX = Math.abs(nose.x - 0.5);
           const eyeScore = clamp(100 - yawOffset * 140 - centeredX * 60, 20, 100);
-          this.eyeContactSamples.push(eyeScore);
+          pushStat(this.eyeContactStats, eyeScore);
 
           if (this.prevNose) {
             const delta = Math.hypot(nose.x - this.prevNose.x, nose.y - this.prevNose.y);
             const stability = clamp(100 - delta * 900, 25, 100);
-            this.headStabilitySamples.push(stability);
+            pushStat(this.headStabilityStats, stability);
           }
           this.prevNose = { x: nose.x, y: nose.y };
         }
       }
 
-      if (this.poseLandmarker) {
+      if (runPose && this.poseLandmarker) {
         const poseRes = this.poseLandmarker.detectForVideo(videoEl, timestampMs);
         const pose = poseRes?.landmarks?.[0];
         if (pose && pose.length > 16) {
@@ -171,7 +203,7 @@ export class VideoInterviewAnalyzer {
           const shoulderWidth = Math.max(0.05, Math.abs(leftShoulder.x - rightShoulder.x));
           const tiltRatio = shoulderTilt / shoulderWidth;
           const posture = clamp(100 - tiltRatio * 180, 35, 100);
-          this.postureSamples.push(posture);
+          pushStat(this.postureStats, posture);
 
           const leftWrist = pose[15];
           const rightWrist = pose[16];
@@ -185,7 +217,7 @@ export class VideoInterviewAnalyzer {
               rightWrist.y - this.prevWrists.ry,
             );
             const composure = clamp(100 - (moveL + moveR) * 220, 30, 100);
-            this.composureSamples.push(composure);
+            pushStat(this.composureStats, composure);
           }
           this.prevWrists = {
             lx: leftWrist.x,
@@ -199,16 +231,15 @@ export class VideoInterviewAnalyzer {
       // Ignore transient frame detection errors
     }
 
-    this.sampleAudioEnergy();
     return this.getLiveMetrics();
   }
 
   getLiveMetrics() {
-    const eye = clamp(avg(this.eyeContactSamples, 78));
-    const stability = clamp(avg(this.headStabilitySamples, 80));
-    const posture = clamp(avg(this.postureSamples, 80));
-    const composure = clamp(avg(this.composureSamples, 82));
-    const voice = clamp(avg(this.voiceEnergySamples, 74));
+    const eye = clamp(avgStat(this.eyeContactStats, 78));
+    const stability = clamp(avgStat(this.headStabilityStats, 80));
+    const posture = clamp(avgStat(this.postureStats, 80));
+    const composure = clamp(avgStat(this.composureStats, 82));
+    const voice = clamp(avgStat(this.voiceEnergyStats, 74));
 
     const confidence = clamp(0.4 * eye + 0.3 * stability + 0.3 * voice);
     const bodyLanguage = clamp(0.5 * posture + 0.3 * eye + 0.2 * composure);
@@ -235,6 +266,7 @@ export class VideoInterviewAnalyzer {
   }
 
   destroy() {
+    this._destroyed = true;
     try {
       this.faceLandmarker?.close();
     } catch {}

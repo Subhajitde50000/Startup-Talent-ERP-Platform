@@ -74,6 +74,7 @@ function VideoPracticeStudioContent() {
   } | null>(null);
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
   const audioUrlRef = useRef<string | null>(null);
+  const ttsAbortRef = useRef<AbortController | null>(null);
   const lastSpokenTurnIdRef = useRef<string | number | null>(null);
 
   const [cameraReady, setCameraReady] = useState(false);
@@ -163,16 +164,37 @@ function VideoPracticeStudioContent() {
   }, [cameraReady, session?.status]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const analyzer = new VideoInterviewAnalyzer();
+    analyzerRef.current = analyzer;
+    analyzer.initVision().catch(() => {});
+    return () => {
+      analyzer.destroy();
+      if (analyzerRef.current === analyzer) {
+        analyzerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     if (!cameraReady) return undefined;
-    const id = setInterval(() => {
+    const videoId = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
       if (analyzerRef.current && videoRef.current) {
         const next = analyzerRef.current.analyzeVideoFrame(videoRef.current, performance.now());
         setMetrics(next);
+      }
+    }, 800);
+    const audioId = setInterval(() => {
+      if (analyzerRef.current) {
         const energy = analyzerRef.current.sampleAudioEnergy();
         if (energy != null) setLiveMicLevel(energy);
       }
-    }, 350);
-    return () => clearInterval(id);
+    }, 250);
+    return () => {
+      clearInterval(videoId);
+      clearInterval(audioId);
+    };
   }, [cameraReady]);
 
   const turns = session?.turns || [];
@@ -180,6 +202,10 @@ function VideoPracticeStudioContent() {
 
   const stopAudioPlayback = useCallback(() => {
     try {
+      if (ttsAbortRef.current) {
+        ttsAbortRef.current.abort();
+        ttsAbortRef.current = null;
+      }
       if (audioPlayerRef.current) {
         audioPlayerRef.current.pause();
         audioPlayerRef.current = null;
@@ -214,8 +240,17 @@ function VideoPracticeStudioContent() {
     async (text: string) => {
       if (!text) return;
       stopAudioPlayback();
+      const controller = new AbortController();
+      ttsAbortRef.current = controller;
+      let timedOut = false;
+      const timeoutId = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, 5000);
       try {
-        const blob = await api.practice.tts({ text, voice: 'Kore' });
+        const blob = await api.practice.tts({ text, voice: 'Kore' }, controller.signal);
+        clearTimeout(timeoutId);
+        if (ttsAbortRef.current !== controller) return;
         const url = URL.createObjectURL(blob);
         audioUrlRef.current = url;
         const audio = new Audio(url);
@@ -227,8 +262,14 @@ function VideoPracticeStudioContent() {
         setVoiceMode('gemini');
         await audio.play();
       } catch {
+        clearTimeout(timeoutId);
+        if (controller.signal.aborted && !timedOut) return;
         setVoiceMode('browser');
         speakWithBrowserFallback(text);
+      } finally {
+        if (ttsAbortRef.current === controller) {
+          ttsAbortRef.current = null;
+        }
       }
     },
     [stopAudioPlayback, speakWithBrowserFallback]
@@ -289,12 +330,16 @@ function VideoPracticeStudioContent() {
       }
       setCameraReady(true);
 
-      const analyzer = new VideoInterviewAnalyzer();
+      const analyzer = analyzerRef.current ?? new VideoInterviewAnalyzer();
       analyzer.initAudio(stream);
       analyzerRef.current = analyzer;
-      setVisionStatus('loading');
-      const ok = await analyzer.initVision();
-      setVisionStatus(ok ? 'ready' : 'fallback');
+      if (analyzer.mediapipeReady) {
+        setVisionStatus('ready');
+      } else {
+        setVisionStatus('loading');
+        const ok = await analyzer.initVision();
+        setVisionStatus(ok ? 'ready' : 'fallback');
+      }
     } catch (err) {
       const name = (err as { name?: string })?.name;
       setCameraError(
