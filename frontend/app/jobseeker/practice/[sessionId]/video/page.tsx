@@ -576,7 +576,13 @@ function VideoPracticeStudioContent() {
                   autoPlay
                   muted
                   playsInline
-                  className={`w-full h-full object-cover -scale-x-100 ${cameraReady ? 'block' : 'hidden'}`}
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'cover',
+                    transform: 'scaleX(-1)',
+                    display: cameraReady ? 'block' : 'none',
+                  }}
                 />
                 {!cameraReady && (
                   <div
