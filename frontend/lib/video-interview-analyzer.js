@@ -234,6 +234,18 @@ export class VideoInterviewAnalyzer {
     return this.getLiveMetrics();
   }
 
+  /**
+   * Returns true only when at least one real sample has been collected for
+   * each core metric. Used by the UI to decide whether to show a real value
+   * or a "—" placeholder.
+   */
+  hasRealData() {
+    return (
+      this.eyeContactStats.count > 0 &&
+      this.postureStats.count > 0
+    );
+  }
+
   getLiveMetrics() {
     const eye = clamp(avgStat(this.eyeContactStats, 78));
     const stability = clamp(avgStat(this.headStabilityStats, 80));
@@ -246,6 +258,7 @@ export class VideoInterviewAnalyzer {
 
     return {
       mediapipe_ready: this.mediapipeReady,
+      has_real_data: this.hasRealData(),
       eye_contact_pct: eye,
       head_stability_pct: stability,
       posture_pct: posture,
