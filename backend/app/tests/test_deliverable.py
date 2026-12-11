@@ -620,3 +620,46 @@ async def test_rate_limit(client: AsyncClient, monkeypatch: pytest.MonkeyPatch) 
         headers=ctx["mentor"]["headers"],
     )
     assert blocked.status_code == 429, blocked.text
+
+
+async def test_unassigned_deliverable_can_be_started_and_submitted_by_startup(
+    client: AsyncClient,
+) -> None:
+    ctx = await _pair(client, "unassigned")
+    viewer = await _member(client, ctx["founder"], ctx["org_id"], "viewer-u@e8.dev", "viewer")
+    made = await _deliverable(client, ctx, title="Unassigned Deck")
+    assert made["owner"] is None
+
+    # Viewer cannot edit even when unassigned.
+    v_read = await client.get(
+        f"/api/v1/deliverables/{made['id']}", headers=viewer["headers"]
+    )
+    assert v_read.status_code == 200 and v_read.json()["can_edit"] is False
+    v_patch = await client.patch(
+        f"/api/v1/deliverables/{made['id']}",
+        json={"status": "in_progress"},
+        headers=viewer["headers"],
+    )
+    assert v_patch.status_code == 403
+
+    # Active startup founder/member CAN start and submit an unassigned deliverable.
+    f_read = await client.get(
+        f"/api/v1/deliverables/{made['id']}", headers=ctx["founder"]["headers"]
+    )
+    assert f_read.status_code == 200 and f_read.json()["can_edit"] is True
+
+    started = await client.patch(
+        f"/api/v1/deliverables/{made['id']}",
+        json={"status": "in_progress"},
+        headers=ctx["founder"]["headers"],
+    )
+    assert started.status_code == 200 and started.json()["status"] == "in_progress"
+
+    submitted = await client.patch(
+        f"/api/v1/deliverables/{made['id']}",
+        json={"status": "submitted", "evidence": "https://example.com/deck"},
+        headers=ctx["founder"]["headers"],
+    )
+    assert submitted.status_code == 200
+    assert submitted.json()["status"] == "submitted"
+    assert submitted.json()["evidence"] == "https://example.com/deck"

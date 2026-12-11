@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { api, ApiError } from '@/lib/api/client';
+import { api, ApiError, type DeliverableRead } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { StartupAgreementPanel } from '@/components/agreement-ui';
 import { MentorshipFilesPanel } from '@/components/mentorship/MentorshipFilesPanel';
@@ -20,6 +20,7 @@ import {
   Card,
   EmptyState,
   Icon,
+  Modal,
   PageHeader,
   Tabs,
   ToastProvider,
@@ -59,12 +60,7 @@ type WorkspaceSession = {
   duration_min: number;
 };
 
-type WorkspaceTask = {
-  id: string;
-  title: string;
-  status: string;
-  due_on?: string | null;
-};
+type WorkspaceDeliverable = DeliverableRead;
 
 type ReadinessBoard = {
   summary?: {
@@ -94,12 +90,15 @@ function sessionBadgeVariant(status: string): 'soft' | 'warn' | 'neutral' {
 }
 
 function WorkspaceContent({ mentorshipId }: { mentorshipId: string }) {
-  const { user } = useAuth() as { user: { display_name?: string; avatar_url?: string } | null };
+  const { user } = useAuth() as { user: { id?: string; display_name?: string; avatar_url?: string } | null };
   const { toast } = useToast();
 
   const [mentorship, setMentorship] = useState<WorkspaceMentorship | null>(null);
   const [sessions, setSessions] = useState<WorkspaceSession[]>([]);
-  const [tasks, setTasks] = useState<WorkspaceTask[]>([]);
+  const [deliverables, setDeliverables] = useState<WorkspaceDeliverable[]>([]);
+  const [delivBusyId, setDelivBusyId] = useState<string | null>(null);
+  const [submitTarget, setSubmitTarget] = useState<WorkspaceDeliverable | null>(null);
+  const [evidenceText, setEvidenceText] = useState('');
   const [readiness, setReadiness] = useState<ReadinessBoard>(null);
   const [agreement, setAgreement] = useState<unknown>(null);
   const [role, setRole] = useState<string | null>(null);
@@ -129,11 +128,9 @@ function WorkspaceContent({ mentorshipId }: { mentorshipId: string }) {
         setAgreement(ws.agreement || null);
         setRole(orgs.find((o) => o.id === m.startup_org_id)?.my_role || null);
 
-        const [sessionsRes, tasksRes, readinessRes] = await Promise.allSettled([
+        const [sessionsRes, deliverablesRes, readinessRes] = await Promise.allSettled([
           api.sessions.forMentorship(mentorshipId, { limit: 50 }),
-          m.startup_org_id
-            ? api.tasks.list(m.startup_org_id, { limit: 50 })
-            : Promise.resolve({ items: [] }),
+          api.deliverables.list(mentorshipId, { limit: 50 }),
           m.startup_org_id ? api.readiness.board(m.startup_org_id) : Promise.resolve(null),
         ]);
 
@@ -144,10 +141,10 @@ function WorkspaceContent({ mentorshipId }: { mentorshipId: string }) {
         } else {
           throw sessionsRes.reason;
         }
-        if (tasksRes.status === 'fulfilled') {
-          setTasks((tasksRes.value.items || []) as WorkspaceTask[]);
+        if (deliverablesRes.status === 'fulfilled') {
+          setDeliverables(deliverablesRes.value.items || []);
         } else {
-          throw tasksRes.reason;
+          throw deliverablesRes.reason;
         }
         if (readinessRes.status === 'fulfilled') {
           setReadiness((readinessRes.value as ReadinessBoard) ?? null);
@@ -216,6 +213,38 @@ function WorkspaceContent({ mentorshipId }: { mentorshipId: string }) {
   );
 
   const nextSession = upcomingSessions[0] ?? null;
+
+  const handleDeliverableStart = async (d: WorkspaceDeliverable) => {
+    setDelivBusyId(d.id);
+    try {
+      const updated = await api.deliverables.update(d.id, { status: 'in_progress' });
+      setDeliverables((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+      toast({ title: `"${updated.title}" moved to In progress.` });
+    } catch (err) {
+      toast({ title: err instanceof ApiError ? err.message : 'Could not update deliverable.', variant: 'warn' });
+    } finally {
+      setDelivBusyId(null);
+    }
+  };
+
+  const handleDeliverableSubmit = async () => {
+    if (!submitTarget) return;
+    setDelivBusyId(submitTarget.id);
+    try {
+      const updated = await api.deliverables.update(submitTarget.id, {
+        status: 'submitted',
+        evidence: evidenceText.trim() || null,
+      });
+      setDeliverables((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+      toast({ title: `"${updated.title}" submitted for mentor review.` });
+      setSubmitTarget(null);
+      setEvidenceText('');
+    } catch (err) {
+      toast({ title: err instanceof ApiError ? err.message : 'Could not submit deliverable.', variant: 'warn' });
+    } finally {
+      setDelivBusyId(null);
+    }
+  };
 
   return (
     <AppShell
@@ -488,42 +517,108 @@ function WorkspaceContent({ mentorshipId }: { mentorshipId: string }) {
                     }}
                   >
                     <span className="fm-muted" style={{ fontSize: 13 }}>
-                      Deliverables & tasks
+                      Mentor deliverables ({deliverables.length})
                     </span>
                     <Link href="/startup/tasks" className="fm-btn fm-btn--sm-outline">
-                      <span>Open task board</span>
+                      <span>Startup task board</span>
                       <Icon name="next" size={14} />
                     </Link>
                   </div>
 
-                  {tasks.length === 0 ? (
+                  {deliverables.length === 0 ? (
                     <EmptyState
                       icon="deliverables"
-                      title="No tasks created yet"
-                      description="Tasks and deliverables for your startup will show up here once added."
-                      actionLabel="Open task board"
-                      actionHref="/startup/tasks"
+                      title="No mentor deliverables yet"
+                      description="Deliverables assigned by your mentor for this engagement will appear here."
                     />
                   ) : (
-                    <div className="fm-list">
-                      {tasks.slice(0, 8).map((t) => (
-                        <div key={t.id} className="fm-list-row" style={{ padding: '12px 0' }}>
-                          <div className="fm-list-row__left">
-                            <Icon name="deliverables" size={16} />
-                            <div style={{ minWidth: 0 }}>
-                              <div style={{ fontWeight: 600, fontSize: 14 }}>{t.title}</div>
-                              {t.due_on ? (
-                                <div className="fm-muted" style={{ fontSize: 12, marginTop: 2 }}>
-                                  Due {t.due_on}
-                                </div>
-                              ) : null}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      {deliverables.map((d) => {
+                        const canSubmit = Boolean(d.can_edit);
+                        const isOverdue = Boolean(d.is_overdue && d.status !== 'accepted');
+                        const badgeVariant =
+                          d.status === 'accepted'
+                            ? 'soft'
+                            : isOverdue || d.status === 'submitted' || d.status === 'changes_requested'
+                              ? 'warn'
+                              : 'neutral';
+                        return (
+                          <div
+                            key={d.id}
+                            style={{
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 8,
+                              padding: '12px 14px',
+                              borderRadius: 'var(--fm-r-sm)',
+                              border: '1px solid var(--fm-border)',
+                              background: 'var(--fm-bg)',
+                            }}
+                          >
+                            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                <Icon name="deliverables" size={16} />
+                                <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--fm-ink)' }}>
+                                  {d.title}
+                                </span>
+                                <Badge variant={badgeVariant}>
+                                  {isOverdue ? 'Overdue' : d.status.replace('_', ' ')}
+                                </Badge>
+                              </div>
+                              {d.due_on && (
+                                <span className="fm-muted" style={{ fontSize: 12 }}>
+                                  Due {formatDate(d.due_on)}
+                                </span>
+                              )}
+                            </div>
+
+                            {d.description && (
+                              <p className="fm-muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
+                                {d.description}
+                              </p>
+                            )}
+
+                            {d.evidence && (
+                              <div style={{ fontSize: 12, padding: '8px 10px', borderRadius: 8, background: 'var(--fm-surface)', border: '1px solid var(--fm-border)' }}>
+                                <strong>Submitted evidence:</strong> {d.evidence}
+                              </div>
+                            )}
+
+                            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 4 }}>
+                              <span className="fm-muted" style={{ fontSize: 12 }}>
+                                {d.owner ? `Assignee: ${d.owner.display_name}` : 'Unassigned'}
+                              </span>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                {canSubmit && (d.status === 'not_started' || d.status === 'changes_requested') && (
+                                  <Button
+                                    variant="primary"
+                                    disabled={delivBusyId === d.id}
+                                    onClick={() => void handleDeliverableStart(d)}
+                                  >
+                                    {delivBusyId === d.id
+                                      ? 'Updating…'
+                                      : d.status === 'changes_requested'
+                                        ? 'Resume work'
+                                        : 'Start work'}
+                                  </Button>
+                                )}
+                                {canSubmit && d.status === 'in_progress' && (
+                                  <Button
+                                    variant="primary"
+                                    disabled={delivBusyId === d.id}
+                                    onClick={() => {
+                                      setSubmitTarget(d);
+                                      setEvidenceText(d.evidence || '');
+                                    }}
+                                  >
+                                    Submit for review
+                                  </Button>
+                                )}
+                              </div>
                             </div>
                           </div>
-                          <div className="fm-list-row__right">
-                            <Badge variant="neutral">{t.status.replace('_', ' ')}</Badge>
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -574,7 +669,39 @@ function WorkspaceContent({ mentorshipId }: { mentorshipId: string }) {
             },
           ];
 
-          return (
+          const handleDeliverableStart = async (d: WorkspaceDeliverable) => {
+    setDelivBusyId(d.id);
+    try {
+      const updated = await api.deliverables.update(d.id, { status: 'in_progress' });
+      setDeliverables((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+      toast({ title: `"${updated.title}" moved to In progress.` });
+    } catch (err) {
+      toast({ title: err instanceof ApiError ? err.message : 'Could not update deliverable.', variant: 'warn' });
+    } finally {
+      setDelivBusyId(null);
+    }
+  };
+
+  const handleDeliverableSubmit = async () => {
+    if (!submitTarget) return;
+    setDelivBusyId(submitTarget.id);
+    try {
+      const updated = await api.deliverables.update(submitTarget.id, {
+        status: 'submitted',
+        evidence: evidenceText.trim() || null,
+      });
+      setDeliverables((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+      toast({ title: `"${updated.title}" submitted for mentor review.` });
+      setSubmitTarget(null);
+      setEvidenceText('');
+    } catch (err) {
+      toast({ title: err instanceof ApiError ? err.message : 'Could not submit deliverable.', variant: 'warn' });
+    } finally {
+      setDelivBusyId(null);
+    }
+  };
+
+  return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--fm-gap)' }}>
               <PageHeader
                 breadcrumbs={[
@@ -824,6 +951,39 @@ function WorkspaceContent({ mentorshipId }: { mentorshipId: string }) {
           );
         })()
       )}
+
+      <Modal
+        open={Boolean(submitTarget)}
+        onOpenChange={(open) => {
+          if (!open && !delivBusyId) setSubmitTarget(null);
+        }}
+        title={submitTarget ? `Submit: ${submitTarget.title}` : 'Submit Deliverable'}
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button variant="ghost" disabled={Boolean(delivBusyId)} onClick={() => setSubmitTarget(null)}>
+              Cancel
+            </Button>
+            <Button variant="primary" disabled={Boolean(delivBusyId)} onClick={() => void handleDeliverableSubmit()}>
+              {delivBusyId ? 'Submitting…' : 'Submit for review'}
+            </Button>
+          </div>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <p className="fm-muted" style={{ margin: 0, fontSize: 13 }}>
+            Add a summary, link, or notes showing what you completed for your mentor to review.
+          </p>
+          <textarea
+            className="fm-input"
+            rows={4}
+            maxLength={4000}
+            value={evidenceText}
+            onChange={(e) => setEvidenceText(e.target.value)}
+            placeholder="e.g. Updated financial model and deck: https://..."
+            style={{ resize: 'vertical', minHeight: 96, paddingTop: 10 }}
+          />
+        </div>
+      </Modal>
     </AppShell>
   );
 }
