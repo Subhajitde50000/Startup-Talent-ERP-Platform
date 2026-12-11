@@ -226,12 +226,18 @@ async def confirm(db: AsyncSession, user: User, file_id: uuid.UUID) -> FileRead:
 
 
 async def download(
-    db: AsyncSession, user: User, file_id: uuid.UUID, variant: str, storage: Storage
+    db: AsyncSession,
+    user: User,
+    file_id: uuid.UUID,
+    variant: str,
+    storage: Storage,
+    *,
+    inline: bool = False,
 ) -> tuple[str, int]:
     row = await file_access(db, user, file_id)
     settings = get_settings()
     await enforce_limit(f"file_download:{user.id}", settings.FILE_DOWNLOAD_LIMIT, 300)
-    return await sign_ready_download(row, variant, storage)
+    return await sign_ready_download(row, variant, storage, inline=inline)
 
 
 async def sign_ready_download(

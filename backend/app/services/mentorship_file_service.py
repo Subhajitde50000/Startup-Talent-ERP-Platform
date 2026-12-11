@@ -32,7 +32,6 @@ async def _has_signed_agreement(db: AsyncSession, mentorship_id: uuid.UUID) -> b
             .where(
                 MentorAgreement.mentorship_id == mentorship_id,
                 MentorAgreement.status == AgreementStatus.signed.value,
-                MentorAgreement.deleted_at.is_(None),
             )
             .limit(1)
         )

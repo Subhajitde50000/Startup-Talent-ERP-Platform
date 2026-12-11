@@ -2438,8 +2438,8 @@ export const api = {
     confirm: (id: string, signal?: AbortSignal) =>
       apiRequest<FileRead>(`/files/${id}/confirm`, { method: "POST", body: {}, signal }),
     remove: (id: string) => apiRequest<void>(`/files/${id}`, { method: "DELETE" }),
-    download: (id: string, variant: "original" | "thumbnail" = "original", signal?: AbortSignal) =>
-      apiRequest<FileDownloadRead>(`/files/${id}/download-url`, { method: "POST", body: { variant }, signal }).then(result => ({ ...result, url: browserStorageUrl(result.url) })),
+    download: (id: string, variant: "original" | "thumbnail" = "original", signal?: AbortSignal, inline = false) =>
+      apiRequest<FileDownloadRead>(`/files/${id}/download-url`, { method: "POST", query: inline ? { inline: true } : undefined, body: { variant }, signal }).then(result => ({ ...result, url: browserStorageUrl(result.url) })),
     uploadOrganization: async (orgId: string, kind: FileKind, file: File, signal?: AbortSignal): Promise<FileRead> => {
       return uploadPrivateFile(`/organizations/${orgId}/files/upload-requests`, kind, file, signal);
     },
