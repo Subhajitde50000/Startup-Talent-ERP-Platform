@@ -14,13 +14,13 @@ from app.db.session import get_db
 from app.models.user import User
 from app.schemas.profile import (
     DeleteRequestRead,
-    NotificationPreferenceRead,
     NotificationPreferenceUpdate,
     ReadinessRead,
     UserMeRead,
     UserUpdate,
 )
 from app.services import profile_service, user_service
+from app.services.profile_service import NotificationPreferencesResponse
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -82,28 +82,27 @@ async def get_delete_request(
 
 @router.get(
     "/me/notification-preferences",
-    response_model=NotificationPreferenceRead,
+    response_model=NotificationPreferencesResponse,
     summary="Get notification preferences",
 )
 async def get_notification_preferences(
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
-) -> NotificationPreferenceRead:
-    """Step 3 part 8 stub: persisted toggles per (category, channel).
-    The delivery pipeline and full taxonomy arrive with Step 12."""
+) -> NotificationPreferencesResponse:
+    """Persisted preference toggles plus effective Step 12c category defaults."""
     return await profile_service.get_notification_preferences(db, user)
 
 
 @router.patch(
     "/me/notification-preferences",
-    response_model=NotificationPreferenceRead,
+    response_model=NotificationPreferencesResponse,
     summary="Update notification preferences",
 )
 async def update_notification_preferences(
     payload: NotificationPreferenceUpdate,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
-) -> NotificationPreferenceRead:
+) -> NotificationPreferencesResponse:
     """Upsert the given (category, channel, is_enabled) rows; other rows
     are untouched."""
     return await profile_service.update_notification_preferences(db, user, payload)

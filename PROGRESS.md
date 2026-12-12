@@ -415,13 +415,13 @@ Already done in Step 3: team directory, members and invites, startup organizatio
 ## Step 12: Notifications and email (one sub-step at a time; A = backend, B = frontend wired; build 12a to 12c early)
 
 ### 12a Event catalog and in-app core
-- [ ] A: notify() service, event catalog, recipient resolution, list/unread count/read/archive endpoints, additive columns agreed
+- [x] A: notify() service, event catalog, recipient resolution, list/unread count/read/archive endpoints, additive columns agreed
 
 ### 12b Email outbox, worker and templates
-- [ ] A: worker decision made, outbox with retries and dead state, templates with shared layout, rate limits
+- [x] A: worker decision made, outbox with retries and dead state, templates with shared layout, rate limits
 
 ### 12c Preferences and unsubscribe
-- [ ] A: unified category x channel preferences, mandatory categories locked, signed unsubscribe link, old keys migrated
+- [x] A: unified category x channel preferences, mandatory categories locked, signed unsubscribe link, old keys migrated
 
 ### 12d Bell and notifications page
 - [ ] B: bell in all role headers and /notifications wired to the API; localStorage store removed

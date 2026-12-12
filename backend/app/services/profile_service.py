@@ -27,6 +27,7 @@ from app.models.profile import (
     UserReadiness,
 )
 from app.models.user import User
+from app.schemas.notification import NotificationCategoryInfo, PreferenceUpdateItem
 from app.schemas.profile import (
     DeleteRequestRead,
     NotificationPreferenceItem,
@@ -36,7 +37,7 @@ from app.schemas.profile import (
     UserMeRead,
     UserUpdate,
 )
-from app.services import user_service
+from app.services import notification_service, user_service
 
 # Profile completion checks for the readiness formula (Step 3 plan v1).
 # resume/practice are 0 until Steps 4-5 add their data.
@@ -208,46 +209,46 @@ async def get_delete_request(db: AsyncSession, user: User) -> DeleteRequestRead 
     )
 
 
-# --- Step 3 part 8: notification preferences (stub) -------------------------
+# --- Step 3 part 8 + Step 12c: notification preferences ---------------------
 
 
-async def get_notification_preferences(
+class NotificationPreferencesResponse(NotificationPreferenceRead):
+    categories: list[NotificationCategoryInfo] = []
+
+
+async def _persisted_preference_items(
     db: AsyncSession, user: User
-) -> NotificationPreferenceRead:
+) -> list[NotificationPreferenceItem]:
     result = await db.execute(
         select(NotificationPreference).where(NotificationPreference.user_id == user.id)
     )
-    items = [
+    return [
         NotificationPreferenceItem(
             category=row.category, channel=row.channel.value, is_enabled=row.is_enabled
         )
         for row in result.scalars().all()
     ]
-    return NotificationPreferenceRead(items=items)
+
+
+async def get_notification_preferences(
+    db: AsyncSession, user: User
+) -> NotificationPreferencesResponse:
+    effective = await notification_service.get_effective_preferences(db, user.id)
+    items = await _persisted_preference_items(db, user)
+    return NotificationPreferencesResponse(items=items, categories=effective.categories)
 
 
 async def update_notification_preferences(
     db: AsyncSession, user: User, payload: NotificationPreferenceUpdate
-) -> NotificationPreferenceRead:
-    for item in payload.items:
-        existing = await db.execute(
-            select(NotificationPreference).where(
-                NotificationPreference.user_id == user.id,
-                NotificationPreference.category == item.category,
-                NotificationPreference.channel == NotificationChannel(item.channel),
-            )
+) -> NotificationPreferencesResponse:
+    pref_items = [
+        PreferenceUpdateItem(
+            category=item.category,
+            channel=NotificationChannel(item.channel),
+            is_enabled=item.is_enabled,
         )
-        row = existing.scalar_one_or_none()
-        if row is None:
-            db.add(
-                NotificationPreference(
-                    user_id=user.id,
-                    category=item.category,
-                    channel=NotificationChannel(item.channel),
-                    is_enabled=item.is_enabled,
-                )
-            )
-        else:
-            row.is_enabled = item.is_enabled
-    await db.commit()
-    return await get_notification_preferences(db, user)
+        for item in payload.items
+    ]
+    effective = await notification_service.update_preferences(db, user.id, pref_items)
+    items = await _persisted_preference_items(db, user)
+    return NotificationPreferencesResponse(items=items, categories=effective.categories)

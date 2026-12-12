@@ -51,6 +51,12 @@ from app.models.job_alert import AlertFrequency, JobAlert
 from app.models.job_application import ApplicationStageEvent, JobApplication
 from app.models.matching import FairnessMetric, MatchingRule
 from app.models.moderation import ModerationCase, ModerationScan, UserReport
+from app.models.notification import (
+    BackgroundJob,
+    MessageTemplate,
+    Notification,
+    NotificationDelivery,
+)
 from app.models.offer import JobOffer, JobOfferStatus, OfferDeclineReason
 from app.models.opportunities import Opportunity
 from app.models.platform_config import AdminPreferences, FeatureFlag, PlatformLimit
@@ -113,6 +119,10 @@ __all__ = [
     "ModerationCase",
     "ModerationScan",
     "UserReport",
+    "BackgroundJob",
+    "MessageTemplate",
+    "Notification",
+    "NotificationDelivery",
     "AdminMember",
     "AuditEvent",
     "AuditExportRequest",
