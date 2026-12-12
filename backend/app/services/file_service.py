@@ -226,12 +226,18 @@ async def confirm(db: AsyncSession, user: User, file_id: uuid.UUID) -> FileRead:
 
 
 async def download(
-    db: AsyncSession, user: User, file_id: uuid.UUID, variant: str, storage: Storage
+    db: AsyncSession,
+    user: User,
+    file_id: uuid.UUID,
+    variant: str,
+    storage: Storage,
+    *,
+    inline: bool = False,
 ) -> tuple[str, int]:
     row = await file_access(db, user, file_id)
     settings = get_settings()
     await enforce_limit(f"file_download:{user.id}", settings.FILE_DOWNLOAD_LIMIT, 300)
-    return await sign_ready_download(row, variant, storage)
+    return await sign_ready_download(row, variant, storage, inline=inline)
 
 
 async def sign_ready_download(
@@ -263,6 +269,7 @@ async def delete_file(db: AsyncSession, user: User, file_id: uuid.UUID) -> None:
     await enforce_limit(f"file_action:{user.id}", get_settings().FILE_ACTION_LIMIT, 300)
     from app.models.data_room import DataRoom, DataRoomDocumentVersion
     from app.models.data_room_access import DataRoomAccessRequest
+    from app.models.events import Event
     from app.models.organization import Organization
     from app.models.startup import StartupProfile
 
@@ -284,6 +291,11 @@ async def delete_file(db: AsyncSession, user: User, file_id: uuid.UUID) -> None:
         update(StartupProfile)
         .where(StartupProfile.pitch_deck_file_id == row.id)
         .values(pitch_deck_file_id=None)
+    )
+    await db.execute(
+        update(Event)
+        .where(Event.banner_file_id == row.id)
+        .values(banner_file_id=None)
     )
     # Step 7g/7h: offer letters and hire documents reference the file by
     # id; the rows survive, the pointer clears (SET NULL semantics).

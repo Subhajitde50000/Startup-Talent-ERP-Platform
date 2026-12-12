@@ -88,9 +88,11 @@ from app.routers import (
     mentor,
     mentor_workspace,
     mentorship,
+    mentorship_files,
     metrics,
     milestones,
     offers,
+    opportunities,
     organizations,
     practice,
     public,
@@ -221,6 +223,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_system.router, prefix=settings.API_V1_PREFIX)
     # Step 15n
     app.include_router(admin_opportunities.router, prefix=settings.API_V1_PREFIX)
+    app.include_router(opportunities.router, prefix=settings.API_V1_PREFIX)
     app.include_router(admin_matching.router, prefix=settings.API_V1_PREFIX)
     # Step 15o
     app.include_router(admin_ai_quality.router, prefix=settings.API_V1_PREFIX)
@@ -282,6 +285,7 @@ def create_app() -> FastAPI:
     app.include_router(job_alerts.router, prefix=settings.API_V1_PREFIX)
     # Step 7n/7o: job-seeker resume builder, ATS check, and AI tailoring.
     app.include_router(resumes.router, prefix=settings.API_V1_PREFIX)
+    app.include_router(resumes.public_router, prefix=settings.API_V1_PREFIX)
     # Step 7p/7q: job-seeker practice interviews and scoring.
     app.include_router(practice.router, prefix=settings.API_V1_PREFIX)
     app.include_router(tasks.router, prefix=settings.API_V1_PREFIX)
@@ -306,6 +310,7 @@ def create_app() -> FastAPI:
     app.include_router(mentorship.router, prefix=settings.API_V1_PREFIX)
     app.include_router(mentorship.org_router, prefix=settings.API_V1_PREFIX)
     app.include_router(mentorship.mentor_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(mentorship_files.router, prefix=settings.API_V1_PREFIX)
     # Step 8c: mentor weekly availability + the bookable-slot read.
     app.include_router(availability.router, prefix=settings.API_V1_PREFIX)
     app.include_router(availability.public_router, prefix=settings.API_V1_PREFIX)

@@ -119,7 +119,7 @@ function JobSeekerDashboardContent() {
   );
   const readiness = useCareerResource('dash:readiness', (signal) => api.users.readiness(signal));
   const resumes = useCareerResource('dash:resumes', (signal) =>
-    api.resumes.list({ sort: 'updated_at', order: 'desc', limit: 20 }, signal)
+    api.resumes.list({ sort: 'updated_at_desc', limit: 20 }, signal)
   );
 
   const nextInterview = (upcoming.data?.items?.[0] as InterviewItem | undefined) || null;
@@ -696,7 +696,8 @@ function JobSeekerDashboardContent() {
                     </div>
                     <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--fm-muted)' }}>
                       Updated {dateLabel(primaryResume.updated_at)}
-                      {primaryResume.ats_score != null ? ` · ATS Score ${primaryResume.ats_score}` : ' · No ATS scan yet'}
+                      {' · '}
+                      {primaryResume.status === 'generated' ? 'Generated' : 'Draft'}
                     </p>
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>

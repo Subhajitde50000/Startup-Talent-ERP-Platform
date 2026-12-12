@@ -22,6 +22,36 @@ export type UserUpdate = components["schemas"]["UserUpdate"];
 // generated keys are module-qualified.
 export type TalentReadinessRead =
   components["schemas"]["app__schemas__profile__ReadinessRead"];
+
+// --- Resume builder, ATS scan, tailoring, and public sharing ----------------
+export type ResumeStatus = components["schemas"]["ResumeRead"]["status"];
+export type ResumeSource = components["schemas"]["ResumeRead"]["source"];
+export type ResumeSort =
+  | "updated_at_desc"
+  | "updated_at_asc"
+  | "created_at_desc"
+  | "title_asc";
+export type ResumeExperienceInput = components["schemas"]["ResumeExperienceInput"];
+export type ResumeExperienceRead = components["schemas"]["ResumeExperienceRead"];
+export type ResumeEducationInput = components["schemas"]["ResumeEducationInput"];
+export type ResumeEducationRead = components["schemas"]["ResumeEducationRead"];
+export type ResumeSkillInput = components["schemas"]["ResumeSkillInput"];
+export type ResumeSkillRead = components["schemas"]["ResumeSkillRead"];
+export type ResumeProfilePrefill = components["schemas"]["ProfilePrefillRead"];
+export type ResumeListItem = components["schemas"]["ResumeSummaryRead"];
+export type ResumeRead = components["schemas"]["ResumeRead"];
+export type PublicResumeRead = components["schemas"]["PublicResumeRead"];
+export type ResumePage = components["schemas"]["ResumePage"];
+export type ResumeCreate = components["schemas"]["ResumeCreate"];
+export type ResumeUpdate = components["schemas"]["ResumeUpdate"];
+export type ResumeShareRead = components["schemas"]["ResumeShareRead"];
+export type AtsRunMode = components["schemas"]["AtsRunRead"]["mode"];
+export type AtsRunType = components["schemas"]["AtsRunRead"]["run_type"];
+export type AtsRunCreate = components["schemas"]["AtsRunCreate"];
+export type TailorRequest = components["schemas"]["TailorRequest"];
+export type AtsSuggestionItem = components["schemas"]["AtsSuggestion"];
+export type AtsRunRead = components["schemas"]["AtsRunRead"];
+export type AtsRunPage = components["schemas"]["AtsRunListRead"];
 export type DeleteRequestRead = components["schemas"]["DeleteRequestRead"];
 export type SkillRead = components["schemas"]["SkillRead"];
 export type RegisterRequest = components["schemas"]["RegisterRequest"];
@@ -501,10 +531,75 @@ export type UserReportPage = components["schemas"]["ReportPage"];
 export type CommunityAmaRead = components["schemas"]["AmaRead"];
 export type CommunityAmaPage = components["schemas"]["AmaPage"];
 // Step 10j/10k events and registrations.
-export type EventRead = components["schemas"]["EventRead"];
+export type EventFormat = components["schemas"]["EventFormat"];
+export type EventAccess = components["schemas"]["EventAccess"];
+export type EventCreate = components["schemas"]["EventCreate"] & { banner_file_id?: string | null };
+export type EventUpdate = components["schemas"]["EventUpdate"] & { banner_file_id?: string | null };
+export type AttendanceSet = components["schemas"]["AttendanceSet"];
+export type EventRead = components["schemas"]["EventRead"] & {
+  banner_file_id?: string | null;
+  banner_url?: string | null;
+};
 export type EventPage = components["schemas"]["EventPage"];
 export type EventMyRegistrationPage = components["schemas"]["MyRegistrationPage"];
 export type EventRegistrationPage = components["schemas"]["RegistrationPage"];
+export type EventRegistrationRead = components["schemas"]["RegistrationRead"];
+
+export interface MentorshipFileRead {
+  id: string;
+  mentorship_id: string;
+  file_id: string;
+  file_name: string;
+  kind: string;
+  mime_type: string;
+  byte_size: number;
+  shared_by: string | null;
+  shared_by_name: string | null;
+  created_at: string;
+}
+
+export interface MentorshipFilePage {
+  items: MentorshipFileRead[];
+  total: number;
+  agreement_signed: boolean;
+}
+
+// Startup/member read-only view of published opportunities.
+export interface PublicOpportunityRead {
+  id: string;
+  reference: string;
+  name: string;
+  category: OpportunityCategory;
+  provider: string | null;
+  support_summary: string;
+  grant_amount: string | null;
+  currency: string;
+  stages: StartupStage[];
+  deadline: string | null;
+  verification_source: VerificationSource;
+  url: string | null;
+  description: string | null;
+  is_expired: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PublicOpportunityPage {
+  items: PublicOpportunityRead[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface PublicOpportunityQuery {
+  category?: OpportunityCategory;
+  verification_source?: VerificationSource;
+  stage?: StartupStage;
+  include_expired?: boolean;
+  q?: string;
+  limit?: number;
+  offset?: number;
+}
 // Community user profiles (profile card & posts).
 export type CommunityProfileRead = components["schemas"]["CommunityProfileRead"];
 export type CommunityProfilePostPage = components["schemas"]["ProfilePostPage"];
@@ -2373,8 +2468,8 @@ export const api = {
     confirm: (id: string, signal?: AbortSignal) =>
       apiRequest<FileRead>(`/files/${id}/confirm`, { method: "POST", body: {}, signal }),
     remove: (id: string) => apiRequest<void>(`/files/${id}`, { method: "DELETE" }),
-    download: (id: string, variant: "original" | "thumbnail" = "original", signal?: AbortSignal) =>
-      apiRequest<FileDownloadRead>(`/files/${id}/download-url`, { method: "POST", body: { variant }, signal }).then(result => ({ ...result, url: browserStorageUrl(result.url) })),
+    download: (id: string, variant: "original" | "thumbnail" = "original", signal?: AbortSignal, inline = false) =>
+      apiRequest<FileDownloadRead>(`/files/${id}/download-url`, { method: "POST", query: inline ? { inline: true } : undefined, body: { variant }, signal }).then(result => ({ ...result, url: browserStorageUrl(result.url) })),
     uploadOrganization: async (orgId: string, kind: FileKind, file: File, signal?: AbortSignal): Promise<FileRead> => {
       return uploadPrivateFile(`/organizations/${orgId}/files/upload-requests`, kind, file, signal);
     },
@@ -4529,44 +4624,44 @@ export const api = {
       }),
   },
 
-  // --- Steps 7n & 7o: resume builder, ATS check, and AI tailoring -----------
+  // --- Resume builder, ATS scan, tailoring, and public sharing --------------
   resumes: {
+    profilePrefill: (signal?: AbortSignal) =>
+      apiRequest<ResumeProfilePrefill>("/resumes/profile-prefill", {
+        method: "GET",
+        signal,
+      }),
+
     list: (
       query: {
-        q?: string;
-        sort?: "updated_at" | "created_at";
-        order?: "asc" | "desc";
+        search?: string;
+        status?: ResumeStatus;
+        sort?: ResumeSort;
         limit?: number;
         offset?: number;
       } = {},
       signal?: AbortSignal,
     ) =>
-      apiRequest<components["schemas"]["ResumePage"]>("/resumes", {
+      apiRequest<ResumePage>("/resumes", {
         method: "GET",
         query,
         signal,
       }),
 
-    summary: (signal?: AbortSignal) =>
-      apiRequest<components["schemas"]["ResumeSummaryRead"]>("/resumes/summary", {
-        method: "GET",
-        signal,
-      }),
-
     get: (resumeId: string, signal?: AbortSignal) =>
-      apiRequest<components["schemas"]["ResumeRead"]>(`/resumes/${resumeId}`, {
+      apiRequest<ResumeRead>(`/resumes/${resumeId}`, {
         method: "GET",
         signal,
       }),
 
-    create: (body: components["schemas"]["ResumeCreate"]) =>
-      apiRequest<components["schemas"]["ResumeRead"]>("/resumes", {
+    create: (body: ResumeCreate) =>
+      apiRequest<ResumeRead>("/resumes", {
         method: "POST",
         body,
       }),
 
-    update: (resumeId: string, body: components["schemas"]["ResumeUpdate"]) =>
-      apiRequest<components["schemas"]["ResumeRead"]>(`/resumes/${resumeId}`, {
+    update: (resumeId: string, body: ResumeUpdate) =>
+      apiRequest<ResumeRead>(`/resumes/${resumeId}`, {
         method: "PATCH",
         body,
       }),
@@ -4576,53 +4671,21 @@ export const api = {
         method: "DELETE",
       }),
 
-    duplicate: (resumeId: string) =>
-      apiRequest<components["schemas"]["ResumeRead"]>(`/resumes/${resumeId}/duplicate`, {
+    share: (resumeId: string) =>
+      apiRequest<ResumeShareRead>(`/resumes/${resumeId}/share`, {
         method: "POST",
         body: {},
       }),
 
-    replaceExperiences: (
-      resumeId: string,
-      body: components["schemas"]["ResumeExperiencesReplace"],
-    ) =>
-      apiRequest<components["schemas"]["ResumeRead"]>(`/resumes/${resumeId}/experiences`, {
-        method: "PUT",
-        body,
-      }),
-
-    replaceEducation: (
-      resumeId: string,
-      body: components["schemas"]["ResumeEducationReplace"],
-    ) =>
-      apiRequest<components["schemas"]["ResumeRead"]>(`/resumes/${resumeId}/education`, {
-        method: "PUT",
-        body,
-      }),
-
-    replaceSkills: (
-      resumeId: string,
-      body: components["schemas"]["ResumeSkillsReplace"],
-    ) =>
-      apiRequest<components["schemas"]["ResumeRead"]>(`/resumes/${resumeId}/skills`, {
-        method: "PUT",
-        body,
-      }),
-
-    setDefault: (resumeId: string) =>
-      apiRequest<components["schemas"]["ResumeRead"]>(`/resumes/${resumeId}/set-default`, {
-        method: "POST",
-        body: {},
-      }),
-
-    exportJson: (resumeId: string, signal?: AbortSignal) =>
-      apiRequest<components["schemas"]["ResumeExportRead"]>(`/resumes/${resumeId}/export`, {
+    getPublic: (shareToken: string, signal?: AbortSignal) =>
+      apiRequest<PublicResumeRead>(`/public/resumes/${shareToken}`, {
         method: "GET",
+        auth: false,
         signal,
       }),
 
-    createAtsRun: (resumeId: string, body: components["schemas"]["AtsRunCreate"]) =>
-      apiRequest<components["schemas"]["AtsRunRead"]>(`/resumes/${resumeId}/ats-runs`, {
+    createAtsRun: (resumeId: string, body: AtsRunCreate) =>
+      apiRequest<AtsRunRead>(`/resumes/${resumeId}/ats-runs`, {
         method: "POST",
         body,
       }),
@@ -4632,23 +4695,14 @@ export const api = {
       query: { limit?: number; offset?: number } = {},
       signal?: AbortSignal,
     ) =>
-      apiRequest<components["schemas"]["AtsRunPage"]>(`/resumes/${resumeId}/ats-runs`, {
+      apiRequest<AtsRunPage>(`/resumes/${resumeId}/ats-runs`, {
         method: "GET",
         query,
         signal,
       }),
 
-    getAtsRun: (resumeId: string, runId: string, signal?: AbortSignal) =>
-      apiRequest<components["schemas"]["AtsRunRead"]>(
-        `/resumes/${resumeId}/ats-runs/${runId}`,
-        {
-          method: "GET",
-          signal,
-        },
-      ),
-
-    tailor: (resumeId: string, body: components["schemas"]["TailorRequest"]) =>
-      apiRequest<components["schemas"]["AtsRunRead"]>(`/resumes/${resumeId}/tailor`, {
+    tailor: (resumeId: string, body: TailorRequest) =>
+      apiRequest<AtsRunRead>(`/resumes/${resumeId}/tailor`, {
         method: "POST",
         body,
       }),
@@ -5077,8 +5131,8 @@ export const api = {
   /**
    * Step 10j/10k events: upcoming list with filters, detail (meeting link
    * only for the host and registered callers), register/cancel with
-   * waitlist, and the caller's registrations. Host create/edit/publish/
-   * cancel and attendance marking stay API-only for now.
+   * waitlist, the caller's registrations, and host create/edit/publish/
+   * cancel/attendance management.
    */
   events: {
     list: (query: EventListQuery = {}, signal?: AbortSignal) =>
@@ -5090,6 +5144,31 @@ export const api = {
 
     get: (eventId: string, signal?: AbortSignal) =>
       apiRequest<EventRead>(`/events/${eventId}`, { method: "GET", signal }),
+
+    create: (body: EventCreate) =>
+      apiRequest<EventRead>("/events", { method: "POST", body }),
+
+    update: (eventId: string, body: EventUpdate) =>
+      apiRequest<EventRead>(`/events/${eventId}`, { method: "PATCH", body }),
+
+    publish: (eventId: string) =>
+      apiRequest<EventRead>(`/events/${eventId}/publish`, { method: "POST", body: {} }),
+
+    cancel: (eventId: string) =>
+      apiRequest<EventRead>(`/events/${eventId}/cancel`, { method: "POST", body: {} }),
+
+    registrations: (eventId: string, query?: { cursor?: string; limit?: number }, signal?: AbortSignal) =>
+      apiRequest<EventRegistrationPage>(`/events/${eventId}/registrations`, {
+        method: "GET",
+        query,
+        signal,
+      }),
+
+    setAttendance: (eventId: string, registrationId: string, body: AttendanceSet) =>
+      apiRequest<EventRegistrationRead>(`/events/${eventId}/registrations/${registrationId}`, {
+        method: "PATCH",
+        body,
+      }),
 
     /** Register (or join the waitlist when full); idempotent. 409 NOT_BOOKABLE / INVITE_ONLY. */
     register: (eventId: string) =>
@@ -5105,6 +5184,41 @@ export const api = {
         query,
         signal,
       }),
+  },
+
+  /** Published opportunities (grants, accelerators, incubators, seed funds) for startups/members. */
+  opportunities: {
+    list: (query: PublicOpportunityQuery = {}, signal?: AbortSignal) =>
+      apiRequest<PublicOpportunityPage>("/opportunities", {
+        method: "GET",
+        query: query as Record<string, string | number | boolean | undefined>,
+        signal,
+      }),
+
+    get: (opportunityId: string, signal?: AbortSignal) =>
+      apiRequest<PublicOpportunityRead>(`/opportunities/${opportunityId}`, { method: "GET", signal }),
+  },
+
+  /** Mentorship-scoped shared files (gated on signed agreement for mentors). */
+  mentorshipFiles: {
+    list: (mentorshipId: string, signal?: AbortSignal) =>
+      apiRequest<MentorshipFilePage>(`/mentorships/${mentorshipId}/files`, { method: "GET", signal }),
+
+    share: (mentorshipId: string, fileId: string) =>
+      apiRequest<MentorshipFileRead>(`/mentorships/${mentorshipId}/files`, {
+        method: "POST",
+        body: { file_id: fileId },
+      }),
+
+    unshare: (mentorshipId: string, shareId: string) =>
+      apiRequest<void>(`/mentorships/${mentorshipId}/files/${shareId}`, { method: "DELETE" }),
+
+    downloadUrl: (mentorshipId: string, shareId: string, inline = false) =>
+      apiRequest<FileDownloadRead>(`/mentorships/${mentorshipId}/files/${shareId}/download-url`, {
+        method: "POST",
+        query: { inline },
+        body: {},
+      }).then((result) => ({ ...result, url: browserStorageUrl(result.url) })),
   },
 
   /**

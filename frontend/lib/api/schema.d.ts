@@ -3440,6 +3440,43 @@ export interface paths {
         patch: operations["update_opportunity_api_v1_admin_opportunities__opportunity_id__patch"];
         trace?: never;
     };
+    "/api/v1/opportunities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List published opportunities
+         * @description Active opportunities (grants, accelerators, incubators, seed funds), newest first.
+         */
+        get: operations["list_active_opportunities_api_v1_opportunities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/opportunities/{opportunity_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One published opportunity */
+        get: operations["get_active_opportunity_api_v1_opportunities__opportunity_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/matching/rules": {
         parameters: {
             query?: never;
@@ -7095,6 +7132,23 @@ export interface paths {
         patch: operations["update_alert_api_v1_job_alerts__alert_id__patch"];
         trace?: never;
     };
+    "/api/v1/resumes/profile-prefill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get profile data to prefill a new resume */
+        get: operations["get_profile_prefill_api_v1_resumes_profile_prefill_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/resumes": {
         parameters: {
             query?: never;
@@ -7102,28 +7156,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List my resumes */
+        /** List current user's resumes */
         get: operations["list_resumes_api_v1_resumes_get"];
         put?: never;
-        /** Create a resume */
+        /** Create a new resume with nested sections */
         post: operations["create_resume_api_v1_resumes_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/resumes/summary": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get resume studio KPI summary */
-        get: operations["get_resume_summary_api_v1_resumes_summary_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7137,7 +7174,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get a resume with sections */
+        /** Get a resume by ID */
         get: operations["get_resume_api_v1_resumes__resume_id__get"];
         put?: never;
         post?: never;
@@ -7145,11 +7182,11 @@ export interface paths {
         delete: operations["delete_resume_api_v1_resumes__resume_id__delete"];
         options?: never;
         head?: never;
-        /** Update resume metadata or summary */
+        /** Update a resume and optionally replace nested sections */
         patch: operations["update_resume_api_v1_resumes__resume_id__patch"];
         trace?: never;
     };
-    "/api/v1/resumes/{resume_id}/duplicate": {
+    "/api/v1/resumes/{resume_id}/share": {
         parameters: {
             query?: never;
             header?: never;
@@ -7158,93 +7195,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Duplicate a resume and all its sections */
-        post: operations["duplicate_resume_api_v1_resumes__resume_id__duplicate_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/resumes/{resume_id}/experiences": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Replace ordered work experiences */
-        put: operations["replace_resume_experiences_api_v1_resumes__resume_id__experiences_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/resumes/{resume_id}/education": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Replace ordered education entries */
-        put: operations["replace_resume_education_api_v1_resumes__resume_id__education_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/resumes/{resume_id}/skills": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Replace resume skills */
-        put: operations["replace_resume_skills_api_v1_resumes__resume_id__skills_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/resumes/{resume_id}/set-default": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Set resume as primary */
-        post: operations["set_default_resume_api_v1_resumes__resume_id__set_default_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/resumes/{resume_id}/export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Export structured resume JSON */
-        get: operations["export_resume_api_v1_resumes__resume_id__export_get"];
-        put?: never;
-        post?: never;
+        /** Generate or return public share link for a resume */
+        post: operations["share_resume_api_v1_resumes__resume_id__share_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7261,25 +7213,8 @@ export interface paths {
         /** List ATS and tailoring runs for a resume */
         get: operations["list_ats_runs_api_v1_resumes__resume_id__ats_runs_get"];
         put?: never;
-        /** Run rule-based ATS compatibility check */
+        /** Run an ATS compatibility scan (general or job-targeted) */
         post: operations["create_ats_run_api_v1_resumes__resume_id__ats_runs_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/resumes/{resume_id}/ats-runs/{run_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get a single ATS or tailoring run */
-        get: operations["get_ats_run_api_v1_resumes__resume_id__ats_runs__run_id__get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7295,8 +7230,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Generate AI tailoring suggestions (LangGraph + Groq) */
+        /** Generate tailoring suggestions for a target job */
         post: operations["tailor_resume_api_v1_resumes__resume_id__tailor_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/resumes/{share_token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public read-only view of a shared resume */
+        get: operations["get_public_resume_api_v1_public_resumes__share_token__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8368,6 +8320,58 @@ export interface paths {
         get: operations["list_mentor_startups_api_v1_mentor_startups_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mentorships/{mentorship_id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List files shared in a mentorship */
+        get: operations["list_mentorship_files_api_v1_mentorships__mentorship_id__files_get"];
+        put?: never;
+        /** Share a file into a mentorship */
+        post: operations["share_mentorship_file_api_v1_mentorships__mentorship_id__files_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mentorships/{mentorship_id}/files/{share_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a shared file from a mentorship */
+        delete: operations["unshare_mentorship_file_api_v1_mentorships__mentorship_id__files__share_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mentorships/{mentorship_id}/files/{share_id}/download-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Get a signed download/preview URL for a shared mentorship file */
+        post: operations["mentorship_file_download_url_api_v1_mentorships__mentorship_id__files__share_id__download_url_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9581,6 +9585,61 @@ export interface paths {
         patch: operations["update_post_api_v1_community_posts__post_id__patch"];
         trace?: never;
     };
+    "/api/v1/community/posts/{post_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish a draft post
+         * @description Author-only. Runs duplicate-title and safety checks, then publishes the draft.
+         */
+        post: operations["publish_post_api_v1_community_posts__post_id__publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/community/posts/{post_id}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Join a discussion topic post */
+        put: operations["join_discussion_api_v1_community_posts__post_id__join_put"];
+        post?: never;
+        /** Leave a discussion topic post */
+        delete: operations["leave_discussion_api_v1_community_posts__post_id__join_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/community/posts/{post_id}/participants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List participants who joined a discussion post */
+        get: operations["list_participants_api_v1_community_posts__post_id__participants_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/community/posts/{post_id}/pin": {
         parameters: {
             query?: never;
@@ -9877,6 +9936,57 @@ export interface paths {
         get: operations["get_my_stats_api_v1_community_me_stats_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/community/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List my community notifications */
+        get: operations["list_notifications_api_v1_community_notifications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/community/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark all my community notifications read */
+        post: operations["mark_all_notifications_read_api_v1_community_notifications_read_all_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/community/notifications/{notification_id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark one community notification read */
+        post: operations["mark_notification_read_api_v1_community_notifications__notification_id__read_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10305,26 +10415,6 @@ export interface paths {
         patch: operations["set_attendance_api_v1_events__event_id__registrations__registration_id__patch"];
         trace?: never;
     };
-    "/api/v1/community/users/me/followers/{follower_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Remove one of my followers
-         * @description Drops the follower's edge to the caller. Idempotent: removing a member who does not follow you succeeds with 204.
-         */
-        delete: operations["remove_my_follower_api_v1_community_users_me_followers__follower_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/community/users/{user_id}": {
         parameters: {
             query?: never;
@@ -10334,7 +10424,7 @@ export interface paths {
         };
         /**
          * A member's community profile card
-         * @description Public card, contribution count and follower/following counts, plus the caller's follow state. `post_count` counts only what the caller may see (own posts for the owner; visible non-anonymous posts in viewer-visible spaces for everyone else).
+         * @description Public card and contribution count. `post_count` counts only what the caller may see (own posts for the owner; visible non-anonymous posts in viewer-visible spaces for everyone else).
          */
         get: operations["get_profile_api_v1_community_users__user_id__get"];
         put?: never;
@@ -10360,64 +10450,6 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/community/users/{user_id}/followers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Who follows this member */
-        get: operations["list_followers_api_v1_community_users__user_id__followers_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/community/users/{user_id}/following": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Who this member follows */
-        get: operations["list_following_api_v1_community_users__user_id__following_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/community/users/{user_id}/follow": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Follow a member
-         * @description Idempotent. Needs a verified email. Following yourself is a 409.
-         */
-        put: operations["follow_member_api_v1_community_users__user_id__follow_put"];
-        post?: never;
-        /**
-         * Unfollow a member
-         * @description Idempotent. Returns the refreshed profile card.
-         */
-        delete: operations["unfollow_member_api_v1_community_users__user_id__follow_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -10636,7 +10668,7 @@ export interface components {
              */
             id: string;
             alert_type: components["schemas"]["AlertType"];
-            severity: components["schemas"]["SeverityLevel"];
+            severity: components["schemas"]["SeverityLevel-Output"];
             /** Summary */
             summary: string;
             /** Detail */
@@ -10791,7 +10823,7 @@ export interface components {
             subject: components["schemas"]["ModerationSubjectRef"];
             original_decision: components["schemas"]["ResolutionAction"];
             priority: components["schemas"]["CasePriority"];
-            status: components["schemas"]["CaseStatus"];
+            status: components["schemas"]["CaseStatus-Output"];
             outcome: components["schemas"]["AppealOutcome"] | null;
             assigned_to: components["schemas"]["ModerationPersonRef"] | null;
             recorded_by: components["schemas"]["ModerationPersonRef"] | null;
@@ -10813,17 +10845,13 @@ export interface components {
             decision_note: string | null;
             decided_by: components["schemas"]["ModerationPersonRef"] | null;
             /** Reversal */
-            reversal: {
-                [key: string]: unknown;
-            } | null;
+            reversal: Record<string, never> | null;
             case: components["schemas"]["AdminCaseListItem"];
             /** Case Resolution Note */
             case_resolution_note: string | null;
             case_resolved_by: components["schemas"]["ModerationPersonRef"] | null;
             /** Case Enforcement */
-            case_enforcement: {
-                [key: string]: unknown;
-            } | null;
+            case_enforcement: Record<string, never> | null;
             /** History */
             history: components["schemas"]["AdminCaseHistoryItem"][];
         };
@@ -10844,7 +10872,7 @@ export interface components {
             subject: components["schemas"]["ModerationSubjectRef"];
             original_decision: components["schemas"]["ResolutionAction"];
             priority: components["schemas"]["CasePriority"];
-            status: components["schemas"]["CaseStatus"];
+            status: components["schemas"]["CaseStatus-Output"];
             outcome: components["schemas"]["AppealOutcome"] | null;
             assigned_to: components["schemas"]["ModerationPersonRef"] | null;
             recorded_by: components["schemas"]["ModerationPersonRef"] | null;
@@ -10905,9 +10933,9 @@ export interface components {
             id: string;
             case_type: components["schemas"]["CaseType"];
             source: components["schemas"]["CaseSource"];
-            severity: components["schemas"]["SeverityLevel"];
+            severity: components["schemas"]["SeverityLevel-Output"];
             priority: components["schemas"]["CasePriority"];
-            status: components["schemas"]["CaseStatus"];
+            status: components["schemas"]["CaseStatus-Output"];
             subject: components["schemas"]["ModerationSubjectRef"];
             /** Report Count */
             report_count: number;
@@ -10935,9 +10963,7 @@ export interface components {
             /** Resolution Note */
             resolution_note: string | null;
             /** Enforcement */
-            enforcement: {
-                [key: string]: unknown;
-            } | null;
+            enforcement: Record<string, never> | null;
             resolved_by: components["schemas"]["ModerationPersonRef"] | null;
             subject_detail: components["schemas"]["AdminCaseSubject"];
             /** Reports */
@@ -10964,13 +10990,9 @@ export interface components {
             /** Reason */
             reason: string | null;
             /** Before */
-            before: {
-                [key: string]: unknown;
-            } | null;
+            before: Record<string, never> | null;
             /** After */
-            after: {
-                [key: string]: unknown;
-            } | null;
+            after: Record<string, never> | null;
         };
         /** AdminCaseListItem */
         AdminCaseListItem: {
@@ -10981,9 +11003,9 @@ export interface components {
             id: string;
             case_type: components["schemas"]["CaseType"];
             source: components["schemas"]["CaseSource"];
-            severity: components["schemas"]["SeverityLevel"];
+            severity: components["schemas"]["SeverityLevel-Output"];
             priority: components["schemas"]["CasePriority"];
-            status: components["schemas"]["CaseStatus"];
+            status: components["schemas"]["CaseStatus-Output"];
             subject: components["schemas"]["ModerationSubjectRef"];
             /** Report Count */
             report_count: number;
@@ -11027,8 +11049,8 @@ export interface components {
              */
             id: string;
             category: components["schemas"]["ReportCategory"];
-            severity: components["schemas"]["SeverityLevel"];
-            status: components["schemas"]["CaseStatus"];
+            severity: components["schemas"]["SeverityLevel-Output"];
+            status: components["schemas"]["CaseStatus-Output"];
             /** Description */
             description: string;
             reporter: components["schemas"]["AdminReporter"] | null;
@@ -11444,7 +11466,7 @@ export interface components {
             amount: string | null;
             /** Currency */
             currency: string;
-            status: components["schemas"]["CaseStatus"];
+            status: components["schemas"]["CaseStatus-Output"];
             /** Deadline */
             deadline: string | null;
             /** Overdue */
@@ -11488,7 +11510,7 @@ export interface components {
             amount: string | null;
             /** Currency */
             currency: string;
-            status: components["schemas"]["CaseStatus"];
+            status: components["schemas"]["CaseStatus-Output"];
             /** Deadline */
             deadline: string | null;
             /** Overdue */
@@ -12114,14 +12136,14 @@ export interface components {
             id: string;
             target: components["schemas"]["ModerationSubjectRef"];
             category: components["schemas"]["ReportCategory"];
-            severity: components["schemas"]["SeverityLevel"];
-            status: components["schemas"]["CaseStatus"];
+            severity: components["schemas"]["SeverityLevel-Output"];
+            status: components["schemas"]["CaseStatus-Output"];
             /** Description */
             description: string;
             reporter: components["schemas"]["AdminReporter"] | null;
             /** Case Id */
             case_id: string | null;
-            case_status: components["schemas"]["CaseStatus"] | null;
+            case_status: components["schemas"]["CaseStatus-Output"] | null;
             case_resolution_action: components["schemas"]["ResolutionAction"] | null;
             /** Dismiss Reason */
             dismiss_reason: string | null;
@@ -12143,14 +12165,14 @@ export interface components {
             id: string;
             target: components["schemas"]["ModerationSubjectRef"];
             category: components["schemas"]["ReportCategory"];
-            severity: components["schemas"]["SeverityLevel"];
-            status: components["schemas"]["CaseStatus"];
+            severity: components["schemas"]["SeverityLevel-Output"];
+            status: components["schemas"]["CaseStatus-Output"];
             /** Description */
             description: string;
             reporter: components["schemas"]["AdminReporter"] | null;
             /** Case Id */
             case_id: string | null;
-            case_status: components["schemas"]["CaseStatus"] | null;
+            case_status: components["schemas"]["CaseStatus-Output"] | null;
             case_resolution_action: components["schemas"]["ResolutionAction"] | null;
             /** Dismiss Reason */
             dismiss_reason: string | null;
@@ -12790,7 +12812,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            verification_type: components["schemas"]["VerificationType"];
+            verification_type: components["schemas"]["VerificationType-Output"];
             /**
              * Subject Kind
              * @enum {string}
@@ -12861,7 +12883,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            verification_type: components["schemas"]["VerificationType"];
+            verification_type: components["schemas"]["VerificationType-Output"];
             status: components["schemas"]["VerificationStatus"];
             /**
              * Submitted At
@@ -12880,7 +12902,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            verification_type: components["schemas"]["VerificationType"];
+            verification_type: components["schemas"]["VerificationType-Output"];
             /**
              * Subject Kind
              * @enum {string}
@@ -13644,9 +13666,7 @@ export interface components {
             /** Missing Keywords */
             missing_keywords: string[];
             /** Suggestions */
-            suggestions: {
-                [key: string]: unknown;
-            }[];
+            suggestions: Record<string, never>[];
             /**
              * Created At
              * Format: date-time
@@ -14070,23 +14090,23 @@ export interface components {
         };
         /** AtsRunCreate */
         AtsRunCreate: {
+            /**
+             * Mode
+             * @default general
+             * @enum {string}
+             */
+            mode?: "general" | "job";
             /** Job Id */
             job_id?: string | null;
             /** Job Description */
             job_description?: string | null;
         };
-        /** AtsRunPage */
-        AtsRunPage: {
+        /** AtsRunListRead */
+        AtsRunListRead: {
             /** Items */
             items: components["schemas"]["AtsRunRead"][];
             /** Total */
             total: number;
-            /** Limit */
-            limit: number;
-            /** Offset */
-            offset: number;
-            /** Has More */
-            has_more: boolean;
         };
         /** AtsRunRead */
         AtsRunRead: {
@@ -14100,6 +14120,8 @@ export interface components {
              * Format: uuid
              */
             resume_id: string;
+            /** User Id */
+            user_id: string | null;
             /** Job Id */
             job_id: string | null;
             /**
@@ -14107,35 +14129,52 @@ export interface components {
              * @enum {string}
              */
             run_type: "ats" | "tailor";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "general" | "job";
+            /** Job Description */
+            job_description: string | null;
             /** Score */
             score: number | null;
-            /** Missing Keywords */
-            missing_keywords: string[];
             /** Matched Keywords */
             matched_keywords: string[];
+            /** Missing Keywords */
+            missing_keywords: string[];
             /** Suggestions */
-            suggestions: components["schemas"]["AtsSuggestionRead"][];
-            /** Ai Notice */
-            ai_notice?: string | null;
+            suggestions: components["schemas"]["AtsSuggestion"][];
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
-        };
-        /** AtsSuggestionRead */
-        AtsSuggestionRead: {
             /**
-             * Section
-             * @enum {string}
+             * Updated At
+             * Format: date-time
              */
-            section: "summary" | "experience" | "education" | "skills" | "general";
+            updated_at: string;
+        };
+        /** AtsSuggestion */
+        AtsSuggestion: {
+            /** Section */
+            section: string;
+            /**
+             * Priority
+             * @default medium
+             */
+            priority?: string;
+            /**
+             * Message
+             * @default
+             */
+            message?: string;
             /** Original */
             original?: string | null;
             /** Tailored */
             tailored?: string | null;
             /** Rationale */
-            rationale: string;
+            rationale?: string | null;
         };
         /**
          * AttendanceSet
@@ -14224,13 +14263,9 @@ export interface components {
             /** Request Id */
             request_id: string | null;
             /** Before State */
-            before_state: {
-                [key: string]: unknown;
-            } | null;
+            before_state: Record<string, never> | null;
             /** After State */
-            after_state: {
-                [key: string]: unknown;
-            } | null;
+            after_state: Record<string, never> | null;
             /** Ip */
             ip: string | null;
             /** Device */
@@ -14336,9 +14371,7 @@ export interface components {
              */
             id: string;
             /** Scope */
-            scope: {
-                [key: string]: unknown;
-            };
+            scope: Record<string, never>;
             /** Purpose */
             purpose: string;
             /** Format */
@@ -14505,6 +14538,12 @@ export interface components {
             verified: boolean;
             /** Headline */
             headline: string | null;
+            /** Startup Org Id */
+            startup_org_id?: string | null;
+            /** Investor Org Id */
+            investor_org_id?: string | null;
+            /** Mentor Handle */
+            mentor_handle?: string | null;
         };
         /**
          * AvailabilityMode
@@ -15081,7 +15120,7 @@ export interface components {
             /** Meeting Url */
             meeting_url: string | null;
             /** Participants */
-            participants: components["schemas"]["ParticipantRead"][];
+            participants: components["schemas"]["app__schemas__interview__ParticipantRead"][];
             /**
              * Created At
              * Format: date-time
@@ -15180,7 +15219,7 @@ export interface components {
              */
             subject_id: string;
             /** @default medium */
-            severity?: components["schemas"]["SeverityLevel"];
+            severity?: components["schemas"]["SeverityLevel-Input"];
         };
         /**
          * CasePolicyRef
@@ -15224,7 +15263,9 @@ export interface components {
          * CaseStatus
          * @enum {string}
          */
-        CaseStatus: "open" | "triaged" | "in_review" | "awaiting_info" | "resolved" | "escalated" | "closed";
+        "CaseStatus-Input": "open" | "triaged" | "in_review" | "awaiting_info" | "resolved" | "escalated" | "closed";
+        /** @enum {unknown} */
+        "CaseStatus-Output": "open" | "triaged" | "in_review" | "awaiting_info" | "resolved" | "escalated" | "closed";
         /**
          * CaseType
          * @enum {string}
@@ -15240,7 +15281,7 @@ export interface components {
             /** Reason */
             reason: string;
             priority?: components["schemas"]["CasePriority"] | null;
-            severity?: components["schemas"]["SeverityLevel"] | null;
+            severity?: components["schemas"]["SeverityLevel-Input"] | null;
             /** Status */
             status?: ("triaged" | "in_review" | "awaiting_info") | null;
             /** Policy Id */
@@ -15483,9 +15524,48 @@ export interface components {
             /** Committed On */
             committed_on?: string | null;
         };
+        /** CommunityNotificationPage */
+        CommunityNotificationPage: {
+            /** Items */
+            items: components["schemas"]["CommunityNotificationRead"][];
+            /** Unread Count */
+            unread_count: number;
+            /** Next Cursor */
+            next_cursor: string | null;
+            /** Has More */
+            has_more: boolean;
+        };
+        /** CommunityNotificationRead */
+        CommunityNotificationRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Post Id
+             * Format: uuid
+             */
+            post_id: string;
+            /** Comment Id */
+            comment_id?: string | null;
+            /** Kind */
+            kind: string;
+            /** Title */
+            title: string;
+            /** Body */
+            body: string;
+            /** Unread */
+            unread: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /**
          * CommunityProfileRead
-         * @description Public community profile card plus the viewer's follow state.
+         * @description Public community profile card.
          *
          *     ``post_count`` counts only what the viewer may see: for the owner
          *     every non-deleted post of theirs; for everyone else only visible,
@@ -15500,16 +15580,8 @@ export interface components {
             joined_at: string;
             /** Post Count */
             post_count: number;
-            /** Follower Count */
-            follower_count: number;
-            /** Following Count */
-            following_count: number;
             /** Is Me */
             is_me: boolean;
-            /** Is Following */
-            is_following: boolean;
-            /** Follows Me */
-            follows_me: boolean;
         };
         /** CompareApplicant */
         CompareApplicant: {
@@ -16618,9 +16690,7 @@ export interface components {
             /** Notes */
             notes: string | null;
             /** Scorecard */
-            scorecard: {
-                [key: string]: unknown;
-            } | null;
+            scorecard: Record<string, never> | null;
             /** Owner Id */
             owner_id: string | null;
             /** Created By */
@@ -16643,9 +16713,7 @@ export interface components {
             /** Notes */
             notes?: string | null;
             /** Scorecard */
-            scorecard?: {
-                [key: string]: unknown;
-            } | null;
+            scorecard?: Record<string, never> | null;
         };
         /** DiligenceItemCreate */
         DiligenceItemCreate: {
@@ -17325,7 +17393,7 @@ export interface components {
             /** Rule Name */
             rule_name: string;
             rule_type: components["schemas"]["RuleType"];
-            severity: components["schemas"]["SeverityLevel"];
+            severity: components["schemas"]["SeverityLevel-Output"];
             action: components["schemas"]["PolicyAction"];
             /** Phrases */
             phrases: string[];
@@ -17347,7 +17415,7 @@ export interface components {
             /** Rules Checked */
             rules_checked: number;
             suggested_action: components["schemas"]["PolicyAction"] | null;
-            max_severity: components["schemas"]["SeverityLevel"] | null;
+            max_severity: components["schemas"]["SeverityLevel-Output"] | null;
             /** Matches */
             matches: components["schemas"]["EvaluateMatch"][];
         };
@@ -17389,6 +17457,8 @@ export interface components {
             capacity?: number | null;
             /** Host Org Id */
             host_org_id?: string | null;
+            /** Banner File Id */
+            banner_file_id?: string | null;
         };
         /**
          * EventFormat
@@ -17435,6 +17505,10 @@ export interface components {
             location: string | null;
             /** Meeting Url */
             meeting_url: string | null;
+            /** Banner File Id */
+            banner_file_id?: string | null;
+            /** Banner Url */
+            banner_url?: string | null;
             /**
              * Starts At
              * Format: date-time
@@ -17490,6 +17564,8 @@ export interface components {
             capacity?: number | null;
             /** Host Org Id */
             host_org_id?: string | null;
+            /** Banner File Id */
+            banner_file_id?: string | null;
         };
         /**
          * ExportStatus
@@ -17951,31 +18027,6 @@ export interface components {
              * @default 0
              */
             display_order?: number;
-        };
-        /** FollowPage */
-        FollowPage: {
-            /** Items */
-            items: components["schemas"]["FollowRead"][];
-            /** Next Cursor */
-            next_cursor: string | null;
-            /** Has More */
-            has_more: boolean;
-        };
-        /**
-         * FollowRead
-         * @description One row of a followers/following list.
-         */
-        FollowRead: {
-            user: components["schemas"]["AuthorRead"];
-            /**
-             * Followed At
-             * Format: date-time
-             */
-            followed_at: string;
-            /** Is Following */
-            is_following: boolean;
-            /** Is Me */
-            is_me: boolean;
         };
         /**
          * FontScale
@@ -19016,7 +19067,7 @@ export interface components {
             reason: string;
             incident_type: components["schemas"]["IncidentType"];
             /** @default medium */
-            severity?: components["schemas"]["SeverityLevel"];
+            severity?: components["schemas"]["SeverityLevel-Input"];
             /**
              * Aware At
              * Format: date-time
@@ -19045,7 +19096,7 @@ export interface components {
             /** Reference */
             reference: string;
             incident_type: components["schemas"]["IncidentType"];
-            severity: components["schemas"]["SeverityLevel"];
+            severity: components["schemas"]["SeverityLevel-Output"];
             /**
              * Aware At
              * Format: date-time
@@ -19109,7 +19160,7 @@ export interface components {
             /** Reference */
             reference: string;
             incident_type: components["schemas"]["IncidentType"];
-            severity: components["schemas"]["SeverityLevel"];
+            severity: components["schemas"]["SeverityLevel-Output"];
             /**
              * Aware At
              * Format: date-time
@@ -19181,7 +19232,7 @@ export interface components {
             /** Reason */
             reason: string;
             incident_type?: components["schemas"]["IncidentType"] | null;
-            severity?: components["schemas"]["SeverityLevel"] | null;
+            severity?: components["schemas"]["SeverityLevel-Input"] | null;
             /** Aware At */
             aware_at?: string | null;
             /** Subject Count */
@@ -19317,7 +19368,7 @@ export interface components {
             /** Cancelled Reason */
             cancelled_reason: string | null;
             /** Participants */
-            participants: components["schemas"]["ParticipantRead"][];
+            participants: components["schemas"]["app__schemas__interview__ParticipantRead"][];
             /** Needs My Feedback */
             needs_my_feedback: boolean;
             /**
@@ -19400,7 +19451,7 @@ export interface components {
             /** Cancelled Reason */
             cancelled_reason: string | null;
             /** Participants */
-            participants: components["schemas"]["ParticipantRead"][];
+            participants: components["schemas"]["app__schemas__interview__ParticipantRead"][];
             /** Needs My Feedback */
             needs_my_feedback: boolean;
             /**
@@ -20557,7 +20608,7 @@ export interface components {
             location: string | null;
             work_mode: components["schemas"]["WorkMode"];
             employment_type: components["schemas"]["EmploymentType"];
-            status: components["schemas"]["JobStatus"];
+            status: components["schemas"]["JobStatus-Output"];
             visibility: components["schemas"]["JobVisibility"];
             /** Salary Min */
             salary_min: string | null;
@@ -20676,7 +20727,9 @@ export interface components {
          * JobStatus
          * @enum {string}
          */
-        JobStatus: "draft" | "open" | "paused" | "closed";
+        "JobStatus-Input": "draft" | "open" | "paused" | "closed";
+        /** @enum {unknown} */
+        "JobStatus-Output": "draft" | "open" | "paused" | "closed";
         /** JobSummary */
         JobSummary: {
             /** Total */
@@ -21052,7 +21105,7 @@ export interface components {
             location: string | null;
             work_mode: components["schemas"]["WorkMode"];
             employment_type: components["schemas"]["EmploymentType"];
-            status: components["schemas"]["JobStatus"];
+            status: components["schemas"]["JobStatus-Output"];
             /** Salary Min */
             salary_min: string | null;
             /** Salary Max */
@@ -21999,6 +22052,58 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        /** MentorshipFileCreate */
+        MentorshipFileCreate: {
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+        };
+        /** MentorshipFilePage */
+        MentorshipFilePage: {
+            /** Items */
+            items: components["schemas"]["MentorshipFileRead"][];
+            /** Total */
+            total: number;
+            /** Agreement Signed */
+            agreement_signed: boolean;
+        };
+        /** MentorshipFileRead */
+        MentorshipFileRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Mentorship Id
+             * Format: uuid
+             */
+            mentorship_id: string;
+            /**
+             * File Id
+             * Format: uuid
+             */
+            file_id: string;
+            /** File Name */
+            file_name: string;
+            /** Kind */
+            kind: string;
+            /** Mime Type */
+            mime_type: string;
+            /** Byte Size */
+            byte_size: number;
+            /** Shared By */
+            shared_by: string | null;
+            /** Shared By Name */
+            shared_by_name: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** MentorshipPage */
         MentorshipPage: {
             /** Items */
@@ -22439,7 +22544,7 @@ export interface components {
              * Format: uuid
              */
             case_id: string;
-            status: components["schemas"]["CaseStatus"];
+            status: components["schemas"]["CaseStatus-Output"];
             outcome: components["schemas"]["AppealOutcome"] | null;
             original_decision: components["schemas"]["ResolutionAction"];
             /** Reason */
@@ -22670,7 +22775,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            verification_type: components["schemas"]["VerificationType"];
+            verification_type: components["schemas"]["VerificationType-Output"];
             /**
              * Subject Kind
              * @enum {string}
@@ -23718,24 +23823,14 @@ export interface components {
             /** Offset */
             offset: number;
         };
-        /** ParticipantRead */
-        ParticipantRead: {
-            /**
-             * User Id
-             * Format: uuid
-             */
-            user_id: string;
-            /**
-             * Side
-             * @enum {string}
-             */
-            side: "interviewer" | "candidate" | "observer";
-            /** Display Name */
-            display_name: string;
-            /** Response */
-            response: ("accepted" | "declined" | "tentative") | null;
-            /** Responded At */
-            responded_at: string | null;
+        /** ParticipantPage */
+        ParticipantPage: {
+            /** Items */
+            items: components["schemas"]["app__schemas__community__ParticipantRead"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            /** Has More */
+            has_more: boolean;
         };
         /** PartyIn */
         PartyIn: {
@@ -23954,7 +24049,7 @@ export interface components {
             /** Effective Date */
             effective_date?: string | null;
             /** @default medium */
-            severity?: components["schemas"]["SeverityLevel"];
+            severity?: components["schemas"]["SeverityLevel-Input"];
             /**
              * Status
              * @default draft
@@ -23985,7 +24080,7 @@ export interface components {
             category: string;
             /** Effective Date */
             effective_date: string | null;
-            severity: components["schemas"]["SeverityLevel"];
+            severity: components["schemas"]["SeverityLevel-Output"];
             status: components["schemas"]["PolicyStatus"];
             /** Summary */
             summary: string | null;
@@ -24030,7 +24125,7 @@ export interface components {
             category: string;
             /** Effective Date */
             effective_date: string | null;
-            severity: components["schemas"]["SeverityLevel"];
+            severity: components["schemas"]["SeverityLevel-Output"];
             status: components["schemas"]["PolicyStatus"];
             /** Summary */
             summary: string | null;
@@ -24088,7 +24183,7 @@ export interface components {
          * PolicySurface
          * @enum {string}
          */
-        PolicySurface: "job_posting" | "screening_question" | "message" | "offer_letter" | "assessment" | "profile" | "mentorship_session" | "applicant_note" | "data_room" | "review";
+        PolicySurface: "job_posting" | "screening_question" | "message" | "offer_letter" | "assessment" | "profile" | "mentorship_session" | "applicant_note" | "data_room" | "review" | "community";
         /**
          * PolicyUpdate
          * @description Edit in place (D8). Change ``version`` when the text changes; the
@@ -24106,7 +24201,7 @@ export interface components {
             category?: string | null;
             /** Effective Date */
             effective_date?: string | null;
-            severity?: components["schemas"]["SeverityLevel"] | null;
+            severity?: components["schemas"]["SeverityLevel-Input"] | null;
             status?: components["schemas"]["PolicyStatus"] | null;
             /** Summary */
             summary?: string | null;
@@ -24195,6 +24290,11 @@ export interface components {
              * @default false
              */
             is_anonymous?: boolean;
+            /**
+             * Is Draft
+             * @default false
+             */
+            is_draft?: boolean;
             poll?: components["schemas"]["PollCreate"] | null;
         };
         /** PostRead */
@@ -24256,6 +24356,16 @@ export interface components {
              * @default false
              */
             is_bookmarked?: boolean;
+            /**
+             * Participant Count
+             * @default 0
+             */
+            participant_count?: number;
+            /**
+             * Is Joined
+             * @default false
+             */
+            is_joined?: boolean;
             poll?: components["schemas"]["PollRead"] | null;
             /** Removed Reason */
             removed_reason?: string | null;
@@ -24329,9 +24439,7 @@ export interface components {
             /** Prompts */
             prompts: string[];
             /** Rubric */
-            rubric: {
-                [key: string]: unknown;
-            };
+            rubric: Record<string, never>;
             /** Is Active */
             is_active: boolean;
             /**
@@ -24749,6 +24857,29 @@ export interface components {
             /** Has More */
             has_more: boolean;
         };
+        /** ProfilePrefillRead */
+        ProfilePrefillRead: {
+            /** Full Name */
+            full_name?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Location */
+            location?: string | null;
+            /** Linkedin Url */
+            linkedin_url?: string | null;
+            /** Github Url */
+            github_url?: string | null;
+            /** Website Url */
+            website_url?: string | null;
+            /** Target Role */
+            target_role?: string | null;
+            /** Summary */
+            summary?: string | null;
+            /** Skills */
+            skills?: components["schemas"]["ResumeSkillInput"][];
+        };
         /** ProfileSnapshot */
         ProfileSnapshot: {
             contact: components["schemas"]["ApplicationContact"];
@@ -24949,6 +25080,101 @@ export interface components {
             version: string;
             /** Folder Name */
             folder_name?: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** PublicOpportunityPage */
+        PublicOpportunityPage: {
+            /** Items */
+            items: components["schemas"]["PublicOpportunityRead"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /**
+         * PublicOpportunityRead
+         * @description Startup/member-facing view of a published opportunity (no admin creator PII).
+         */
+        PublicOpportunityRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reference */
+            reference: string;
+            /** Name */
+            name: string;
+            category: components["schemas"]["OpportunityCategory"];
+            /** Provider */
+            provider: string | null;
+            /** Support Summary */
+            support_summary: string;
+            /** Grant Amount */
+            grant_amount: string | null;
+            /** Currency */
+            currency: string;
+            /** Stages */
+            stages: components["schemas"]["StartupStage"][];
+            /** Deadline */
+            deadline: string | null;
+            verification_source: components["schemas"]["VerificationSource"];
+            /** Url */
+            url: string | null;
+            /** Description */
+            description: string | null;
+            /** Is Expired */
+            is_expired: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** PublicResumeRead */
+        PublicResumeRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Target Role */
+            target_role: string | null;
+            /** Full Name */
+            full_name: string | null;
+            /** Email */
+            email: string | null;
+            /** Phone */
+            phone: string | null;
+            /** Location */
+            location: string | null;
+            /** Linkedin Url */
+            linkedin_url: string | null;
+            /** Github Url */
+            github_url: string | null;
+            /** Website Url */
+            website_url: string | null;
+            /** Summary */
+            summary: string | null;
+            /** Experiences */
+            experiences: components["schemas"]["ResumeExperienceRead"][];
+            /** Education */
+            education: components["schemas"]["ResumeEducationRead"][];
+            /** Skills */
+            skills: components["schemas"]["ResumeSkillRead"][];
             /**
              * Updated At
              * Format: date-time
@@ -25201,7 +25427,7 @@ export interface components {
              */
             target_id: string;
             category: components["schemas"]["ReportCategory"];
-            status: components["schemas"]["CaseStatus"];
+            status: components["schemas"]["CaseStatus-Output"];
             /**
              * Created At
              * Format: date-time
@@ -25322,19 +25548,65 @@ export interface components {
             title: string;
             /** Target Role */
             target_role?: string | null;
+            /**
+             * Status
+             * @default draft
+             * @enum {string}
+             */
+            status?: "draft" | "generated";
+            /**
+             * Source
+             * @default manual
+             * @enum {string}
+             */
+            source?: "profile" | "manual";
+            /**
+             * Is Default
+             * @default false
+             */
+            is_default?: boolean;
+            /** Full Name */
+            full_name?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Location */
+            location?: string | null;
+            /** Linkedin Url */
+            linkedin_url?: string | null;
+            /** Github Url */
+            github_url?: string | null;
+            /** Website Url */
+            website_url?: string | null;
             /** Summary */
             summary?: string | null;
-            /** Template */
-            template?: string | null;
+            /** Experiences */
+            experiences?: components["schemas"]["ResumeExperienceInput"][];
+            /** Education */
+            education?: components["schemas"]["ResumeEducationInput"][];
+            /** Skills */
+            skills?: components["schemas"]["ResumeSkillInput"][];
         };
-        /** ResumeEducationIn */
-        ResumeEducationIn: {
+        /** ResumeEducationInput */
+        ResumeEducationInput: {
             /** Degree */
             degree: string;
-            /** School */
-            school: string;
-            /** Year Label */
-            year_label?: string | null;
+            /** Institution */
+            institution: string;
+            /** Field Of Study */
+            field_of_study?: string | null;
+            /** Start Year */
+            start_year?: string | null;
+            /** End Year */
+            end_year?: string | null;
+            /** Grade */
+            grade?: string | null;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order?: number;
         };
         /** ResumeEducationRead */
         ResumeEducationRead: {
@@ -25343,39 +25615,60 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Resume Id
+             * Format: uuid
+             */
+            resume_id: string;
             /** Degree */
             degree: string;
-            /** School */
-            school: string;
-            /** Year Label */
-            year_label: string | null;
-            /** Display Order */
-            display_order: number;
+            /** Institution */
+            institution: string;
+            /** Field Of Study */
+            field_of_study: string | null;
+            /** Start Year */
+            start_year: string | null;
+            /** End Year */
+            end_year: string | null;
+            /** Grade */
+            grade: string | null;
+            /** Sort Order */
+            sort_order: number;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
-        /** ResumeEducationReplace */
-        ResumeEducationReplace: {
-            /** Items */
-            items: components["schemas"]["ResumeEducationIn"][];
-        };
-        /** ResumeExperienceIn */
-        ResumeExperienceIn: {
-            /** Role Title */
-            role_title: string;
+        /** ResumeExperienceInput */
+        ResumeExperienceInput: {
+            /** Job Title */
+            job_title: string;
             /** Company */
             company: string;
-            /** Period Label */
-            period_label?: string | null;
-            /** Started On */
-            started_on?: string | null;
-            /** Ended On */
-            ended_on?: string | null;
+            /** Location */
+            location?: string | null;
+            /** Start Date */
+            start_date?: string | null;
+            /** End Date */
+            end_date?: string | null;
+            /**
+             * Is Current
+             * @default false
+             */
+            is_current?: boolean;
             /** Bullets */
             bullets?: string[];
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order?: number;
         };
         /** ResumeExperienceRead */
         ResumeExperienceRead: {
@@ -25384,81 +25677,27 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** Role Title */
-            role_title: string;
+            /**
+             * Resume Id
+             * Format: uuid
+             */
+            resume_id: string;
+            /** Job Title */
+            job_title: string;
             /** Company */
             company: string;
-            /** Period Label */
-            period_label: string | null;
-            /** Started On */
-            started_on: string | null;
-            /** Ended On */
-            ended_on: string | null;
+            /** Location */
+            location: string | null;
+            /** Start Date */
+            start_date: string | null;
+            /** End Date */
+            end_date: string | null;
+            /** Is Current */
+            is_current: boolean;
             /** Bullets */
             bullets: string[];
-            /** Display Order */
-            display_order: number;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-        };
-        /** ResumeExperiencesReplace */
-        ResumeExperiencesReplace: {
-            /** Items */
-            items: components["schemas"]["ResumeExperienceIn"][];
-        };
-        /** ResumeExportRead */
-        ResumeExportRead: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Title */
-            title: string;
-            /** Target Role */
-            target_role: string | null;
-            /** Template */
-            template: string | null;
-            /** Summary */
-            summary: string | null;
-            /** Ats Score */
-            ats_score: number | null;
-            /** Is Default */
-            is_default: boolean;
-            /** Experiences */
-            experiences: components["schemas"]["ResumeExperienceRead"][];
-            /** Education */
-            education: components["schemas"]["ResumeEducationRead"][];
-            /** Skills */
-            skills: components["schemas"]["ResumeSkillRead"][];
-            /**
-             * Exported At
-             * Format: date-time
-             */
-            exported_at: string;
-        };
-        /** ResumeListItem */
-        ResumeListItem: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Title */
-            title: string;
-            /** Target Role */
-            target_role: string | null;
-            /** Template */
-            template: string | null;
-            /** Source */
-            source: string;
-            /** Ats Score */
-            ats_score: number | null;
-            /** Is Default */
-            is_default: boolean;
+            /** Sort Order */
+            sort_order: number;
             /**
              * Created At
              * Format: date-time
@@ -25473,15 +25712,13 @@ export interface components {
         /** ResumePage */
         ResumePage: {
             /** Items */
-            items: components["schemas"]["ResumeListItem"][];
+            items: components["schemas"]["ResumeSummaryRead"][];
             /** Total */
             total: number;
             /** Limit */
             limit: number;
             /** Offset */
             offset: number;
-            /** Has More */
-            has_more: boolean;
         };
         /** ResumeRead */
         ResumeRead: {
@@ -25490,18 +25727,51 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
             /** Title */
             title: string;
             /** Target Role */
             target_role: string | null;
-            /** Template */
-            template: string | null;
-            /** Source */
-            source: string;
-            /** Ats Score */
-            ats_score: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "generated";
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "profile" | "manual";
             /** Is Default */
             is_default: boolean;
+            /** Share Token */
+            share_token: string | null;
+            /** Full Name */
+            full_name: string | null;
+            /** Email */
+            email: string | null;
+            /** Phone */
+            phone: string | null;
+            /** Location */
+            location: string | null;
+            /** Linkedin Url */
+            linkedin_url: string | null;
+            /** Github Url */
+            github_url: string | null;
+            /** Website Url */
+            website_url: string | null;
+            /** Summary */
+            summary: string | null;
+            /** Experiences */
+            experiences: components["schemas"]["ResumeExperienceRead"][];
+            /** Education */
+            education: components["schemas"]["ResumeEducationRead"][];
+            /** Skills */
+            skills: components["schemas"]["ResumeSkillRead"][];
             /**
              * Created At
              * Format: date-time
@@ -25512,14 +25782,25 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
-            /** Summary */
-            summary: string | null;
-            /** Experiences */
-            experiences: components["schemas"]["ResumeExperienceRead"][];
-            /** Education */
-            education: components["schemas"]["ResumeEducationRead"][];
-            /** Skills */
-            skills: components["schemas"]["ResumeSkillRead"][];
+        };
+        /** ResumeShareRead */
+        ResumeShareRead: {
+            /** Share Token */
+            share_token: string;
+            /** Share Path */
+            share_path: string;
+        };
+        /** ResumeSkillInput */
+        ResumeSkillInput: {
+            /** Skill Id */
+            skill_id?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order?: number;
         };
         /** ResumeSkillRead */
         ResumeSkillRead: {
@@ -25528,24 +25809,78 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Resume Id
+             * Format: uuid
+             */
+            resume_id: string;
+            /** Skill Id */
+            skill_id: string | null;
             /** Name */
             name: string;
-            /** Category */
-            category?: string | null;
-        };
-        /** ResumeSkillsReplace */
-        ResumeSkillsReplace: {
-            /** Skill Ids */
-            skill_ids: string[];
+            /** Sort Order */
+            sort_order: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /** ResumeSummaryRead */
         ResumeSummaryRead: {
-            /** Total */
-            total: number;
-            /** Primary Count */
-            primary_count: number;
-            /** Avg Ats Score */
-            avg_ats_score: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Target Role */
+            target_role: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "generated";
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "profile" | "manual";
+            /** Is Default */
+            is_default: boolean;
+            /** Share Token */
+            share_token: string | null;
+            /**
+             * Experience Count
+             * @default 0
+             */
+            experience_count?: number;
+            /**
+             * Education Count
+             * @default 0
+             */
+            education_count?: number;
+            /**
+             * Skill Count
+             * @default 0
+             */
+            skill_count?: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /** ResumeUpdate */
         ResumeUpdate: {
@@ -25553,10 +25888,34 @@ export interface components {
             title?: string | null;
             /** Target Role */
             target_role?: string | null;
+            /** Status */
+            status?: ("draft" | "generated") | null;
+            /** Source */
+            source?: ("profile" | "manual") | null;
+            /** Is Default */
+            is_default?: boolean | null;
+            /** Full Name */
+            full_name?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Location */
+            location?: string | null;
+            /** Linkedin Url */
+            linkedin_url?: string | null;
+            /** Github Url */
+            github_url?: string | null;
+            /** Website Url */
+            website_url?: string | null;
             /** Summary */
             summary?: string | null;
-            /** Template */
-            template?: string | null;
+            /** Experiences */
+            experiences?: components["schemas"]["ResumeExperienceInput"][] | null;
+            /** Education */
+            education?: components["schemas"]["ResumeEducationInput"][] | null;
+            /** Skills */
+            skills?: components["schemas"]["ResumeSkillInput"][] | null;
         };
         /**
          * RetentionBlock
@@ -25770,7 +26129,7 @@ export interface components {
             rule_type: components["schemas"]["RuleType"];
             surface?: components["schemas"]["PolicySurface"] | null;
             /** @default medium */
-            severity?: components["schemas"]["SeverityLevel"];
+            severity?: components["schemas"]["SeverityLevel-Input"];
             /** @default flag */
             action?: components["schemas"]["PolicyAction"];
             /** @default draft */
@@ -25812,7 +26171,7 @@ export interface components {
             /** Name */
             name?: string | null;
             surface?: components["schemas"]["PolicySurface"] | null;
-            severity?: components["schemas"]["SeverityLevel"] | null;
+            severity?: components["schemas"]["SeverityLevel-Input"] | null;
             action?: components["schemas"]["PolicyAction"] | null;
             state?: components["schemas"]["RuleState"] | null;
             /** Pattern */
@@ -25832,7 +26191,7 @@ export interface components {
             name: string;
             rule_type: components["schemas"]["RuleType"];
             surface: components["schemas"]["PolicySurface"] | null;
-            severity: components["schemas"]["SeverityLevel"];
+            severity: components["schemas"]["SeverityLevel-Output"];
             action: components["schemas"]["PolicyAction"];
             state: components["schemas"]["RuleState"];
             /** Pattern */
@@ -25948,9 +26307,7 @@ export interface components {
             /** Name */
             name: string;
             /** Criteria */
-            criteria?: {
-                [key: string]: unknown;
-            };
+            criteria?: Record<string, never>;
         };
         /** SavedSearchRead */
         SavedSearchRead: {
@@ -25967,9 +26324,7 @@ export interface components {
             /** Name */
             name: string;
             /** Criteria */
-            criteria: {
-                [key: string]: unknown;
-            };
+            criteria: Record<string, never>;
             /** Is Active */
             is_active: boolean;
             /**
@@ -25991,9 +26346,7 @@ export interface components {
             /** Name */
             name?: string | null;
             /** Criteria */
-            criteria?: {
-                [key: string]: unknown;
-            } | null;
+            criteria?: Record<string, never> | null;
             /** Is Active */
             is_active?: boolean | null;
         };
@@ -26581,7 +26934,9 @@ export interface components {
          * SeverityLevel
          * @enum {string}
          */
-        SeverityLevel: "info" | "low" | "medium" | "high" | "critical";
+        "SeverityLevel-Input": "info" | "low" | "medium" | "high" | "critical";
+        /** @enum {unknown} */
+        "SeverityLevel-Output": "info" | "low" | "medium" | "high" | "critical";
         /** ShortlistCreate */
         ShortlistCreate: {
             /** Name */
@@ -27585,7 +27940,7 @@ export interface components {
             /** Rule */
             rule: string;
             /** @default medium */
-            severity?: components["schemas"]["SystemSeverity"];
+            severity?: components["schemas"]["SystemSeverity-Input"];
             /** Started At */
             started_at?: string | null;
             /** Incident Id */
@@ -27601,7 +27956,7 @@ export interface components {
             service: components["schemas"]["ServiceRef"];
             /** Rule */
             rule: string;
-            severity: components["schemas"]["SystemSeverity"];
+            severity: components["schemas"]["SystemSeverity-Output"];
             state: components["schemas"]["AlertState"];
             incident: components["schemas"]["IncidentRef"] | null;
             /**
@@ -27650,7 +28005,7 @@ export interface components {
             service: components["schemas"]["ServiceRef"];
             /** Rule */
             rule: string;
-            severity: components["schemas"]["SystemSeverity"];
+            severity: components["schemas"]["SystemSeverity-Output"];
             state: components["schemas"]["AlertState"];
             incident: components["schemas"]["IncidentRef"] | null;
             /**
@@ -27685,7 +28040,7 @@ export interface components {
             reason: string;
             /** Rule */
             rule?: string | null;
-            severity?: components["schemas"]["SystemSeverity"] | null;
+            severity?: components["schemas"]["SystemSeverity-Input"] | null;
             state?: components["schemas"]["AlertState"] | null;
             /** Incident Id */
             incident_id?: string | null;
@@ -27714,7 +28069,7 @@ export interface components {
             /** Title */
             title: string;
             /** @default medium */
-            severity?: components["schemas"]["SystemSeverity"];
+            severity?: components["schemas"]["SystemSeverity-Input"];
             /** @default open */
             state?: components["schemas"]["SystemIncidentState"];
             /** Affected */
@@ -27735,7 +28090,7 @@ export interface components {
             reference: string;
             /** Title */
             title: string;
-            severity: components["schemas"]["SystemSeverity"];
+            severity: components["schemas"]["SystemSeverity-Output"];
             state: components["schemas"]["SystemIncidentState"];
             /** Affected */
             affected: string | null;
@@ -27787,7 +28142,7 @@ export interface components {
             reference: string;
             /** Title */
             title: string;
-            severity: components["schemas"]["SystemSeverity"];
+            severity: components["schemas"]["SystemSeverity-Output"];
             state: components["schemas"]["SystemIncidentState"];
             /** Affected */
             affected: string | null;
@@ -27828,7 +28183,7 @@ export interface components {
             reason: string;
             /** Title */
             title?: string | null;
-            severity?: components["schemas"]["SystemSeverity"] | null;
+            severity?: components["schemas"]["SystemSeverity-Input"] | null;
             state?: components["schemas"]["SystemIncidentState"] | null;
             /** Affected */
             affected?: string | null;
@@ -27842,7 +28197,12 @@ export interface components {
          * @description SEV1 = critical, SEV2 = high, SEV3 = medium.
          * @enum {string}
          */
-        SystemSeverity: "critical" | "high" | "medium";
+        "SystemSeverity-Input": "critical" | "high" | "medium";
+        /**
+         * @description SEV1 = critical, SEV2 = high, SEV3 = medium.
+         * @enum {unknown}
+         */
+        "SystemSeverity-Output": "critical" | "high" | "medium";
         /** SystemSummary */
         SystemSummary: {
             overall_status: components["schemas"]["ServiceStatus"] | null;
@@ -28902,10 +29262,6 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
-            /** Input */
-            input?: unknown;
-            /** Context */
-            ctx?: Record<string, never>;
         };
         /** VendorCounts */
         VendorCounts: {
@@ -29065,7 +29421,7 @@ export interface components {
          * @description Submit a request for the signed-in user or for an organization.
          */
         VerificationCreate: {
-            verification_type: components["schemas"]["VerificationType"];
+            verification_type: components["schemas"]["VerificationType-Input"];
             /** Documents */
             documents?: components["schemas"]["VerificationDocument"][];
         };
@@ -29092,7 +29448,7 @@ export interface components {
          * @description One verification type the subject is eligible for.
          */
         VerificationOption: {
-            verification_type: components["schemas"]["VerificationType"];
+            verification_type: components["schemas"]["VerificationType-Output"];
             /** Can Submit */
             can_submit: boolean;
             /** Blocked Reason */
@@ -29136,7 +29492,9 @@ export interface components {
          * VerificationType
          * @enum {string}
          */
-        VerificationType: "identity" | "company" | "founder" | "investor" | "kyc" | "mentor" | "dpiit";
+        "VerificationType-Input": "identity" | "company" | "founder" | "investor" | "kyc" | "mentor" | "dpiit";
+        /** @enum {unknown} */
+        "VerificationType-Output": "identity" | "company" | "founder" | "investor" | "kyc" | "mentor" | "dpiit";
         /** VerifyEmailRequest */
         VerifyEmailRequest: {
             /**
@@ -29420,6 +29778,15 @@ export interface components {
         _ErrorResponse: {
             error: components["schemas"]["_ErrorDetail"];
         };
+        /** ParticipantRead */
+        app__schemas__community__ParticipantRead: {
+            user: components["schemas"]["AuthorRead"];
+            /**
+             * Joined At
+             * Format: date-time
+             */
+            joined_at: string;
+        };
         /**
          * DashboardSummary
          * @description The whole dashboard in one response.
@@ -29463,6 +29830,25 @@ export interface components {
             offset: number;
             /** Has More */
             has_more: boolean;
+        };
+        /** ParticipantRead */
+        app__schemas__interview__ParticipantRead: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "interviewer" | "candidate" | "observer";
+            /** Display Name */
+            display_name: string;
+            /** Response */
+            response: ("accepted" | "declined" | "tentative") | null;
+            /** Responded At */
+            responded_at: string | null;
         };
         /** ActivityPage */
         app__schemas__investor_workspace__ActivityPage: {
@@ -32664,7 +33050,9 @@ export interface operations {
     };
     download_file_api_v1_files__file_id__download_url_post: {
         parameters: {
-            query?: never;
+            query?: {
+                inline?: boolean;
+            };
             header?: {
                 authorization?: string | null;
             };
@@ -35596,7 +35984,7 @@ export interface operations {
         parameters: {
             query?: {
                 status?: components["schemas"]["VerificationStatus"] | null;
-                verification_type?: components["schemas"]["VerificationType"] | null;
+                verification_type?: components["schemas"]["VerificationType-Input"] | null;
                 subject_kind?: ("user" | "organization") | null;
                 category?: ("startup" | "mentor" | "investor" | "employer") | null;
                 risk?: components["schemas"]["RiskTier"] | null;
@@ -36389,9 +36777,9 @@ export interface operations {
     list_cases_api_v1_admin_moderation_cases_get: {
         parameters: {
             query?: {
-                status?: components["schemas"]["CaseStatus"] | null;
+                status?: components["schemas"]["CaseStatus-Input"] | null;
                 active_only?: boolean;
-                severity?: components["schemas"]["SeverityLevel"] | null;
+                severity?: components["schemas"]["SeverityLevel-Input"] | null;
                 priority?: components["schemas"]["CasePriority"] | null;
                 case_type?: components["schemas"]["CaseType"] | null;
                 source?: components["schemas"]["CaseSource"] | null;
@@ -36865,9 +37253,9 @@ export interface operations {
     list_reports_api_v1_admin_reports_get: {
         parameters: {
             query?: {
-                status?: components["schemas"]["CaseStatus"] | null;
+                status?: components["schemas"]["CaseStatus-Input"] | null;
                 category?: components["schemas"]["ReportCategory"] | null;
-                severity?: components["schemas"]["SeverityLevel"] | null;
+                severity?: components["schemas"]["SeverityLevel-Input"] | null;
                 target_type?: components["schemas"]["ModerationTarget"] | null;
                 case_id?: string | null;
                 q?: string | null;
@@ -37158,7 +37546,7 @@ export interface operations {
     list_appeals_api_v1_admin_appeals_get: {
         parameters: {
             query?: {
-                status?: components["schemas"]["CaseStatus"] | null;
+                status?: components["schemas"]["CaseStatus-Input"] | null;
                 pending_only?: boolean;
                 outcome?: components["schemas"]["AppealOutcome"] | null;
                 priority?: components["schemas"]["CasePriority"] | null;
@@ -37489,7 +37877,7 @@ export interface operations {
     list_disputes_api_v1_admin_disputes_get: {
         parameters: {
             query?: {
-                status?: components["schemas"]["CaseStatus"] | null;
+                status?: components["schemas"]["CaseStatus-Input"] | null;
                 active_only?: boolean;
                 overdue?: boolean;
                 context_type?: components["schemas"]["DisputeContext"] | null;
@@ -37939,7 +38327,7 @@ export interface operations {
         parameters: {
             query?: {
                 status?: components["schemas"]["PolicyStatus"] | null;
-                severity?: components["schemas"]["SeverityLevel"] | null;
+                severity?: components["schemas"]["SeverityLevel-Input"] | null;
                 category?: string | null;
                 surface?: components["schemas"]["PolicySurface"] | null;
                 q?: string | null;
@@ -38903,7 +39291,7 @@ export interface operations {
             query?: {
                 status?: components["schemas"]["AlertStatus"] | null;
                 active_only?: boolean;
-                severity?: components["schemas"]["SeverityLevel"] | null;
+                severity?: components["schemas"]["SeverityLevel-Input"] | null;
                 alert_type?: components["schemas"]["AlertType"] | null;
                 user_id?: string | null;
                 limit?: number;
@@ -41431,7 +41819,7 @@ export interface operations {
         parameters: {
             query?: {
                 status?: components["schemas"]["IncidentStatus"] | null;
-                severity?: components["schemas"]["SeverityLevel"] | null;
+                severity?: components["schemas"]["SeverityLevel-Input"] | null;
                 incident_type?: components["schemas"]["IncidentType"] | null;
                 clock_state?: ("not_required" | "running" | "due_soon" | "overdue" | "notified" | "closed") | null;
                 q?: string | null;
@@ -43666,7 +44054,7 @@ export interface operations {
         parameters: {
             query?: {
                 state?: components["schemas"]["SystemIncidentState"] | null;
-                severity?: components["schemas"]["SystemSeverity"] | null;
+                severity?: components["schemas"]["SystemSeverity-Input"] | null;
                 open?: boolean;
                 q?: string | null;
                 limit?: number;
@@ -43910,7 +44298,7 @@ export interface operations {
         parameters: {
             query?: {
                 state?: components["schemas"]["AlertState"] | null;
-                severity?: components["schemas"]["SystemSeverity"] | null;
+                severity?: components["schemas"]["SystemSeverity-Input"] | null;
                 service_id?: string | null;
                 incident_id?: string | null;
                 open?: boolean;
@@ -44395,6 +44783,99 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    list_active_opportunities_api_v1_opportunities_get: {
+        parameters: {
+            query?: {
+                category?: components["schemas"]["OpportunityCategory"] | null;
+                verification_source?: components["schemas"]["VerificationSource"] | null;
+                stage?: components["schemas"]["StartupStage"] | null;
+                include_expired?: boolean;
+                q?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicOpportunityPage"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_active_opportunity_api_v1_opportunities__opportunity_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                opportunity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicOpportunityRead"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not active */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
@@ -46440,9 +46921,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": Record<string, never>;
                 };
             };
         };
@@ -47012,7 +47491,7 @@ export interface operations {
     list_jobs_api_v1_organizations__org_id__jobs_get: {
         parameters: {
             query?: {
-                status?: components["schemas"]["JobStatus"] | null;
+                status?: components["schemas"]["JobStatus-Input"] | null;
                 department?: components["schemas"]["Department"] | null;
                 owner_id?: string | null;
                 location?: string | null;
@@ -51109,7 +51588,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ParticipantRead"];
+                    "application/json": components["schemas"]["app__schemas__interview__ParticipantRead"];
                 };
             };
             /** @description Missing or invalid authentication */
@@ -58712,12 +59191,79 @@ export interface operations {
             };
         };
     };
+    get_profile_prefill_api_v1_resumes_profile_prefill_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfilePrefillRead"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["_ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["_ErrorResponse"];
+                };
+            };
+            /** @description Resume or job not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["_ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["_ErrorResponse"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["_ErrorResponse"];
+                };
+            };
+        };
+    };
     list_resumes_api_v1_resumes_get: {
         parameters: {
             query?: {
-                q?: string | null;
-                sort?: "updated_at" | "created_at";
-                order?: "asc" | "desc";
+                search?: string | null;
+                status?: ("draft" | "generated") | null;
+                sort?: "updated_at_desc" | "updated_at_asc" | "created_at_desc" | "title_asc";
                 limit?: number;
                 offset?: number;
             };
@@ -58747,7 +59293,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Job-seeker role and verified active account required */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -58756,7 +59302,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Resume, run, or job not found */
+            /** @description Resume or job not found */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -58765,7 +59311,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Invalid fields or extra fields */
+            /** @description Validation error */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -58818,7 +59364,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Job-seeker role and verified active account required */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -58827,7 +59373,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Resume, run, or job not found */
+            /** @description Resume or job not found */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -58836,74 +59382,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Invalid fields or extra fields */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Rate limit exceeded */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-        };
-    };
-    get_resume_summary_api_v1_resumes_summary_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResumeSummaryRead"];
-                };
-            };
-            /** @description Missing or invalid authentication */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Job-seeker role and verified active account required */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Resume, run, or job not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Invalid fields or extra fields */
+            /** @description Validation error */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -58954,7 +59433,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Job-seeker role and verified active account required */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -58963,7 +59442,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Resume, run, or job not found */
+            /** @description Resume or job not found */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -58972,7 +59451,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Invalid fields or extra fields */
+            /** @description Validation error */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -59021,7 +59500,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Job-seeker role and verified active account required */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -59030,7 +59509,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Resume, run, or job not found */
+            /** @description Resume or job not found */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -59039,7 +59518,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Invalid fields or extra fields */
+            /** @description Validation error */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -59094,7 +59573,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Job-seeker role and verified active account required */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -59103,7 +59582,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Resume, run, or job not found */
+            /** @description Resume or job not found */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -59112,7 +59591,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Invalid fields or extra fields */
+            /** @description Validation error */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -59132,295 +59611,7 @@ export interface operations {
             };
         };
     };
-    duplicate_resume_api_v1_resumes__resume_id__duplicate_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                resume_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResumeRead"];
-                };
-            };
-            /** @description Missing or invalid authentication */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Job-seeker role and verified active account required */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Resume, run, or job not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Invalid fields or extra fields */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Rate limit exceeded */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-        };
-    };
-    replace_resume_experiences_api_v1_resumes__resume_id__experiences_put: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                resume_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ResumeExperiencesReplace"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResumeRead"];
-                };
-            };
-            /** @description Missing or invalid authentication */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Job-seeker role and verified active account required */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Resume, run, or job not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Invalid fields or extra fields */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Rate limit exceeded */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-        };
-    };
-    replace_resume_education_api_v1_resumes__resume_id__education_put: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                resume_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ResumeEducationReplace"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResumeRead"];
-                };
-            };
-            /** @description Missing or invalid authentication */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Job-seeker role and verified active account required */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Resume, run, or job not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Invalid fields or extra fields */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Rate limit exceeded */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-        };
-    };
-    replace_resume_skills_api_v1_resumes__resume_id__skills_put: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                resume_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ResumeSkillsReplace"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResumeRead"];
-                };
-            };
-            /** @description Missing or invalid authentication */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Job-seeker role and verified active account required */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Resume, run, or job not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Invalid fields or extra fields */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Rate limit exceeded */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-        };
-    };
-    set_default_resume_api_v1_resumes__resume_id__set_default_post: {
+    share_resume_api_v1_resumes__resume_id__share_post: {
         parameters: {
             query?: never;
             header?: {
@@ -59439,7 +59630,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ResumeRead"];
+                    "application/json": components["schemas"]["ResumeShareRead"];
                 };
             };
             /** @description Missing or invalid authentication */
@@ -59451,7 +59642,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Job-seeker role and verified active account required */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -59460,7 +59651,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Resume, run, or job not found */
+            /** @description Resume or job not found */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -59469,76 +59660,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Invalid fields or extra fields */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Rate limit exceeded */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-        };
-    };
-    export_resume_api_v1_resumes__resume_id__export_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                resume_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResumeExportRead"];
-                };
-            };
-            /** @description Missing or invalid authentication */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Job-seeker role and verified active account required */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Resume, run, or job not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Invalid fields or extra fields */
+            /** @description Validation error */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -59560,10 +59682,7 @@ export interface operations {
     };
     list_ats_runs_api_v1_resumes__resume_id__ats_runs_get: {
         parameters: {
-            query?: {
-                limit?: number;
-                offset?: number;
-            };
+            query?: never;
             header?: {
                 authorization?: string | null;
             };
@@ -59580,7 +59699,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AtsRunPage"];
+                    "application/json": components["schemas"]["AtsRunListRead"];
                 };
             };
             /** @description Missing or invalid authentication */
@@ -59592,7 +59711,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Job-seeker role and verified active account required */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -59601,7 +59720,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Resume, run, or job not found */
+            /** @description Resume or job not found */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -59610,7 +59729,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Invalid fields or extra fields */
+            /** @description Validation error */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -59665,7 +59784,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Job-seeker role and verified active account required */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -59674,7 +59793,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Resume, run, or job not found */
+            /** @description Resume or job not found */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -59683,77 +59802,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Invalid fields or extra fields */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Rate limit exceeded */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-        };
-    };
-    get_ats_run_api_v1_resumes__resume_id__ats_runs__run_id__get: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                resume_id: string;
-                run_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AtsRunRead"];
-                };
-            };
-            /** @description Missing or invalid authentication */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Job-seeker role and verified active account required */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Resume, run, or job not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
-                };
-            };
-            /** @description Invalid fields or extra fields */
+            /** @description Validation error */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -59808,7 +59857,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Job-seeker role and verified active account required */
+            /** @description Forbidden */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -59817,7 +59866,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Resume, run, or job not found */
+            /** @description Resume or job not found */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -59826,7 +59875,7 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description Invalid fields or extra fields */
+            /** @description Validation error */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -59844,8 +59893,30 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description AI provider error */
-            502: {
+        };
+    };
+    get_public_resume_api_v1_public_resumes__share_token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                share_token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicResumeRead"];
+                };
+            };
+            /** @description Shared resume not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -59853,13 +59924,13 @@ export interface operations {
                     "application/json": components["schemas"]["_ErrorResponse"];
                 };
             };
-            /** @description AI tailoring not configured */
-            503: {
+            /** @description Validation Error */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["_ErrorResponse"];
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -63530,6 +63601,144 @@ export interface operations {
             };
         };
     };
+    list_mentorship_files_api_v1_mentorships__mentorship_id__files_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                mentorship_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MentorshipFilePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    share_mentorship_file_api_v1_mentorships__mentorship_id__files_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                mentorship_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MentorshipFileCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MentorshipFileRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unshare_mentorship_file_api_v1_mentorships__mentorship_id__files__share_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                mentorship_id: string;
+                share_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mentorship_file_download_url_api_v1_mentorships__mentorship_id__files__share_id__download_url_post: {
+        parameters: {
+            query?: {
+                inline?: boolean;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                mentorship_id: string;
+                share_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileDownloadRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_my_availability_api_v1_mentor_availability_get: {
         parameters: {
             query?: never;
@@ -66949,6 +67158,226 @@ export interface operations {
             };
         };
     };
+    publish_post_api_v1_community_posts__post_id__publish_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostRead"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Email not verified or not the author */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Draft not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description DUPLICATE_POST or INVALID_STATE */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description CONTENT_BLOCKED or POST_TYPE_NOT_ALLOWED */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Posting limits reached */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    join_discussion_api_v1_community_posts__post_id__join_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostRead"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Email not verified */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Post not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a discussion post */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    leave_discussion_api_v1_community_posts__post_id__join_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostRead"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Email not verified */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Post not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_participants_api_v1_community_posts__post_id__participants_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParticipantPage"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Post not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid cursor */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     pin_post_api_v1_community_posts__post_id__pin_post: {
         parameters: {
             query?: never;
@@ -68095,9 +68524,10 @@ export interface operations {
     get_feed_api_v1_community_feed_get: {
         parameters: {
             query?: {
-                tab?: "for-you" | "following" | "unanswered" | "top";
+                tab?: "for-you" | "following" | "joined" | "unanswered" | "top";
                 space?: string | null;
                 tag?: string | null;
+                q?: string | null;
                 cursor?: string | null;
                 limit?: number;
             };
@@ -68203,6 +68633,134 @@ export interface operations {
             };
             /** @description Not signed in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_notifications_api_v1_community_notifications_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommunityNotificationPage"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_all_notifications_read_api_v1_community_notifications_read_all_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: number;
+                    };
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_notification_read_api_v1_community_notifications__notification_id__read_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                notification_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommunityNotificationRead"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Notification not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -69789,51 +70347,6 @@ export interface operations {
             };
         };
     };
-    remove_my_follower_api_v1_community_users_me_followers__follower_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                follower_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not signed in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Email unverified */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     get_profile_api_v1_community_users__user_id__get: {
         parameters: {
             query?: never;
@@ -69886,6 +70399,7 @@ export interface operations {
             query?: {
                 cursor?: string | null;
                 limit?: number;
+                status?: ("published" | "draft") | null;
             };
             header?: {
                 authorization?: string | null;
@@ -69926,224 +70440,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-        };
-    };
-    list_followers_api_v1_community_users__user_id__followers_get: {
-        parameters: {
-            query?: {
-                cursor?: string | null;
-                limit?: number;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                user_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FollowPage"];
-                };
-            };
-            /** @description Not signed in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Member not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Invalid cursor */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    list_following_api_v1_community_users__user_id__following_get: {
-        parameters: {
-            query?: {
-                cursor?: string | null;
-                limit?: number;
-            };
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                user_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FollowPage"];
-                };
-            };
-            /** @description Not signed in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Member not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Invalid cursor */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    follow_member_api_v1_community_users__user_id__follow_put: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                user_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CommunityProfileRead"];
-                };
-            };
-            /** @description Not signed in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Email unverified */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Member not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Self-follow */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    unfollow_member_api_v1_community_users__user_id__follow_delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                authorization?: string | null;
-            };
-            path: {
-                user_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CommunityProfileRead"];
-                };
-            };
-            /** @description Not signed in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Email unverified */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Member not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Self-follow */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
             };
         };
     };

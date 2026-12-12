@@ -1,7 +1,8 @@
 'use client';
 
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
-import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import React, { Suspense, useState } from 'react';
+import { useParams } from 'next/navigation';
+import Link from 'next/link';
 import {
   AppShell,
   Badge,
@@ -11,533 +12,459 @@ import {
   EmptyState,
   Icon,
   PageHeader,
-  StageStepper,
+  ProgressRing,
+  SearchPill,
   ToastProvider,
   useToast,
 } from '@/components/ui/index';
-import { api, type MarketplaceJob, type UserMeRead } from '@/lib/api/client';
-import { useCareerResource, errorLabel } from '@/components/career-data';
-import { useAuth } from '@/lib/auth-context';
+import {
+  api,
+  errorLabel,
+  jobView,
+  useCareerResource,
+  useCareerSearch,
+} from '@/components/career-data';
+import type { AtsRunRead, AtsSuggestionItem } from '@/lib/api/client';
 import { TailorSkeletonContent } from './loading';
 
-const TAILOR_STEPS = [
-  { id: 'target', label: 'Select Target' },
-  { id: 'review', label: 'Review Suggestions' },
-];
-
-interface SuggestionItem {
-  id: string;
-  section: string;
-  original: string;
-  tailored: string;
-  rationale: string;
-  accepted: boolean;
+function suggestionText(item: string | AtsSuggestionItem): {
+  title?: string;
+  body: string;
+  recommended?: string;
+  section?: string;
+} {
+  if (typeof item === 'string') return { body: item };
+  return {
+    title: item.section,
+    body: item.message || item.tailored || item.rationale || '',
+    recommended: item.tailored || undefined,
+    section: item.section,
+  };
 }
 
-function JobTailoringContent() {
+function TailorResumeContent() {
   const params = useParams();
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const { user } = useAuth() as { user: UserMeRead | null };
+  const resumeId = String(params?.resumeId || '');
   const { toast } = useToast();
-  const resumeId = typeof params?.resumeId === 'string' ? params.resumeId : '';
-  const initialJob = searchParams?.get('job') || '';
 
-  const resumeRes = useCareerResource(
-    resumeId ? `resume:${resumeId}` : '',
-    (signal) => api.resumes.get(resumeId, signal)
-  );
-  const jobsRes = useCareerResource('tailor-jobs', (signal) =>
-    api.careers.jobs({ limit: 20 }, true, signal)
-  );
-
-  const [selectedJobId, setSelectedJobId] = useState(initialJob);
+  const [jobInputMode, setJobInputMode] = useState<'select' | 'paste'>('select');
+  const [jobSearch, setJobSearch] = useState('');
+  const debouncedJobSearch = useCareerSearch(jobSearch);
+  const [selectedJobId, setSelectedJobId] = useState<string>('');
   const [jobDescription, setJobDescription] = useState('');
-  const [step, setStep] = useState(1);
-  const [suggestions, setSuggestions] = useState<SuggestionItem[]>([]);
-  const [aiNotice, setAiNotice] = useState('');
-  const [generating, setGenerating] = useState(false);
+
+  const [tailoring, setTailoring] = useState(false);
   const [applying, setApplying] = useState(false);
-  const [error, setError] = useState('');
+  const [tailorError, setTailorError] = useState<string | null>(null);
+  const [result, setResult] = useState<AtsRunRead | null>(null);
+  const [selectedKeywords, setSelectedKeywords] = useState<string[]>([]);
 
-  const jobsList = useMemo(() => (jobsRes.data?.items || []) as MarketplaceJob[], [jobsRes.data]);
-  useEffect(() => {
-    if (!selectedJobId && jobsList.length > 0 && !jobDescription.trim()) {
-      setSelectedJobId(jobsList[0].id);
+  const resume = useCareerResource(`tailor:resume:${resumeId}`, (signal) =>
+    api.resumes.get(resumeId, signal)
+  );
+  const jobs = useCareerResource(
+    `tailor:jobs:${debouncedJobSearch}`,
+    (signal) =>
+      jobInputMode === 'select'
+        ? api.careers.jobs(
+            { q: debouncedJobSearch.trim() || undefined, limit: 25 },
+            true,
+            signal
+          )
+        : Promise.resolve(null)
+  );
+
+  const jobItems = (jobs.data?.items || []).map((j) => ({ raw: j, view: jobView(j) }));
+
+  const handleTailor = async () => {
+    setTailorError(null);
+    if (jobInputMode === 'select' && !selectedJobId) {
+      setTailorError('Please select a job posting or switch to Paste Description.');
+      return;
     }
-  }, [jobsList, selectedJobId, jobDescription]);
+    if (jobInputMode === 'paste' && !jobDescription.trim()) {
+      setTailorError('Please paste a job description.');
+      return;
+    }
 
-  const selectedJob = jobsList.find((j) => j.id === selectedJobId) || null;
-  const resume = resumeRes.data;
-
-  const handleGenerate = async () => {
-    if (!resumeId) return;
-    setGenerating(true);
-    setError('');
+    setTailoring(true);
     try {
-      const run = await api.resumes.tailor(resumeId, {
-        job_id: selectedJobId || null,
-        job_description: jobDescription.trim() || null,
+      const res = await api.resumes.tailor(resumeId, {
+        job_id: jobInputMode === 'select' ? selectedJobId : null,
+        job_description: jobInputMode === 'paste' ? jobDescription.trim() : null,
       });
-      setSuggestions(
-        (run.suggestions || []).map((s, idx) => ({
-          id: `sug-${idx}`,
-          section: s.section,
-          original: s.original || '',
-          tailored: s.tailored || '',
-          rationale: s.rationale,
-          accepted: idx === 0 && Boolean(s.tailored),
-        }))
-      );
-      setAiNotice(run.ai_notice || '');
-      setStep(2);
+      setResult(res);
+      setSelectedKeywords(res.missing_keywords || []);
+      toast({ title: 'Tailoring suggestions ready.' });
     } catch (err) {
-      const msg = errorLabel(err);
-      setError(msg);
-      toast({ title: msg, variant: 'warn' });
+      setTailorError(errorLabel(err));
     } finally {
-      setGenerating(false);
+      setTailoring(false);
     }
   };
 
-  const toggleAccept = (id: string) => {
-    setSuggestions((prev) =>
-      prev.map((s) => (s.id === id ? { ...s, accepted: !s.accepted } : s))
+  const toggleKeyword = (kw: string) => {
+    setSelectedKeywords((prev) =>
+      prev.includes(kw) ? prev.filter((item) => item !== kw) : [...prev, kw]
     );
   };
 
-  const normalizeText = (text: string) =>
-    String(text || '').replace(/[\u2010-\u2015]/g, '-');
-
-  const cleanBulletLines = (text: string) =>
-    normalizeText(text)
-      .split('\n')
-      .map((line) => line.replace(/^[\s•\-*]+/, '').trim())
-      .filter(Boolean);
-
-  const handleFinishTailoring = async () => {
-    if (!resumeId || !resume) return;
+  const handleApplySkills = async () => {
+    if (!resume.data || selectedKeywords.length === 0) return;
     setApplying(true);
-    setError('');
     try {
-      const accepted = suggestions.filter((s) => s.accepted && s.tailored);
-
-      const acceptedSummary = accepted.find((s) => s.section === 'summary');
-      const acceptedGenerals = accepted.filter((s) => s.section === 'general');
-      if (acceptedSummary || acceptedGenerals.length > 0) {
-        let nextSummary = acceptedSummary
-          ? acceptedSummary.tailored.trim()
-          : (resume.summary || '').trim();
-        for (const gen of acceptedGenerals) {
-          const addition = gen.tailored.trim();
-          if (addition && !nextSummary.includes(addition)) {
-            nextSummary = nextSummary ? `${nextSummary}\n\n${addition}` : addition;
-          }
-        }
-        if (nextSummary) {
-          await api.resumes.update(resumeId, { summary: nextSummary });
+      const existingNames = (resume.data.skills || []).map((s) => s.name);
+      const seen = new Set(existingNames.map((n) => n.toLowerCase()));
+      const merged = [...existingNames];
+      for (const kw of selectedKeywords) {
+        if (!seen.has(kw.toLowerCase())) {
+          seen.add(kw.toLowerCase());
+          merged.push(kw);
         }
       }
-
-      const acceptedExps = accepted.filter((s) => s.section === 'experience');
-      if (acceptedExps.length > 0) {
-        const updatedExps = (resume.experiences || []).map((exp) => ({
-          role_title: exp.role_title || '',
-          company: exp.company || '',
-          period_label: exp.period_label || null,
-          bullets: [...(exp.bullets || [])],
-        }));
-
-        if (updatedExps.length === 0) {
-          updatedExps.push({
-            role_title: resume.target_role || 'Relevant Experience',
-            company: 'Experience Highlights',
-            period_label: null,
-            bullets: [],
-          });
-        }
-
-        for (const sug of acceptedExps) {
-          const origNorm = normalizeText(sug.original || '').trim().toLowerCase();
-          const newBullets = cleanBulletLines(sug.tailored);
-          if (newBullets.length === 0) continue;
-
-          let matched = false;
-          if (origNorm) {
-            for (const exp of updatedExps) {
-              const bIdx = exp.bullets.findIndex((b) => {
-                const bNorm = normalizeText(b).trim().toLowerCase();
-                return bNorm === origNorm || bNorm.includes(origNorm) || origNorm.includes(bNorm);
-              });
-              if (bIdx !== -1) {
-                exp.bullets.splice(bIdx, 1, ...newBullets);
-                exp.bullets = exp.bullets.slice(0, 15);
-                matched = true;
-                break;
-              }
-            }
-          }
-
-          if (!matched) {
-            const roleExp =
-              updatedExps.find(
-                (exp) =>
-                  origNorm &&
-                  (origNorm.includes(exp.role_title.toLowerCase()) ||
-                    origNorm.includes(exp.company.toLowerCase()))
-              ) || updatedExps[0];
-            for (const nb of newBullets) {
-              if (roleExp.bullets.length < 15 && !roleExp.bullets.includes(nb)) {
-                roleExp.bullets.push(nb);
-              }
-            }
-          }
-        }
-
-        await api.resumes.replaceExperiences(resumeId, { items: updatedExps });
-      }
-
-      const acceptedSkills = accepted.filter((s) => s.section === 'skills');
-      if (acceptedSkills.length > 0) {
-        const existingSkills = resume.skills || [];
-        const existingIds = existingSkills.map((s) => s.id);
-        const existingByName = new Map(
-          existingSkills.map((s) => [normalizeText(s.name).toLowerCase(), s.id])
-        );
-
-        const candidateNames = acceptedSkills
-          .flatMap((s) =>
-            normalizeText(s.tailored)
-              .split(/[,;\n•|]+/)
-              .map((n) =>
-                n
-                  .replace(/^[\s\-*]+/, '')
-                  .replace(/\s*\([^)]*\)\s*/g, ' ')
-                  .trim()
-              )
-              .filter((n) => n.length > 0 && n.length <= 60)
-          )
-          .slice(0, 25);
-
-        const orderedIds: string[] = [];
-        const seen = new Set<string>();
-        for (const name of candidateNames) {
-          const localId = existingByName.get(name.toLowerCase());
-          if (localId) {
-            if (!seen.has(localId)) {
-              seen.add(localId);
-              orderedIds.push(localId);
-            }
-            continue;
-          }
-          try {
-            const matches = await api.skills.search({ q: name, limit: 5 });
-            const exact = (matches || []).find(
-              (m) => normalizeText(m.name).toLowerCase() === name.toLowerCase()
-            );
-            const pick = exact || (matches && matches.length === 1 ? matches[0] : null);
-            if (pick && !seen.has(pick.id)) {
-              seen.add(pick.id);
-              orderedIds.push(pick.id);
-            }
-          } catch {
-            // ignore individual skill lookup errors
-          }
-        }
-
-        for (const id of existingIds) {
-          if (!seen.has(id)) {
-            seen.add(id);
-            orderedIds.push(id);
-          }
-        }
-
-        const changed =
-          orderedIds.length !== existingIds.length ||
-          orderedIds.some((id, idx) => id !== existingIds[idx]);
-        if (changed && orderedIds.length > 0) {
-          await api.resumes.replaceSkills(resumeId, { skill_ids: orderedIds });
-        }
-      }
-
-      toast({ title: 'Tailoring changes applied.' });
-      router.push(`/jobseeker/resumes/${resumeId}`);
-      router.refresh();
+      await api.resumes.update(resumeId, {
+        skills: merged.map((name, idx) => ({ name, sort_order: idx })),
+      });
+      resume.reload();
+      toast({ title: 'Selected skills added to your resume.' });
     } catch (err) {
-      const msg = errorLabel(err);
-      setError(msg);
-      toast({ title: msg, variant: 'warn' });
+      toast({
+        variant: 'warn',
+        title: 'Could not update resume',
+        description: errorLabel(err),
+      });
+    } finally {
       setApplying(false);
     }
   };
 
+  if (resume.loading) {
+    return <TailorSkeletonContent />;
+  }
+
+  if (resume.error || !resume.data) {
+    return (
+      <div className="space-y-4">
+        <Banner
+          action={
+            <Button variant="ghost" className="fm-btn--sm" onClick={resume.reload}>
+              Retry
+            </Button>
+          }
+        >
+          <strong>Could not load resume:</strong> {errorLabel(resume.error)}
+        </Banner>
+        <Link href="/jobseeker/resumes" className="fm-btn fm-btn--ghost">
+          Back to Resumes
+        </Link>
+      </div>
+    );
+  }
+
   return (
-    <AppShell role="jobseeker" userName={user?.display_name || undefined}>
-      {resumeRes.loading ? (
-        <TailorSkeletonContent />
-      ) : resumeRes.error ? (
-        <div className="space-y-6" style={{ maxWidth: 1040, paddingBottom: 40 }}>
-          <PageHeader
-            title="AI Resume Tailoring"
-            breadcrumbs={[
-              { label: 'Resumes', href: '/jobseeker/resumes' },
-              { label: 'Editor', href: `/jobseeker/resumes/${resumeId}` },
-              { label: 'Tailor Resume' },
-            ]}
-          />
-          <Banner
-            action={
-              <Button variant="ghost" className="fm-btn--sm" onClick={resumeRes.reload}>
-                Retry
-              </Button>
-            }
-          >
-            <strong>Could not load resume:</strong> {errorLabel(resumeRes.error)}
-          </Banner>
-        </div>
-      ) : !resume ? (
-        <div className="space-y-6" style={{ maxWidth: 1040, paddingBottom: 40 }}>
-          <PageHeader
-            title="Resume not found"
-            breadcrumbs={[
-              { label: 'Resumes', href: '/jobseeker/resumes' },
-              { label: 'Tailor Resume' },
-            ]}
-          />
-          <Card>
-            <EmptyState
-              icon="documents"
-              title="Resume not found"
-              description="This resume could not be loaded."
-              actionLabel="Back to Resumes"
-              actionHref="/jobseeker/resumes"
-            />
-          </Card>
-        </div>
-      ) : (
-        <div className="space-y-6" style={{ maxWidth: 1040, paddingBottom: 40 }}>
-          <PageHeader
-            title={`Tailoring: ${resume.title}`}
-            subtitle={
-              selectedJob
-                ? `Optimizing impact statements for ${selectedJob.title} at ${selectedJob.company?.name || 'Company'}.`
-                : 'Select a job posting or paste a job description to tailor your resume.'
-            }
-            breadcrumbs={[
-              { label: 'Resumes', href: '/jobseeker/resumes' },
-              { label: resume.title, href: `/jobseeker/resumes/${resume.id}` },
-              { label: 'Tailor Resume' },
-            ]}
-            actions={<Badge variant="neutral">Step {step} of 2</Badge>}
-          />
+    <div className="space-y-6">
+      <PageHeader
+        breadcrumbs={[
+          { label: 'Job Seeker', href: '/jobseeker/dashboard' },
+          { label: 'Resumes', href: '/jobseeker/resumes' },
+          { label: resume.data.title, href: `/jobseeker/resumes/${resumeId}` },
+          { label: 'Tailor' },
+        ]}
+        title="Tailor Resume"
+        subtitle={`Align "${resume.data.title}" with a specific job posting or description.`}
+        actions={
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <Link
+              href={`/jobseeker/resumes/${resumeId}`}
+              className="fm-btn fm-btn--ghost fm-btn--sm"
+            >
+              <Icon name="edit" size={14} />
+              Edit Resume
+            </Link>
+            <Link
+              href={`/jobseeker/resumes/${resumeId}/ats`}
+              className="fm-btn fm-btn--ghost fm-btn--sm"
+            >
+              <Icon name="analytics" size={14} />
+              ATS Breakdown
+            </Link>
+          </div>
+        }
+      />
 
-          <Card>
-            <StageStepper
-              steps={TAILOR_STEPS}
-              currentIndex={step - 1}
-              className="fm-stepper--light"
-            />
-          </Card>
+      <div className="fm-row" style={{ gap: 16, alignItems: 'flex-start' }}>
+        <Card style={{ flex: '1 1 340px', minWidth: 0 }}>
+          <h2 className="fm-display" style={{ margin: '0 0 12px', fontSize: 17, fontWeight: 700 }}>
+            Target Job
+          </h2>
+          <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+            <Button
+              variant={jobInputMode === 'select' ? 'primary' : 'ghost'}
+              className="fm-btn--sm"
+              onClick={() => setJobInputMode('select')}
+            >
+              Select Job Posting
+            </Button>
+            <Button
+              variant={jobInputMode === 'paste' ? 'primary' : 'ghost'}
+              className="fm-btn--sm"
+              onClick={() => setJobInputMode('paste')}
+            >
+              Paste Description
+            </Button>
+          </div>
 
-          {error && (
-            <Banner>
-              <strong>Error:</strong> {error}
-            </Banner>
+          {jobInputMode === 'select' ? (
+            <div className="space-y-3">
+              <SearchPill
+                value={jobSearch}
+                onChange={(e) => setJobSearch(e.target.value)}
+                placeholder="Search open jobs…"
+                aria-label="Search open jobs"
+              />
+              {jobs.loading ? (
+                <p style={{ fontSize: 13, color: 'var(--fm-muted)' }}>Loading jobs…</p>
+              ) : jobs.error ? (
+                <Banner>{errorLabel(jobs.error)}</Banner>
+              ) : jobItems.length === 0 ? (
+                <p style={{ fontSize: 13, color: 'var(--fm-muted)' }}>
+                  No matching jobs found. Try pasting the job description instead.
+                </p>
+              ) : (
+                <div
+                  style={{
+                    maxHeight: 260,
+                    overflowY: 'auto',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                  }}
+                >
+                  {jobItems.map(({ raw, view }) => {
+                    const selected = selectedJobId === raw.id;
+                    return (
+                      <label
+                        key={raw.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          gap: 10,
+                          padding: 10,
+                          borderRadius: 'var(--fm-r-sm)',
+                          border: `1px solid ${selected ? 'var(--fm-green)' : 'var(--fm-border)'}`,
+                          background: selected ? 'var(--fm-green-soft)' : 'var(--fm-surface)',
+                          cursor: 'pointer',
+                          fontSize: 13,
+                        }}
+                      >
+                        <input
+                          type="radio"
+                          name="tailor-job"
+                          checked={selected}
+                          onChange={() => setSelectedJobId(raw.id)}
+                          style={{ marginTop: 3 }}
+                        />
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 600, color: 'var(--fm-ink)' }}>
+                            {view.title}
+                          </div>
+                          <div style={{ fontSize: 12, color: 'var(--fm-muted)' }}>
+                            {view.company?.name || 'Company'}
+                            {view.location ? ` · ${view.location}` : ''}
+                          </div>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div>
+              <label
+                htmlFor="tailor-job-description"
+                style={{
+                  display: 'block',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: 'var(--fm-muted)',
+                  marginBottom: 6,
+                }}
+              >
+                Job Description
+              </label>
+              <textarea
+                id="tailor-job-description"
+                rows={7}
+                value={jobDescription}
+                onChange={(e) => setJobDescription(e.target.value)}
+                placeholder="Paste the job description you want to tailor this resume for…"
+                style={{
+                  width: '100%',
+                  padding: '10px 12px',
+                  borderRadius: 'var(--fm-r-sm)',
+                  border: '1px solid var(--fm-border)',
+                  background: 'var(--fm-surface)',
+                  color: 'var(--fm-ink)',
+                  fontSize: 13,
+                  resize: 'vertical',
+                }}
+              />
+            </div>
           )}
 
-          {step === 1 && (
-            <Card>
-              <div className="space-y-5">
-                <h2 className="fm-display" style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>
-                  1. Select Job Posting or Paste Description
-                </h2>
+          {tailorError && (
+            <div style={{ marginTop: 14 }}>
+              <Banner>{tailorError}</Banner>
+            </div>
+          )}
 
-                {jobsList.length > 0 && (
-                  <div className="fm-row" style={{ gap: 10 }}>
-                    {jobsList.map((job) => {
-                      const isSelected = selectedJobId === job.id;
+          <div style={{ marginTop: 18 }}>
+            <Button
+              variant="primary"
+              loading={tailoring}
+              onClick={handleTailor}
+              style={{ width: '100%' }}
+            >
+              <Icon name="readiness" size={16} />
+              Generate Tailoring Suggestions
+            </Button>
+          </div>
+        </Card>
+
+        <div style={{ flex: '2 1 480px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {!result ? (
+            <Card>
+              <EmptyState
+                icon="readiness"
+                title="Ready to tailor your resume"
+                description="Select a job posting or paste a job description on the left to get targeted keyword and content recommendations."
+              />
+            </Card>
+          ) : (
+            <>
+              <Card>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 24 }}>
+                  <ProgressRing value={result.score ?? 0} label="Job Match" />
+                  <div style={{ flex: '1 1 240px' }}>
+                    <h2 className="fm-display" style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>
+                      Tailoring Review
+                    </h2>
+                    <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--fm-muted)' }}>
+                      {result.matched_keywords.length} matched keywords ·{' '}
+                      {result.missing_keywords.length} missing keywords
+                    </p>
+                  </div>
+                </div>
+              </Card>
+
+              {result.missing_keywords.length > 0 && (
+                <Card>
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      marginBottom: 12,
+                    }}
+                  >
+                    <h3 className="fm-display" style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
+                      Missing Keywords to Add
+                    </h3>
+                    <Button
+                      variant="primary"
+                      className="fm-btn--sm"
+                      loading={applying}
+                      disabled={selectedKeywords.length === 0}
+                      onClick={handleApplySkills}
+                    >
+                      <Icon name="done" size={14} />
+                      Apply Selected Skills ({selectedKeywords.length})
+                    </Button>
+                  </div>
+                  <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--fm-muted)' }}>
+                    Select keywords you genuinely have experience with to add them to your resume skills.
+                  </p>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    {result.missing_keywords.map((kw) => {
+                      const checked = selectedKeywords.includes(kw);
                       return (
                         <button
-                          key={job.id}
+                          key={kw}
                           type="button"
-                          aria-pressed={isSelected}
-                          onClick={() => setSelectedJobId(isSelected ? '' : job.id)}
+                          onClick={() => toggleKeyword(kw)}
+                          className={`fm-badge ${checked ? 'fm-badge--soft' : 'fm-badge--warn'}`}
                           style={{
-                            flex: '1 1 280px',
-                            minWidth: 0,
-                            textAlign: 'left',
-                            borderRadius: 'var(--fm-r-sm)',
-                            border: `1px solid ${isSelected ? 'var(--fm-green)' : 'var(--fm-border)'}`,
-                            background: isSelected ? 'var(--fm-green-soft)' : 'var(--fm-bg)',
-                            padding: 14,
                             cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'flex-start',
-                            justifyContent: 'space-between',
-                            gap: 10,
+                            border: '1px solid var(--fm-border)',
+                            padding: '6px 12px',
                           }}
                         >
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--fm-ink)', overflowWrap: 'anywhere' }}>
-                              {job.title}
-                            </div>
-                            <div style={{ fontSize: 12, color: 'var(--fm-muted)', marginTop: 2 }}>
-                              {job.company?.name || 'Company'} · {job.location || job.work_mode}
-                            </div>
-                          </div>
-                          {isSelected && <Icon name="done" size={16} />}
+                          <Icon name={checked ? 'done' : 'add'} size={12} />
+                          {kw}
                         </button>
                       );
                     })}
                   </div>
-                )}
-
-                <div>
-                  <label htmlFor="tailorJd" style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--fm-muted)', marginBottom: 4 }}>
-                    Job Description (optional if a job is selected above)
-                  </label>
-                  <textarea
-                    id="tailorJd"
-                    rows={4}
-                    value={jobDescription}
-                    onChange={(e) => setJobDescription(e.target.value)}
-                    placeholder="Paste target job description here..."
-                    className="fm-textarea"
-                  />
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                  <Button
-                    variant="primary"
-                    disabled={generating || (!selectedJobId && !jobDescription.trim())}
-                    onClick={handleGenerate}
-                  >
-                    {generating ? 'Generating via AI...' : 'Generate Suggestions'}
-                    <Icon name="next" size={16} />
-                  </Button>
-                </div>
-              </div>
-            </Card>
-          )}
-
-          {step === 2 && (
-            <div className="space-y-4">
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-                <div>
-                  <h2 className="fm-display" style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>
-                    2. Review Tailored Suggestions
-                  </h2>
-                  <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--fm-muted)' }}>
-                    Accept suggestions to update your resume draft with targeted wording.
-                  </p>
-                </div>
-                <Button variant="ghost" className="fm-btn--sm" onClick={() => setStep(1)}>
-                  Change Target Job
-                </Button>
-              </div>
-
-              {aiNotice && (
-                <Banner>
-                  <span>{aiNotice}</span>
-                </Banner>
-              )}
-
-              {suggestions.length === 0 ? (
-                <Card>
-                  <EmptyState
-                    icon="readiness"
-                    title="No suggestions returned"
-                    description="No tailoring suggestions were returned for this job target."
-                    actionLabel="Try another target"
-                    onAction={() => setStep(1)}
-                  />
                 </Card>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {suggestions.map((item) => (
-                    <Card key={item.id}>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 10 }}>
-                        <Badge variant="neutral">Section: {item.section}</Badge>
-                        {item.tailored && (
-                          <Button
-                            variant={item.accepted ? 'primary' : 'ghost'}
-                            className="fm-btn--sm"
-                            aria-pressed={item.accepted}
-                            onClick={() => toggleAccept(item.id)}
-                          >
-                            {item.accepted && <Icon name="done" size={14} />}
-                            {item.accepted ? 'Accepted' : 'Accept Suggestion'}
-                          </Button>
-                        )}
-                      </div>
-
-                      <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--fm-muted)' }}>{item.rationale}</p>
-
-                      {(item.original || item.tailored) && (
-                        <div className="fm-row" style={{ gap: 12 }}>
-                          <div
-                            style={{
-                              flex: '1 1 260px',
-                              minWidth: 0,
-                              padding: 12,
-                              borderRadius: 'var(--fm-r-sm)',
-                              border: '1px solid var(--fm-border)',
-                              background: 'var(--fm-bg)',
-                              fontSize: 13,
-                            }}
-                          >
-                            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--fm-muted)', marginBottom: 4 }}>
-                              Current Wording
-                            </div>
-                            <p style={{ margin: 0, color: 'var(--fm-ink)', overflowWrap: 'anywhere' }}>
-                              {item.original || '—'}
-                            </p>
-                          </div>
-
-                          <div
-                            style={{
-                              flex: '1 1 260px',
-                              minWidth: 0,
-                              padding: 12,
-                              borderRadius: 'var(--fm-r-sm)',
-                              border: '1px solid var(--fm-border)',
-                              background: 'var(--fm-green-soft)',
-                              fontSize: 13,
-                            }}
-                          >
-                            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--fm-green-deep)', marginBottom: 4 }}>
-                              AI Tailored Wording
-                            </div>
-                            <p style={{ margin: 0, color: 'var(--fm-ink)', fontWeight: 600, overflowWrap: 'anywhere' }}>
-                              {item.tailored || '—'}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-                    </Card>
-                  ))}
-                </div>
               )}
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 8 }}>
-                <Button variant="primary" onClick={handleFinishTailoring} disabled={applying}>
-                  {applying ? 'Applying Changes...' : 'Save & Update Resume'}
-                </Button>
-              </div>
-            </div>
+              <Card>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    marginBottom: 12,
+                  }}
+                >
+                  <h3 className="fm-display" style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
+                    Tailoring Suggestions
+                  </h3>
+                  <Link
+                    href={`/jobseeker/resumes/${resumeId}`}
+                    className="fm-btn fm-btn--ghost fm-btn--sm"
+                  >
+                    Open in Editor
+                  </Link>
+                </div>
+                {result.suggestions.length === 0 ? (
+                  <p style={{ margin: 0, fontSize: 13, color: 'var(--fm-muted)' }}>
+                    Your resume is already well-aligned with this job description.
+                  </p>
+                ) : (
+                  <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {result.suggestions.map((s, idx) => {
+                      const parsed = suggestionText(s);
+                      return (
+                        <li key={idx} style={{ fontSize: 13.5, color: 'var(--fm-ink)' }}>
+                          {parsed.title && <strong>{parsed.title}: </strong>}
+                          {parsed.body}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </Card>
+            </>
           )}
         </div>
-      )}
-    </AppShell>
+      </div>
+    </div>
   );
 }
 
-export default function JobTailoringPage() {
+export default function TailorResumePage() {
   return (
     <ToastProvider>
-      <Suspense fallback={<AppShell role="jobseeker"><TailorSkeletonContent /></AppShell>}>
-        <JobTailoringContent />
-      </Suspense>
+      <AppShell role="jobseeker">
+        <Suspense fallback={<TailorSkeletonContent />}>
+          <TailorResumeContent />
+        </Suspense>
+      </AppShell>
     </ToastProvider>
   );
 }

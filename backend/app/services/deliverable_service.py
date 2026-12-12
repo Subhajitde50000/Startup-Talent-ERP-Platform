@@ -249,6 +249,7 @@ def _read(
 ) -> DeliverableRead:
     is_mentor = viewer_side == "mentor"
     is_owner = row.owner_id is not None and row.owner_id == viewer_id
+    can_submit = (row.owner_id is None or is_owner) and viewer_role != "viewer"
     return DeliverableRead(
         id=row.id,
         mentorship_id=row.mentorship_id,
@@ -275,7 +276,7 @@ def _read(
         created_at=row.created_at,
         updated_at=row.updated_at,
         viewer_side=viewer_side,
-        can_edit=is_mentor or (is_owner and viewer_role != "viewer"),
+        can_edit=is_mentor or can_submit,
     )
 
 
@@ -479,8 +480,9 @@ async def update(
     role = await _viewer(db, mentorship, user)
     is_mentor = role == "mentor"
     is_owner = row.owner_id is not None and row.owner_id == user.id
+    can_submit = (row.owner_id is None or is_owner) and role != "viewer"
 
-    if not is_mentor and not is_owner:
+    if not is_mentor and not can_submit:
         raise forbidden("Only the mentor or the assignee can change a deliverable.")
     if not is_mentor and role == "viewer":
         raise forbidden("Viewers cannot change a deliverable.")

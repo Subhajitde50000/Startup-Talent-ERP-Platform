@@ -305,6 +305,22 @@ def _pcm_to_wav(pcm_bytes: bytes, *, sample_rate: int = 24000) -> bytes:
     return buf.getvalue()
 
 
+_TTS_CLIENT: httpx.AsyncClient | None = None
+_TTS_CLIENT_LOOP_ID: int | None = None
+
+
+def _get_tts_client() -> httpx.AsyncClient:
+    """Reuse a persistent HTTP/2+TLS connection pool for Gemini TTS per event loop."""
+    import asyncio
+
+    global _TTS_CLIENT, _TTS_CLIENT_LOOP_ID
+    loop_id = id(asyncio.get_running_loop())
+    if _TTS_CLIENT is None or _TTS_CLIENT.is_closed or _TTS_CLIENT_LOOP_ID != loop_id:
+        _TTS_CLIENT = httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=3.0))
+        _TTS_CLIENT_LOOP_ID = loop_id
+    return _TTS_CLIENT
+
+
 async def _call_gemini_tts(
     *, text: str, voice: str, model_name: str, api_key: str
 ) -> tuple[bytes, str]:
@@ -333,12 +349,12 @@ async def _call_gemini_tts(
             },
         },
     }
-    async with httpx.AsyncClient(timeout=20.0) as client:
-        resp = await client.post(
-            url,
-            headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
-            json=payload,
-        )
+    client = _get_tts_client()
+    resp = await client.post(
+        url,
+        headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+        json=payload,
+    )
     resp.raise_for_status()
     data = resp.json()
     part = data["candidates"][0]["content"]["parts"][0]["inlineData"]

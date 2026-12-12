@@ -54,6 +54,7 @@ const SURFACE_LABEL: Record<string, string> = {
   applicant_note: 'Applicant Notes',
   data_room: 'Data Rooms',
   review: 'Reviews',
+  community: 'Community',
 };
 
 const surfaceLabel = (s: string | null | undefined) =>

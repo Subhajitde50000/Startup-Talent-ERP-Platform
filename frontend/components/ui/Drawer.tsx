@@ -39,7 +39,7 @@ export function Drawer({
       <Dialog.Portal container={container}>
         <Dialog.Overlay className="fm-overlay" />
         <Dialog.Content className={`fm-drawer fm-drawer--${side} ${className}`.trim()} aria-modal="true">
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexShrink: 0 }}>
             <div>
               <Dialog.Title className="fm-display" style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>
                 {title}
@@ -61,9 +61,9 @@ export function Drawer({
               </button>
             </Dialog.Close>
           </div>
-          <div style={{ flex: 1, minHeight: 0 }}>{children}</div>
+          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', paddingRight: 2 }}>{children}</div>
           {footer && (
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, paddingTop: 12, borderTop: '1px solid var(--fm-track)' }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, paddingTop: 12, borderTop: '1px solid var(--fm-track)', flexShrink: 0, background: 'var(--fm-surface)' }}>
               {footer}
             </div>
           )}

@@ -74,6 +74,7 @@ function VideoPracticeStudioContent() {
   } | null>(null);
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
   const audioUrlRef = useRef<string | null>(null);
+  const ttsAbortRef = useRef<AbortController | null>(null);
   const lastSpokenTurnIdRef = useRef<string | number | null>(null);
 
   const [cameraReady, setCameraReady] = useState(false);
@@ -97,13 +98,14 @@ function VideoPracticeStudioContent() {
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
-  const [metrics, setMetrics] = useState({
-    eye_contact_pct: 78,
-    posture_pct: 80,
-    confidence_score: 77,
-    body_language_score: 79,
-    voice_energy_pct: 74,
-  });
+  const [metrics, setMetrics] = useState<{
+    eye_contact_pct: number;
+    posture_pct: number;
+    confidence_score: number;
+    body_language_score: number;
+    voice_energy_pct: number;
+    has_real_data: boolean;
+  } | null>(null);
   const [liveMicLevel, setLiveMicLevel] = useState(0);
   const [sessionData, setSessionData] = useState<VideoSessionData | null>(null);
 
@@ -163,16 +165,42 @@ function VideoPracticeStudioContent() {
   }, [cameraReady, session?.status]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const analyzer = new VideoInterviewAnalyzer();
+    analyzerRef.current = analyzer;
+    analyzer.initVision().catch(() => {});
+    return () => {
+      analyzer.destroy();
+      if (analyzerRef.current === analyzer) {
+        analyzerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     if (!cameraReady) return undefined;
-    const id = setInterval(() => {
+    const videoId = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
       if (analyzerRef.current && videoRef.current) {
         const next = analyzerRef.current.analyzeVideoFrame(videoRef.current, performance.now());
-        setMetrics(next);
+        // Only store when the analyzer has collected at least one real sample.
+        // has_real_data=false means MediaPipe hasn't processed a frame yet —
+        // in that case we keep metrics as null so the HUD shows "—".
+        if (next.has_real_data) {
+          setMetrics(next);
+        }
+      }
+    }, 800);
+    const audioId = setInterval(() => {
+      if (analyzerRef.current) {
         const energy = analyzerRef.current.sampleAudioEnergy();
         if (energy != null) setLiveMicLevel(energy);
       }
-    }, 350);
-    return () => clearInterval(id);
+    }, 250);
+    return () => {
+      clearInterval(videoId);
+      clearInterval(audioId);
+    };
   }, [cameraReady]);
 
   const turns = session?.turns || [];
@@ -180,6 +208,10 @@ function VideoPracticeStudioContent() {
 
   const stopAudioPlayback = useCallback(() => {
     try {
+      if (ttsAbortRef.current) {
+        ttsAbortRef.current.abort();
+        ttsAbortRef.current = null;
+      }
       if (audioPlayerRef.current) {
         audioPlayerRef.current.pause();
         audioPlayerRef.current = null;
@@ -214,8 +246,17 @@ function VideoPracticeStudioContent() {
     async (text: string) => {
       if (!text) return;
       stopAudioPlayback();
+      const controller = new AbortController();
+      ttsAbortRef.current = controller;
+      let timedOut = false;
+      const timeoutId = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, 5000);
       try {
-        const blob = await api.practice.tts({ text, voice: 'Kore' });
+        const blob = await api.practice.tts({ text, voice: 'Kore' }, controller.signal);
+        clearTimeout(timeoutId);
+        if (ttsAbortRef.current !== controller) return;
         const url = URL.createObjectURL(blob);
         audioUrlRef.current = url;
         const audio = new Audio(url);
@@ -227,8 +268,14 @@ function VideoPracticeStudioContent() {
         setVoiceMode('gemini');
         await audio.play();
       } catch {
+        clearTimeout(timeoutId);
+        if (controller.signal.aborted && !timedOut) return;
         setVoiceMode('browser');
         speakWithBrowserFallback(text);
+      } finally {
+        if (ttsAbortRef.current === controller) {
+          ttsAbortRef.current = null;
+        }
       }
     },
     [stopAudioPlayback, speakWithBrowserFallback]
@@ -289,12 +336,16 @@ function VideoPracticeStudioContent() {
       }
       setCameraReady(true);
 
-      const analyzer = new VideoInterviewAnalyzer();
+      const analyzer = analyzerRef.current ?? new VideoInterviewAnalyzer();
       analyzer.initAudio(stream);
       analyzerRef.current = analyzer;
-      setVisionStatus('loading');
-      const ok = await analyzer.initVision();
-      setVisionStatus(ok ? 'ready' : 'fallback');
+      if (analyzer.mediapipeReady) {
+        setVisionStatus('ready');
+      } else {
+        setVisionStatus('loading');
+        const ok = await analyzer.initVision();
+        setVisionStatus(ok ? 'ready' : 'fallback');
+      }
     } catch (err) {
       const name = (err as { name?: string })?.name;
       setCameraError(
@@ -406,8 +457,8 @@ function VideoPracticeStudioContent() {
       const summary = analyzerRef.current
         ? analyzerRef.current.getSummaryScores(candidateTexts, Math.max(15, speakingSeconds))
         : {
-            confidence_score: metrics.confidence_score,
-            body_language_score: metrics.body_language_score,
+            confidence_score: metrics?.confidence_score ?? 75,
+            body_language_score: metrics?.body_language_score ?? 75,
             communication_score: 75,
           };
 
@@ -576,7 +627,13 @@ function VideoPracticeStudioContent() {
                   autoPlay
                   muted
                   playsInline
-                  className={`w-full h-full object-cover -scale-x-100 ${cameraReady ? 'block' : 'hidden'}`}
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'cover',
+                    transform: 'scaleX(-1)',
+                    display: cameraReady ? 'block' : 'none',
+                  }}
                 />
                 {!cameraReady && (
                   <div
@@ -644,18 +701,46 @@ function VideoPracticeStudioContent() {
               {/* Body Language HUD Cards */}
               <div className="fm-row" style={{ gap: 10 }}>
                 {[
-                  { label: 'Eye Contact', value: `${metrics.eye_contact_pct}%` },
-                  { label: 'Posture', value: `${metrics.posture_pct}%` },
-                  { label: 'Confidence', value: `${metrics.confidence_score}%` },
+                  {
+                    label: 'Eye Contact',
+                    value: metrics?.has_real_data ? `${metrics.eye_contact_pct}%` : '—',
+                  },
+                  {
+                    label: 'Posture',
+                    value: metrics?.has_real_data ? `${metrics.posture_pct}%` : '—',
+                  },
+                  {
+                    label: 'Confidence',
+                    value: metrics?.has_real_data ? `${metrics.confidence_score}%` : '—',
+                  },
                 ].map((m) => (
                   <Card key={m.label} style={{ flex: '1 1 100px', padding: 12 }}>
                     <div style={{ fontSize: 11, color: 'var(--fm-muted)' }}>{m.label}</div>
-                    <div className="fm-display" style={{ fontSize: 18, fontWeight: 700, color: 'var(--fm-ink)', marginTop: 4 }}>
+                    <div
+                      className="fm-display"
+                      style={{
+                        fontSize: 18,
+                        fontWeight: 700,
+                        color: m.value === '—' ? 'var(--fm-muted)' : 'var(--fm-ink)',
+                        marginTop: 4,
+                      }}
+                    >
                       {m.value}
                     </div>
                   </Card>
                 ))}
               </div>
+
+              {/* Status line under the HUD cards */}
+              {cameraReady && !metrics?.has_real_data && (
+                <p style={{ margin: 0, fontSize: 11, color: 'var(--fm-muted)', textAlign: 'center' }}>
+                  {visionStatus === 'loading'
+                    ? 'Loading vision model… metrics will appear shortly.'
+                    : visionStatus === 'fallback'
+                      ? 'Vision model unavailable — metrics require MediaPipe.'
+                      : 'Waiting for first video frame…'}
+                </p>
+              )}
 
               <Banner>
                 <span>

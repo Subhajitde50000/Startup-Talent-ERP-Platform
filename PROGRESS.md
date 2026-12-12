@@ -520,72 +520,72 @@ Already done in Step 3: team directory, members and invites, startup organizatio
 ## Step 15: Admin console (one sub-step at a time; A = backend, B = frontend wired)
 
 ### 15a Admin accounts and access
-- [ ] A: Admin login on the separate admin subdomain policy, MFA, IP allow-list, short sessions, permission levels, first-admin bootstrap command (no public sign-up)
-- [ ] B: /admin/login, /admin/profile, /admin/profile/edit, /admin/staff wired; demo data removed
+- [] A: Admin login on the separate admin subdomain policy, MFA, IP allow-list, short sessions, permission levels, first-admin bootstrap comand (no public sign-up)
+- [] B: /admin/login, /admin/profile, /admin/profile/edit, /admin/staff wired; demo data remove
 
 ### 15b Audit log
-- [ ] A: One audit helper used by every admin action (who, what, target, before and after, reason); audit list, export, integrity checks
-- [ ] B: /admin/audit wired; demo data removed
+- [x] A: One audit helper used by every admin action (who, what, target, before and after, reason); audit list, export, integrity checks
+- [x] B: /admin/audit wired; demo data removed
 
 ### 15c Users and organizations
-- [ ] A: Search, view, suspend, restore, force logout, verify, delete requests; organization list and detail
-- [ ] B: /admin/users, /admin/users/[userId], /admin/organizations/[orgId] wired; demo data removed
+- [x] A: Search, view, suspend, restore, force logout, verify, delete requests; organization list and detail
+- [x] B: /admin/users, /admin/users/[userId], /admin/organizations/[orgId] wired; demo data removed
 
 ### 15d Verifications
-- [ ] A: Verification requests per user or organization, checks, approve, reject, expiry; user-facing submission
-- [ ] B: /admin/verifications, /admin/verifications/[type]/[id], /admin/verifications/expiring, /employer/trust (submission) wired; demo data removed
+- [x] A: Verification requests per user or organization, checks, approve, reject, expiry; user-facing submission
+- [x] B: /admin/verifications, /admin/verifications/[type]/[id], /admin/verifications/expiring, /employer/trust (submission) wired; demo data removed
 
 ### 15e Reports and moderation
-- [ ] A: User reports, moderation cases with queue, assignment, SLA and resolution (content scans come from Step 10)
-- [ ] B: /admin/moderation, /admin/moderation/[caseId], /admin/reports wired; demo data removed
+- [x] A: User reports, moderation cases with queue, assignment, SLA and resolution (content scans come from Step 10)
+- [x] B: /admin/moderation, /admin/moderation/[caseId], /admin/reports wired; demo data removed
 
 ### 15f Appeals and disputes
-- [ ] A: User appeals of moderation decisions, disputes between parties
-- [ ] B: /admin/appeals, /admin/disputes, appeal part of /employer/trust wired; demo data removed
+- [x] A: User appeals of moderation decisions, disputes between parties
+- [x] B: /admin/appeals, /admin/disputes, appeal part of /employer/trust wired; demo data removed
 
 ### 15g Trust policies and fraud
-- [ ] A: Policies, rules, blocklists, fraud detections, security alerts
-- [ ] B: /admin/policies, /admin/fraud wired; demo data removed
+- [x] A: Policies, rules, blocklists, fraud detections, security alerts
+- [x] B: /admin/policies, /admin/fraud wired; demo data removed
 
 ### 15h Support and help centre
-- [ ] A: Help articles, ticket categories, tickets and replies; user-facing ticket creation
-- [ ] B: /admin/support, /admin/support/[ticketId], /admin/help, /help wired; demo data removed
+- [x] A: Help articles, ticket categories, tickets and replies; user-facing ticket creation
+- [x] B: /admin/support, /admin/support/[ticketId], /admin/help, /help wired; demo data removed
 
 ### 15i Data requests and consent
-- [ ] A: Access, correction and erasure requests with deadlines; consent records
-- [ ] B: /admin/data-requests, /admin/data-requests/[id] wired; demo data removed
+- [x] A: Access, correction and erasure requests with deadlines; consent records
+- [x] B: /admin/data-requests, /admin/data-requests/[id] wired; demo data removed
 
 ### 15j Compliance records
-- [ ] A: Records of processing, vendors, DPIA assessments
-- [ ] B: /admin/compliance (records tabs), /admin/compliance/[id] wired; demo data removed
+- [x] A: Records of processing, vendors, DPIA assessments
+- [x] B: /admin/compliance (records tabs), /admin/compliance/[id] wired; demo data removed
 
 ### 15k Compliance operations
-- [ ] A: Incidents, legal holds, trainings, calendar, compliance reports
-- [ ] B: /admin/compliance (operations tabs) wired; demo data removed
+- [x] A: Incidents, legal holds, trainings, calendar, compliance reports
+- [x] B: /admin/compliance (operations tabs) wired; demo data removed
 
 ### 15l Platform configuration
-- [ ] A: Feature flags, platform limits, settings
-- [ ] B: /admin/config, /admin/config/new, /admin/settings wired; demo data removed
+- [x] A: Feature flags, platform limits, settings
+- [x] B: /admin/config, /admin/config/new, /admin/settings wired; demo data removed
 
 ### 15m Integrations, webhooks and system status
-- [ ] A: Integration providers, webhook endpoints and events (admin screens), service status, incidents, alerts
-- [ ] B: /admin/integrations, /admin/system wired; demo data removed
+- [x] A: Integration providers, webhook endpoints and events (admin screens), service status, incidents, alerts
+- [x] B: /admin/integrations, /admin/system wired; demo data removed
 
 ### 15n Opportunities and matching
-- [ ] A: Opportunities (grants, programs), applications, matching rules, fairness metrics
-- [ ] B: /admin/opportunities, /admin/opportunities/new, /admin/opportunities/[id], /admin/matching wired; demo data removed
+- [x] A: Opportunities (grants, programs), applications, matching rules, fairness metrics
+- [x] B: /admin/opportunities, /admin/opportunities/new, /admin/opportunities/[id], /admin/matching wired; demo data removed
 
 ### 15o AI quality
-- [ ] A: AI models and review queue
-- [ ] B: /admin/ai-quality, /admin/ai-quality/reviews/[id] wired; demo data removed
+- [x] A: AI models and review queue
+- [x] B: /admin/ai-quality, /admin/ai-quality/reviews/[id] wired; demo data removed
 
 ### 15p Content and templates
-- [ ] A: Platform content with versions, platform templates
-- [ ] B: /admin/content, /admin/templates, /admin/templates/new, /admin/templates/[id] wired; demo data removed
+- [x] A: Platform content with versions, platform templates
+- [x] B: /admin/content, /admin/templates, /admin/templates/new, /admin/templates/[id] wired; demo data removed
 
 ### 15q Admin dashboard, analytics and notifications
-- [ ] A: Read-only aggregates from every earlier step, admin notifications
-- [ ] B: /admin/dashboard, /admin/analytics, /admin/notifications wired; demo data removed
+- [x] A: Read-only aggregates from every earlier step, admin notifications
+- [x] B: /admin/dashboard, /admin/analytics, /admin/notifications wired; demo data removed
 
 ### 15r Step 15 test pass
 - [ ] Click-through done, no leftover demo data on wired pages

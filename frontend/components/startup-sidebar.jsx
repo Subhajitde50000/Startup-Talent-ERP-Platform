@@ -21,6 +21,8 @@ import {
   X,
   Building2,
   MessageSquare,
+  Award,
+  Ticket,
 } from 'lucide-react';
 
 export const STARTUP_NAV_ITEMS = [
@@ -32,6 +34,8 @@ export const STARTUP_NAV_ITEMS = [
   ['Documents', FolderLock, '/startup/data-room'],
   ['Mentor', Lightbulb, '/startup/mentors'],
   ['Investors', Briefcase, '/startup/investors'],
+  ['Opportunities', Award, '/startup/opportunities'],
+  ['Events', Ticket, '/startup/events'],
   ['Hiring', Briefcase, '/startup/hiring'],
   ['Community', MessageSquare, '/startup/community'],
   ['Analytics', ChartNoAxesColumn, '/startup/analytics'],
@@ -83,6 +87,8 @@ export default function StartupSidebar({
     ) {
       return 'Investors';
     }
+    if (pathname.startsWith('/startup/opportunities')) return 'Opportunities';
+    if (pathname.startsWith('/startup/events')) return 'Events';
     if (pathname.startsWith('/startup/hiring')) return 'Hiring';
     if (pathname.startsWith('/startup/community') || pathname.startsWith('/community')) return 'Community';
     if (pathname.startsWith('/startup/analytics')) return 'Analytics';

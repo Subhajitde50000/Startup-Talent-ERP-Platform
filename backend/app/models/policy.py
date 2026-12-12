@@ -79,6 +79,7 @@ class PolicySurface(enum.StrEnum):
     applicant_note = "applicant_note"
     data_room = "data_room"
     review = "review"
+    community = "community"
 
 
 class RuleType(enum.StrEnum):

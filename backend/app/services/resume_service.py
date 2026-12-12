@@ -1,498 +1,291 @@
-"""Resume builder service (Step 7n, job-seeker side).
+"""Business logic for resume CRUD, profile prefill, and public sharing."""
 
-Every resume is strictly scoped to ``user_id == current_user.id`` and
-``deleted_at IS NULL``. Foreign or soft-deleted resumes always return 404
-(no existence oracle). Server-controlled fields (``user_id``, ``ats_score``,
-``is_default``, ``source``, ``created_at``, ``updated_at``, ``deleted_at``)
-are never accepted from client payloads.
-"""
-
-from __future__ import annotations
-
+import secrets
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import ColumnElement, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.core.config import get_settings
-from app.core.exceptions import not_found, rate_limited, validation_error
+from app.core.exceptions import forbidden, not_found
 from app.models.profile import Skill
-from app.models.resume import (
-    Resume,
-    ResumeEducation,
-    ResumeExperience,
-    ResumeSkill,
-)
-from app.models.talent import TalentProfile
+from app.models.resume import Resume, ResumeEducation, ResumeExperience, ResumeSkill
+from app.models.talent import TalentProfile, TalentProfileSkill
 from app.models.user import User
 from app.schemas.resume import (
+    ProfilePrefillRead,
     ResumeCreate,
-    ResumeEducationIn,
-    ResumeExperienceIn,
+    ResumeEducationInput,
+    ResumeExperienceInput,
+    ResumeSkillInput,
+    ResumeSort,
+    ResumeStatus,
+    ResumeSummaryRead,
     ResumeUpdate,
 )
-from app.services import job_application_service
-from app.services.rate_limiter import rate_limiter
 
-require_seeker = job_application_service.require_seeker
-
-
-async def _rate_limit(user: User, limit: int, window: int, kind: str) -> None:
-    if not await rate_limiter.check(f"resumes:{kind}:{user.id}", limit, window):
-        raise rate_limited("Too many requests. Please slow down.")
+_SORT_MAP: dict[str, ColumnElement] = {
+    "updated_at_desc": Resume.updated_at.desc(),
+    "updated_at_asc": Resume.updated_at.asc(),
+    "created_at_desc": Resume.created_at.desc(),
+    "title_asc": Resume.title.asc(),
+}
 
 
-def _escape_like(term: str) -> str:
-    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+def _resume_load_options() -> tuple:
+    return (
+        selectinload(Resume.experiences),
+        selectinload(Resume.education),
+        selectinload(Resume.skills),
+    )
 
 
-async def owned_resume_or_404(
+async def get_owned_resume(
     db: AsyncSession,
     user: User,
     resume_id: uuid.UUID,
     *,
-    with_sections: bool = True,
+    with_children: bool = True,
 ) -> Resume:
-    stmt = select(Resume).where(
-        Resume.id == resume_id,
-        Resume.user_id == user.id,
-        Resume.deleted_at.is_(None),
-    )
-    if with_sections:
-        stmt = stmt.options(
-            selectinload(Resume.experiences),
-            selectinload(Resume.education),
-            selectinload(Resume.skills),
-        )
+    stmt = select(Resume).where(Resume.id == resume_id, Resume.deleted_at.is_(None))
+    if with_children:
+        stmt = stmt.options(*_resume_load_options())
     resume = (await db.execute(stmt)).scalar_one_or_none()
     if resume is None:
         raise not_found("Resume not found.")
+    if resume.user_id != user.id:
+        raise forbidden("You do not have permission to access this resume.")
     return resume
 
 
-async def _skills_by_id(db: AsyncSession, skill_ids: list[uuid.UUID]) -> dict[uuid.UUID, Skill]:
-    if not skill_ids:
-        return {}
-    rows = (await db.execute(select(Skill).where(Skill.id.in_(skill_ids)))).scalars().all()
-    return {row.id: row for row in rows}
+async def get_profile_prefill(db: AsyncSession, user: User) -> ProfilePrefillRead:
+    profile = (
+        await db.execute(select(TalentProfile).where(TalentProfile.user_id == user.id))
+    ).scalar_one_or_none()
 
+    skill_rows = (
+        await db.execute(
+            select(TalentProfileSkill.skill_id, Skill.name)
+            .join(Skill, Skill.id == TalentProfileSkill.skill_id)
+            .where(TalentProfileSkill.user_id == user.id)
+            .order_by(Skill.name.asc())
+        )
+    ).all()
 
-async def serialize_resume(db: AsyncSession, resume: Resume) -> dict:
-    skill_ids = [s.skill_id for s in resume.skills]
-    skill_map = await _skills_by_id(db, skill_ids)
-    skills_out = [
-        {
-            "id": skill.id,
-            "name": skill.name,
-            "category": skill.category,
-        }
-        for sid in skill_ids
-        if (skill := skill_map.get(sid)) is not None
-    ]
-    return {
-        "id": resume.id,
-        "title": resume.title,
-        "target_role": resume.target_role,
-        "template": resume.template,
-        "source": resume.source,
-        "ats_score": resume.ats_score,
-        "is_default": resume.is_default,
-        "summary": resume.summary,
-        "experiences": [
-            {
-                "id": exp.id,
-                "role_title": exp.role_title,
-                "company": exp.company,
-                "period_label": exp.period_label,
-                "started_on": exp.started_on,
-                "ended_on": exp.ended_on,
-                "bullets": list(exp.bullets or []),
-                "display_order": exp.display_order,
-                "created_at": exp.created_at,
-            }
-            for exp in resume.experiences
+    return ProfilePrefillRead(
+        full_name=user.display_name or None,
+        email=user.primary_email or None,
+        phone=user.phone or None,
+        location=(profile.current_location if profile else None) or user.region or None,
+        linkedin_url=user.linkedin_url or None,
+        github_url=user.github_url or None,
+        website_url=user.website_url or None,
+        target_role=(profile.headline if profile else None) or user.headline or None,
+        summary=(profile.summary if profile else None) or user.bio or None,
+        skills=[
+            ResumeSkillInput(skill_id=row.skill_id, name=row.name, sort_order=idx)
+            for idx, row in enumerate(skill_rows)
         ],
-        "education": [
-            {
-                "id": edu.id,
-                "degree": edu.degree,
-                "school": edu.school,
-                "year_label": edu.year_label,
-                "display_order": edu.display_order,
-                "created_at": edu.created_at,
-            }
-            for edu in resume.education
-        ],
-        "skills": skills_out,
-        "created_at": resume.created_at,
-        "updated_at": resume.updated_at,
-    }
-
-
-def _serialize_list_item(resume: Resume) -> dict:
-    return {
-        "id": resume.id,
-        "title": resume.title,
-        "target_role": resume.target_role,
-        "template": resume.template,
-        "source": resume.source,
-        "ats_score": resume.ats_score,
-        "is_default": resume.is_default,
-        "created_at": resume.created_at,
-        "updated_at": resume.updated_at,
-    }
-
-
-async def create(db: AsyncSession, user: User, payload: ResumeCreate) -> dict:
-    await require_seeker(db, user)
-    settings = get_settings()
-    await _rate_limit(
-        user, settings.RESUME_WRITE_LIMIT, settings.RESUME_WRITE_WINDOW_SECONDS, "write"
     )
+
+
+async def list_resumes(
+    db: AsyncSession,
+    user: User,
+    *,
+    search: str | None = None,
+    status: ResumeStatus | None = None,
+    sort: ResumeSort = "updated_at_desc",
+    limit: int = 20,
+    offset: int = 0,
+) -> dict:
+    filters = [Resume.user_id == user.id, Resume.deleted_at.is_(None)]
+    if status is not None:
+        filters.append(Resume.status == status)
+    if search and search.strip():
+        pattern = f"%{search.strip()}%"
+        filters.append(Resume.title.ilike(pattern) | Resume.target_role.ilike(pattern))
+
+    total = int(
+        (await db.execute(select(func.count(Resume.id)).where(*filters))).scalar_one() or 0
+    )
+
+    order_col = _SORT_MAP.get(sort, Resume.updated_at.desc())
+    stmt = (
+        select(Resume)
+        .where(*filters)
+        .options(*_resume_load_options())
+        .order_by(Resume.is_default.desc(), order_col)
+        .limit(limit)
+        .offset(offset)
+    )
+    rows = (await db.execute(stmt)).scalars().all()
+
+    items = [
+        ResumeSummaryRead(
+            id=r.id,
+            title=r.title,
+            target_role=r.target_role,
+            status=r.status,  # type: ignore[arg-type]
+            source=r.source,  # type: ignore[arg-type]
+            is_default=r.is_default,
+            share_token=r.share_token,
+            experience_count=len(r.experiences),
+            education_count=len(r.education),
+            skill_count=len(r.skills),
+            created_at=r.created_at,
+            updated_at=r.updated_at,
+        )
+        for r in rows
+    ]
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
+
+
+async def _clear_default(db: AsyncSession, user_id: uuid.UUID, exclude_id: uuid.UUID | None = None) -> None:
+    stmt = (
+        update(Resume)
+        .where(Resume.user_id == user_id, Resume.deleted_at.is_(None), Resume.is_default.is_(True))
+        .values(is_default=False)
+    )
+    if exclude_id is not None:
+        stmt = stmt.where(Resume.id != exclude_id)
+    await db.execute(stmt)
+
+
+def _build_experiences(
+    resume_id: uuid.UUID, items: list[ResumeExperienceInput]
+) -> list[ResumeExperience]:
+    return [
+        ResumeExperience(
+            resume_id=resume_id,
+            job_title=item.job_title,
+            company=item.company,
+            location=item.location,
+            start_date=item.start_date,
+            end_date=item.end_date,
+            is_current=item.is_current,
+            bullets=item.bullets,
+            sort_order=item.sort_order if item.sort_order else idx,
+        )
+        for idx, item in enumerate(items)
+    ]
+
+
+def _build_education(
+    resume_id: uuid.UUID, items: list[ResumeEducationInput]
+) -> list[ResumeEducation]:
+    return [
+        ResumeEducation(
+            resume_id=resume_id,
+            degree=item.degree,
+            institution=item.institution,
+            field_of_study=item.field_of_study,
+            start_year=item.start_year,
+            end_year=item.end_year,
+            grade=item.grade,
+            sort_order=item.sort_order if item.sort_order else idx,
+        )
+        for idx, item in enumerate(items)
+    ]
+
+
+def _build_skills(resume_id: uuid.UUID, items: list[ResumeSkillInput]) -> list[ResumeSkill]:
+    return [
+        ResumeSkill(
+            resume_id=resume_id,
+            skill_id=item.skill_id,
+            name=item.name,
+            sort_order=item.sort_order if item.sort_order else idx,
+        )
+        for idx, item in enumerate(items)
+    ]
+
+
+async def create_resume(db: AsyncSession, user: User, payload: ResumeCreate) -> Resume:
+    if payload.is_default:
+        await _clear_default(db, user.id)
 
     resume = Resume(
         user_id=user.id,
         title=payload.title,
         target_role=payload.target_role,
+        status=payload.status,
+        source=payload.source,
+        is_default=payload.is_default,
+        full_name=payload.full_name,
+        email=payload.email,
+        phone=payload.phone,
+        location=payload.location,
+        linkedin_url=payload.linkedin_url,
+        github_url=payload.github_url,
+        website_url=payload.website_url,
         summary=payload.summary,
-        template=payload.template,
-        source="manual",
-        is_default=False,
     )
     db.add(resume)
+    await db.flush()
+
+    db.add_all(_build_experiences(resume.id, payload.experiences))
+    db.add_all(_build_education(resume.id, payload.education))
+    db.add_all(_build_skills(resume.id, payload.skills))
     await db.commit()
-    loaded = await owned_resume_or_404(db, user, resume.id)
-    return await serialize_resume(db, loaded)
 
-
-async def list_(
-    db: AsyncSession,
-    user: User,
-    *,
-    q: str | None = None,
-    sort: str = "updated_at",
-    order: str = "desc",
-    limit: int = 20,
-    offset: int = 0,
-) -> dict:
-    await require_seeker(db, user)
-    settings = get_settings()
-    await _rate_limit(
-        user, settings.RESUME_READ_LIMIT, settings.RESUME_READ_WINDOW_SECONDS, "read"
-    )
-
-    conditions = [Resume.user_id == user.id, Resume.deleted_at.is_(None)]
-    if q and q.strip():
-        pattern = f"%{_escape_like(q.strip())}%"
-        conditions.append(
-            or_(
-                Resume.title.ilike(pattern, escape="\\"),
-                Resume.target_role.ilike(pattern, escape="\\"),
-            )
-        )
-
-    sort_col = Resume.created_at if sort == "created_at" else Resume.updated_at
-    order_clause = sort_col.asc() if order == "asc" else sort_col.desc()
-
-    total = (
-        await db.execute(select(func.count()).select_from(Resume).where(*conditions))
-    ).scalar_one()
-
-    rows = (
-        await db.execute(
-            select(Resume)
-            .where(*conditions)
-            .order_by(Resume.is_default.desc(), order_clause, Resume.id)
-            .offset(offset)
-            .limit(limit)
-        )
-    ).scalars().all()
-
-    return {
-        "items": [_serialize_list_item(r) for r in rows],
-        "total": total,
-        "limit": limit,
-        "offset": offset,
-        "has_more": offset + limit < total,
-    }
-
-
-async def get(db: AsyncSession, user: User, resume_id: uuid.UUID) -> dict:
-    await require_seeker(db, user)
-    settings = get_settings()
-    await _rate_limit(
-        user, settings.RESUME_READ_LIMIT, settings.RESUME_READ_WINDOW_SECONDS, "read"
-    )
-    resume = await owned_resume_or_404(db, user, resume_id)
-    return await serialize_resume(db, resume)
+    return await get_owned_resume(db, user, resume.id, with_children=True)
 
 
 async def update_resume(
     db: AsyncSession, user: User, resume_id: uuid.UUID, payload: ResumeUpdate
-) -> dict:
-    await require_seeker(db, user)
-    settings = get_settings()
-    await _rate_limit(
-        user, settings.RESUME_WRITE_LIMIT, settings.RESUME_WRITE_WINDOW_SECONDS, "write"
-    )
-    resume = await owned_resume_or_404(db, user, resume_id, with_sections=False)
+) -> Resume:
+    resume = await get_owned_resume(db, user, resume_id, with_children=True)
 
-    fields = payload.model_fields_set
-    if "title" in fields:
-        if payload.title is None:
-            raise validation_error(
-                "Title cannot be null.",
-                [{"loc": ["body", "title"], "msg": "Title cannot be null.", "type": "value_error"}],
-            )
-        resume.title = payload.title
-    if "target_role" in fields:
-        resume.target_role = payload.target_role
-    if "summary" in fields:
-        resume.summary = payload.summary
-    if "template" in fields:
-        resume.template = payload.template
+    scalar_updates = payload.model_dump(
+        exclude_unset=True, exclude={"experiences", "education", "skills"}
+    )
+    if scalar_updates.get("is_default") is True:
+        await _clear_default(db, user.id, exclude_id=resume.id)
+
+    for field, value in scalar_updates.items():
+        setattr(resume, field, value)
+
+    if payload.experiences is not None:
+        resume.experiences = _build_experiences(resume.id, payload.experiences)
+    if payload.education is not None:
+        resume.education = _build_education(resume.id, payload.education)
+    if payload.skills is not None:
+        resume.skills = _build_skills(resume.id, payload.skills)
 
     resume.updated_at = datetime.now(UTC)
     await db.commit()
-    loaded = await owned_resume_or_404(db, user, resume_id)
-    return await serialize_resume(db, loaded)
+    db.expire(resume)
+    return await get_owned_resume(db, user, resume_id, with_children=True)
 
 
 async def delete_resume(db: AsyncSession, user: User, resume_id: uuid.UUID) -> None:
-    await require_seeker(db, user)
-    settings = get_settings()
-    await _rate_limit(
-        user, settings.RESUME_WRITE_LIMIT, settings.RESUME_WRITE_WINDOW_SECONDS, "write"
-    )
-    resume = await owned_resume_or_404(db, user, resume_id, with_sections=False)
-    now = datetime.now(UTC)
-    resume.deleted_at = now
+    resume = await get_owned_resume(db, user, resume_id, with_children=False)
+    resume.deleted_at = datetime.now(UTC)
     resume.is_default = False
-    resume.updated_at = now
-
-    await db.execute(
-        update(TalentProfile)
-        .where(TalentProfile.user_id == user.id, TalentProfile.resume_id == resume_id)
-        .values(resume_id=None)
-    )
+    resume.share_token = None
     await db.commit()
 
 
-async def duplicate(db: AsyncSession, user: User, resume_id: uuid.UUID) -> dict:
-    await require_seeker(db, user)
-    settings = get_settings()
-    await _rate_limit(
-        user, settings.RESUME_WRITE_LIMIT, settings.RESUME_WRITE_WINDOW_SECONDS, "write"
-    )
-    src = await owned_resume_or_404(db, user, resume_id)
-
-    copy_title = f"{src.title} (Copy)"
-    if len(copy_title) > 120:
-        copy_title = copy_title[:120]
-
-    new_resume = Resume(
-        user_id=user.id,
-        title=copy_title,
-        target_role=src.target_role,
-        summary=src.summary,
-        template=src.template,
-        source=src.source,
-        ats_score=None,
-        is_default=False,
-    )
-    db.add(new_resume)
-    await db.flush()
-
-    for exp in src.experiences:
-        db.add(
-            ResumeExperience(
-                resume_id=new_resume.id,
-                role_title=exp.role_title,
-                company=exp.company,
-                period_label=exp.period_label,
-                started_on=exp.started_on,
-                ended_on=exp.ended_on,
-                bullets=list(exp.bullets or []),
-                display_order=exp.display_order,
-            )
-        )
-    for edu in src.education:
-        db.add(
-            ResumeEducation(
-                resume_id=new_resume.id,
-                degree=edu.degree,
-                school=edu.school,
-                year_label=edu.year_label,
-                display_order=edu.display_order,
-            )
-        )
-    for sk in src.skills:
-        db.add(ResumeSkill(resume_id=new_resume.id, skill_id=sk.skill_id))
-
-    await db.commit()
-    loaded = await owned_resume_or_404(db, user, new_resume.id)
-    return await serialize_resume(db, loaded)
-
-
-async def replace_experiences(
-    db: AsyncSession,
-    user: User,
-    resume_id: uuid.UUID,
-    items: list[ResumeExperienceIn],
-) -> dict:
-    await require_seeker(db, user)
-    settings = get_settings()
-    await _rate_limit(
-        user, settings.RESUME_WRITE_LIMIT, settings.RESUME_WRITE_WINDOW_SECONDS, "write"
-    )
-    resume = await owned_resume_or_404(db, user, resume_id, with_sections=False)
-
-    await db.execute(delete(ResumeExperience).where(ResumeExperience.resume_id == resume_id))
-    for idx, item in enumerate(items):
-        db.add(
-            ResumeExperience(
-                resume_id=resume_id,
-                role_title=item.role_title,
-                company=item.company,
-                period_label=item.period_label,
-                started_on=item.started_on,
-                ended_on=item.ended_on,
-                bullets=list(item.bullets),
-                display_order=idx,
-            )
-        )
-    resume.updated_at = datetime.now(UTC)
-    await db.commit()
-    loaded = await owned_resume_or_404(db, user, resume_id)
-    return await serialize_resume(db, loaded)
-
-
-async def replace_education(
-    db: AsyncSession,
-    user: User,
-    resume_id: uuid.UUID,
-    items: list[ResumeEducationIn],
-) -> dict:
-    await require_seeker(db, user)
-    settings = get_settings()
-    await _rate_limit(
-        user, settings.RESUME_WRITE_LIMIT, settings.RESUME_WRITE_WINDOW_SECONDS, "write"
-    )
-    resume = await owned_resume_or_404(db, user, resume_id, with_sections=False)
-
-    await db.execute(delete(ResumeEducation).where(ResumeEducation.resume_id == resume_id))
-    for idx, item in enumerate(items):
-        db.add(
-            ResumeEducation(
-                resume_id=resume_id,
-                degree=item.degree,
-                school=item.school,
-                year_label=item.year_label,
-                display_order=idx,
-            )
-        )
-    resume.updated_at = datetime.now(UTC)
-    await db.commit()
-    loaded = await owned_resume_or_404(db, user, resume_id)
-    return await serialize_resume(db, loaded)
-
-
-async def replace_skills(
-    db: AsyncSession,
-    user: User,
-    resume_id: uuid.UUID,
-    skill_ids: list[uuid.UUID],
-) -> dict:
-    await require_seeker(db, user)
-    settings = get_settings()
-    await _rate_limit(
-        user, settings.RESUME_WRITE_LIMIT, settings.RESUME_WRITE_WINDOW_SECONDS, "write"
-    )
-    resume = await owned_resume_or_404(db, user, resume_id, with_sections=False)
-
-    unique_ids = list(dict.fromkeys(skill_ids))
-    found = await _skills_by_id(db, unique_ids)
-    missing = [str(sid) for sid in unique_ids if sid not in found]
-    if missing:
-        raise validation_error(
-            "One or more skill_ids do not exist.",
-            [
-                {
-                    "loc": ["body", "skill_ids"],
-                    "msg": f"Unknown skill_ids: {', '.join(missing)}",
-                    "type": "value_error",
-                }
-            ],
-        )
-
-    await db.execute(delete(ResumeSkill).where(ResumeSkill.resume_id == resume_id))
-    for sid in unique_ids:
-        db.add(ResumeSkill(resume_id=resume_id, skill_id=sid))
-    resume.updated_at = datetime.now(UTC)
-    await db.commit()
-    loaded = await owned_resume_or_404(db, user, resume_id)
-    return await serialize_resume(db, loaded)
-
-
-async def set_default(db: AsyncSession, user: User, resume_id: uuid.UUID) -> dict:
-    await require_seeker(db, user)
-    settings = get_settings()
-    await _rate_limit(
-        user, settings.RESUME_WRITE_LIMIT, settings.RESUME_WRITE_WINDOW_SECONDS, "write"
-    )
-    resume = await owned_resume_or_404(db, user, resume_id, with_sections=False)
-
-    await db.execute(
-        update(Resume)
-        .where(Resume.user_id == user.id, Resume.deleted_at.is_(None), Resume.is_default.is_(True))
-        .values(is_default=False)
-    )
-    resume.is_default = True
-    resume.updated_at = datetime.now(UTC)
-
-    await db.execute(
-        update(TalentProfile)
-        .where(TalentProfile.user_id == user.id)
-        .values(resume_id=resume_id)
-    )
-    await db.commit()
-    loaded = await owned_resume_or_404(db, user, resume_id)
-    return await serialize_resume(db, loaded)
-
-
-async def summary(db: AsyncSession, user: User) -> dict:
-    await require_seeker(db, user)
-    settings = get_settings()
-    await _rate_limit(
-        user, settings.RESUME_READ_LIMIT, settings.RESUME_READ_WINDOW_SECONDS, "read"
-    )
-    rows = (
-        await db.execute(
-            select(Resume.is_default, Resume.ats_score).where(
-                Resume.user_id == user.id, Resume.deleted_at.is_(None)
-            )
-        )
-    ).all()
-    total = len(rows)
-    primary_count = sum(1 for is_def, _ in rows if is_def)
-    scored = [score for _, score in rows if score is not None]
-    avg_ats_score = round(sum(scored) / len(scored)) if scored else None
+async def share_resume(db: AsyncSession, user: User, resume_id: uuid.UUID) -> dict[str, str]:
+    resume = await get_owned_resume(db, user, resume_id, with_children=False)
+    if not resume.share_token:
+        resume.share_token = secrets.token_urlsafe(32)
+        await db.commit()
     return {
-        "total": total,
-        "primary_count": primary_count,
-        "avg_ats_score": avg_ats_score,
+        "share_token": resume.share_token,
+        "share_path": f"/resumes/share/{resume.share_token}",
     }
 
 
-async def export_json(db: AsyncSession, user: User, resume_id: uuid.UUID) -> dict:
-    await require_seeker(db, user)
-    settings = get_settings()
-    await _rate_limit(
-        user, settings.RESUME_READ_LIMIT, settings.RESUME_READ_WINDOW_SECONDS, "read"
+async def get_public_resume(db: AsyncSession, share_token: str) -> Resume:
+    stmt = (
+        select(Resume)
+        .where(Resume.share_token == share_token, Resume.deleted_at.is_(None))
+        .options(*_resume_load_options())
     )
-    resume = await owned_resume_or_404(db, user, resume_id)
-    data = await serialize_resume(db, resume)
-    data["exported_at"] = datetime.now(UTC)
-    return data
+    resume = (await db.execute(stmt)).scalar_one_or_none()
+    if resume is None:
+        raise not_found("Shared resume not found.")
+    return resume

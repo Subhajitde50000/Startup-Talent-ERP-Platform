@@ -558,3 +558,37 @@ async def test_case_policy_link(client: AsyncClient, db_session: AsyncSession) -
     rows = await events(db_session, "moderation.case.updated")
     assert rows[-1].before_state == {"policy_id": policy["id"]}
     assert (await db_session.execute(select(PolicyRule))).scalars().first() is None
+
+
+async def test_community_surface_supported(client: AsyncClient, db_session: AsyncSession) -> None:
+    manager = await _admin(client, db_session, "manager")
+    support = await _admin(client, db_session, "support")
+    policy = await _make_policy(
+        client,
+        manager,
+        title="Community content",
+        surfaces=["community"],
+        actions=["hide", "remove"],
+    )
+    listed = await client.get(P, params={"surface": "community"}, headers=support.headers)
+    assert listed.status_code == 200, listed.text
+    assert [item["id"] for item in listed.json()["items"]] == [policy["id"]]
+
+    rule = await _keyword_rule(
+        client,
+        manager,
+        policy["id"],
+        name="Public investment solicitation",
+        surface="community",
+        pattern="invest in my startup",
+    )
+    assert rule["surface"] == "community"
+
+    eval_resp = await client.post(
+        f"{P}/evaluate",
+        json={"text": "Please invest in my startup today", "surface": "community"},
+        headers=support.headers,
+    )
+    assert eval_resp.status_code == 200, eval_resp.text
+    assert len(eval_resp.json()["matches"]) == 1
+    assert eval_resp.json()["matches"][0]["rule_id"] == rule["id"]

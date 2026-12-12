@@ -1,57 +1,55 @@
 'use client';
 
 import React from 'react';
-import {
-  AppShell,
-  Card,
-  Skeleton,
-  SkeletonCard,
-  SkeletonStat,
-} from '@/components/ui/index';
+import { AppShell, Card, Skeleton, SkeletonCard } from '@/components/ui/index';
 
-export function ResumesSkeletonContent() {
+export function ResumesHubSkeletonContent() {
   return (
-    <div className="space-y-6" style={{ maxWidth: 1040 }}>
+    <div className="space-y-6" aria-busy="true">
+      <span className="fm-sr-only" role="status">
+        Loading…
+      </span>
       <div className="fm-page-header">
         <div className="fm-page-header__left" style={{ width: '100%' }}>
-          <Skeleton height={32} width={320} />
-          <Skeleton height={16} width={400} style={{ marginTop: 8 }} />
+          <Skeleton height={14} width={140} />
+          <Skeleton height={34} width={240} style={{ marginTop: 8 }} />
+          <Skeleton height={16} width={360} style={{ marginTop: 8 }} />
         </div>
         <div className="fm-page-header__actions">
-          <Skeleton height={40} width={140} style={{ borderRadius: 12 }} />
+          <Skeleton height={44} width={150} style={{ borderRadius: 999 }} />
         </div>
-      </div>
-
-      <div className="fm-row">
-        <div style={{ flex: '1 1 200px' }}><SkeletonStat /></div>
-        <div style={{ flex: '1 1 200px' }}><SkeletonStat /></div>
-        <div style={{ flex: '1 1 200px' }}><SkeletonStat /></div>
       </div>
 
       <Card>
-        <div className="fm-row" style={{ alignItems: 'center' }}>
-          <div style={{ flex: '2 1 240px' }}>
-            <Skeleton height={40} width="100%" style={{ borderRadius: 12 }} />
-          </div>
-          <div style={{ flex: '1 1 180px' }}>
-            <Skeleton height={40} width="100%" style={{ borderRadius: 12 }} />
+        <div className="fm-row" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
+          <Skeleton height={40} width={280} style={{ borderRadius: 999 }} />
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Skeleton height={34} width={70} style={{ borderRadius: 999 }} />
+            <Skeleton height={34} width={76} style={{ borderRadius: 999 }} />
+            <Skeleton height={34} width={96} style={{ borderRadius: 999 }} />
           </div>
         </div>
       </Card>
 
-      <div className="fm-row">
-        <div style={{ flex: '1 1 280px' }}><SkeletonCard /></div>
-        <div style={{ flex: '1 1 280px' }}><SkeletonCard /></div>
-        <div style={{ flex: '1 1 280px' }}><SkeletonCard /></div>
+      <div className="fm-row" style={{ gap: 16 }}>
+        <div style={{ flex: '1 1 360px', minWidth: 0 }}>
+          <SkeletonCard />
+        </div>
+        <div style={{ flex: '1 1 360px', minWidth: 0 }}>
+          <SkeletonCard />
+        </div>
+        <div style={{ flex: '1 1 360px', minWidth: 0 }}>
+          <SkeletonCard />
+        </div>
       </div>
     </div>
   );
 }
 
-export default function ResumesLoading() {
+export default function ResumesHubLoading() {
   return (
     <AppShell role="jobseeker">
-      <ResumesSkeletonContent />
+      <ResumesHubSkeletonContent />
     </AppShell>
   );
 }

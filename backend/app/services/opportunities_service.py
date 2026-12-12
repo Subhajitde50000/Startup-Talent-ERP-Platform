@@ -47,6 +47,8 @@ from app.schemas.opportunities import (
     OpportunityPage,
     OpportunityRead,
     OpportunityUpdate,
+    PublicOpportunityPage,
+    PublicOpportunityRead,
 )
 from app.services import compliance_service as cs
 from app.services import moderation_service as ms
@@ -94,29 +96,35 @@ def _past(deadline: date | None, today: date) -> bool:
     return deadline is not None and deadline < today
 
 
+def _public_item(r: Opportunity, today: date) -> dict[str, Any]:
+    return {
+        "id": r.id,
+        "reference": r.reference,
+        "name": r.name,
+        "category": r.category,
+        "provider": r.provider,
+        "support_summary": r.support_summary,
+        "grant_amount": r.grant_amount,
+        "currency": r.currency,
+        "stages": stages_list(r.stages),
+        "deadline": r.deadline,
+        "verification_source": r.verification_source,
+        "url": r.url,
+        "description": r.description,
+        "is_expired": _past(r.deadline, today),
+        "created_at": ms._aware(r.created_at),
+        "updated_at": ms._aware(r.updated_at),
+    }
+
+
 async def _items(db: AsyncSession, rows: list[Opportunity]) -> list[dict[str, Any]]:
     people = await ms._people(db, {r.created_by for r in rows})
     today = cs._today()
     return [
         {
-            "id": r.id,
-            "reference": r.reference,
-            "name": r.name,
-            "category": r.category,
-            "provider": r.provider,
-            "support_summary": r.support_summary,
-            "grant_amount": r.grant_amount,
-            "currency": r.currency,
-            "stages": stages_list(r.stages),
-            "deadline": r.deadline,
-            "verification_source": r.verification_source,
-            "url": r.url,
-            "description": r.description,
+            **_public_item(r, today),
             "status": r.status,
-            "is_expired": _past(r.deadline, today),
             "created_by": people.get(r.created_by) if r.created_by else None,
-            "created_at": ms._aware(r.created_at),
-            "updated_at": ms._aware(r.updated_at),
         }
         for r in rows
     ]
@@ -127,20 +135,17 @@ def _deadline_ok(deadline: date | None) -> None:
         raise cs._field_error(["deadline"], "The deadline cannot be in the past.")
 
 
-async def list_opportunities(
-    db: AsyncSession,
+def _filter_conds(
+    today: date,
     *,
-    status: OpportunityStatus | None,
-    category: OpportunityCategory | None,
-    verification_source: VerificationSource | None,
-    stage: StartupStage | None,
-    expired: bool | None,
-    q: str | None,
-    limit: int,
-    offset: int,
-) -> OpportunityPage:
+    status: OpportunityStatus | None = None,
+    category: OpportunityCategory | None = None,
+    verification_source: VerificationSource | None = None,
+    stage: StartupStage | None = None,
+    expired: bool | None = None,
+    q: str | None = None,
+) -> list[ColumnElement[bool]]:
     m = Opportunity
-    today = cs._today()
     conds: list[ColumnElement[bool]] = []
     if status is not None:
         conds.append(m.status == status)
@@ -159,6 +164,32 @@ async def list_opportunities(
     match = cs._search(q, m.name, m.provider, m.reference)
     if match is not None:
         conds.append(match)
+    return conds
+
+
+async def list_opportunities(
+    db: AsyncSession,
+    *,
+    status: OpportunityStatus | None,
+    category: OpportunityCategory | None,
+    verification_source: VerificationSource | None,
+    stage: StartupStage | None,
+    expired: bool | None,
+    q: str | None,
+    limit: int,
+    offset: int,
+) -> OpportunityPage:
+    m = Opportunity
+    today = cs._today()
+    conds = _filter_conds(
+        today,
+        status=status,
+        category=category,
+        verification_source=verification_source,
+        stage=stage,
+        expired=expired,
+        q=q,
+    )
     rows, total = await cs._page(db, m, conds, [m.created_at.desc(), m.id], limit, offset)
     by_status = await cs._status_counts(db, m)
     expired_live = await db.scalar(
@@ -176,6 +207,49 @@ async def list_opportunities(
             expired=int(expired_live or 0),
         ),
     )
+
+
+async def list_active_opportunities(
+    db: AsyncSession,
+    *,
+    category: OpportunityCategory | None,
+    verification_source: VerificationSource | None,
+    stage: StartupStage | None,
+    include_expired: bool,
+    q: str | None,
+    limit: int,
+    offset: int,
+) -> PublicOpportunityPage:
+    m = Opportunity
+    today = cs._today()
+    conds = _filter_conds(
+        today,
+        status=OpportunityStatus.active,
+        category=category,
+        verification_source=verification_source,
+        stage=stage,
+        expired=None if include_expired else False,
+        q=q,
+    )
+    rows, total = await cs._page(db, m, conds, [m.created_at.desc(), m.id], limit, offset)
+    return PublicOpportunityPage(
+        items=[PublicOpportunityRead(**_public_item(r, today)) for r in rows],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+async def get_active_opportunity(db: AsyncSession, opportunity_id: uuid.UUID) -> PublicOpportunityRead:
+    row = await db.scalar(
+        select(Opportunity).where(
+            Opportunity.id == opportunity_id,
+            Opportunity.status == OpportunityStatus.active,
+        )
+    )
+    if row is None:
+        raise cs.not_found("Opportunity")
+    return PublicOpportunityRead(**_public_item(row, cs._today()))
 
 
 async def get_opportunity(db: AsyncSession, opportunity_id: uuid.UUID) -> OpportunityDetail:

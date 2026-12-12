@@ -226,10 +226,15 @@ async def confirm_file(
     summary="Authorize a short-lived private download",
 )
 async def download_file(
-    file_id: uuid.UUID, payload: FileDownloadCreate, db: DB, user: Actor, storage: Store
+    file_id: uuid.UUID,
+    payload: FileDownloadCreate,
+    db: DB,
+    user: Actor,
+    storage: Store,
+    inline: Annotated[bool, Query()] = False,
 ) -> FileDownloadRead:
     """Ready and clean files only. Each URL issuance rechecks current membership."""
-    url, ttl = await file_service.download(db, user, file_id, payload.variant, storage)
+    url, ttl = await file_service.download(db, user, file_id, payload.variant, storage, inline=inline)
     return FileDownloadRead(url=url, expires_in=ttl)
 
 
