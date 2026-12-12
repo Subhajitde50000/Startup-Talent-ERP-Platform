@@ -22,6 +22,7 @@ import {
   ToastProvider,
   useToast,
 } from '@/components/ui/index';
+import NotificationDropdown from '@/components/notification-dropdown';
 import {
   api,
   useCareerResource,
@@ -175,6 +176,7 @@ function JobSeekerDashboardContent() {
           subtitle={subtitle}
           actions={
             <>
+              <NotificationDropdown role="jobseeker" />
               <Link href="/jobseeker/practice" className="fm-btn fm-btn--light">
                 <Icon name="practice" size={16} />
                 Practice interview

@@ -25,6 +25,7 @@ import {
   ToastProvider,
 } from '@/components/ui/index';
 import { StartupDashboardSkeleton } from './loading';
+import NotificationDropdown from '@/components/notification-dropdown';
 
 // Step 5g: the dashboard reads one aggregate payload. The stage labels and
 // order mirror the backend enum (idea -> mature).
@@ -257,6 +258,7 @@ export default function StartupDashboard() {
               subtitle="Here’s your startup’s progress and what’s next."
               actions={
                 <>
+                  <NotificationDropdown role="startup" />
                   <SearchPill
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}

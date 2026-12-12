@@ -112,7 +112,22 @@ function NotificationsContent() {
   const searchParams = useSearchParams();
   const initialRoleParam = searchParams.get('role') || 'all';
   const { toast } = useToast();
-  const { isAuthenticated, loading: authLoading } = useAuth();
+  const { user, isAuthenticated, loading: authLoading } = useAuth();
+
+  const userRoles = useMemo(
+    () => (Array.isArray(user?.roles) ? user.roles : []),
+    [user],
+  );
+  const ownedRoles = useMemo(
+    () => NOTIFICATION_ROLES.filter((r) => r.id !== 'all' && userRoles.includes(r.id)),
+    [userRoles],
+  );
+  const roles = useMemo(
+    () => (ownedRoles.length > 1 ? [NOTIFICATION_ROLES[0], ...ownedRoles] : ownedRoles),
+    [ownedRoles],
+  );
+  const showRoleTabs = ownedRoles.length > 1;
+  const defaultRole = ownedRoles.length === 1 ? ownedRoles[0].id : 'all';
 
   const [activeRole, setActiveRole] = useState(
     NOTIFICATION_ROLES.some((r) => r.id === initialRoleParam) ? initialRoleParam : 'all',
@@ -132,8 +147,6 @@ function NotificationsContent() {
   const [mutating, setMutating] = useState(false);
   const [clearModalOpen, setClearModalOpen] = useState(false);
 
-  const roles = NOTIFICATION_ROLES;
-
   // Redirect unauthenticated users to /login once auth state resolves
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
@@ -141,13 +154,18 @@ function NotificationsContent() {
     }
   }, [authLoading, isAuthenticated, router]);
 
-  // Sync role if query param changes
+  // Keep activeRole scoped to roles the logged-in user actually holds
   useEffect(() => {
+    if (authLoading || !isAuthenticated) return;
     const roleParam = searchParams.get('role');
-    if (roleParam && roles.some((r) => r.id === roleParam)) {
+    if (ownedRoles.length === 1) {
+      setActiveRole(ownedRoles[0].id);
+    } else if (roleParam && roles.some((r) => r.id === roleParam)) {
       setActiveRole(roleParam);
+    } else if (!roles.some((r) => r.id === activeRole)) {
+      setActiveRole('all');
     }
-  }, [searchParams, roles]);
+  }, [authLoading, isAuthenticated, searchParams, ownedRoles, roles, activeRole]);
 
   // Debounce search input
   useEffect(() => {
@@ -337,8 +355,10 @@ function NotificationsContent() {
     return <NotificationsSkeletonContent />;
   }
 
-  const roleDashboardLink = ROLE_DASHBOARD_MAP[activeRole] || '/';
-  const activeRoleLabel = roles.find((r) => r.id === activeRole)?.label || 'Dashboard';
+  const backRole = activeRole !== 'all' ? activeRole : user?.primary_role || ownedRoles[0]?.id || '';
+  const roleDashboardLink = ROLE_DASHBOARD_MAP[backRole] || '/';
+  const activeRoleLabel =
+    NOTIFICATION_ROLES.find((r) => r.id === backRole)?.label || 'Dashboard';
 
   return (
     <div
@@ -356,10 +376,10 @@ function NotificationsContent() {
             { label: 'Notifications' },
           ]}
           title="Notifications Hub"
-          subtitle="Unified alert and message center across all startup, mentor, investor, employer, and talent roles."
+          subtitle="Alerts, updates, and actions for your workspace."
           actions={
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {activeRole !== 'all' && (
+              {backRole && (
                 <Link href={roleDashboardLink}>
                   <Button variant="ghost">Back to {activeRoleLabel}</Button>
                 </Link>
@@ -448,16 +468,18 @@ function NotificationsContent() {
               />
             </div>
 
-            <FilterChips
-              options={roles.map((r) => ({
-                value: r.id,
-                label: r.label,
-                count: roleCounts[r.id] > 0 ? roleCounts[r.id] : undefined,
-              }))}
-              value={activeRole}
-              onChange={setActiveRole}
-              ariaLabel="Filter notifications by role"
-            />
+            {showRoleTabs && (
+              <FilterChips
+                options={roles.map((r) => ({
+                  value: r.id,
+                  label: r.label,
+                  count: roleCounts[r.id] > 0 ? roleCounts[r.id] : undefined,
+                }))}
+                value={activeRole}
+                onChange={setActiveRole}
+                ariaLabel="Filter notifications by role"
+              />
+            )}
 
             <FilterChips
               options={CATEGORY_OPTIONS}
@@ -511,14 +533,14 @@ function NotificationsContent() {
               title="All caught up!"
               description="No notifications matching your current role, search query, or category filters."
               actionLabel={
-                activeRole !== 'all' || activeCategory !== 'all' || unreadOnly || searchQuery
+                activeRole !== defaultRole || activeCategory !== 'all' || unreadOnly || searchQuery
                   ? 'Reset All Filters'
                   : undefined
               }
               onAction={
-                activeRole !== 'all' || activeCategory !== 'all' || unreadOnly || searchQuery
+                activeRole !== defaultRole || activeCategory !== 'all' || unreadOnly || searchQuery
                   ? () => {
-                      setActiveRole('all');
+                      setActiveRole(defaultRole);
                       setActiveCategory('all');
                       setUnreadOnly(false);
                       setSearchQuery('');

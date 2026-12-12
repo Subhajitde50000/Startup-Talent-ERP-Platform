@@ -29,6 +29,7 @@ import {
   useToast,
 } from '@/components/ui/index';
 import RoleGuard from '@/components/role-guard';
+import NotificationDropdown from '@/components/notification-dropdown';
 import {
   api,
   type AdminDashboard,
@@ -368,6 +369,7 @@ function DashboardView() {
           subtitle={`Live cluster ingress active · ap-south-1 (Mumbai) · Telemetry ${lastUpdated} IST`}
           actions={
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <NotificationDropdown role="admin" />
               <Button
                 variant="ghost"
                 loading={refreshing}

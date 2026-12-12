@@ -21,6 +21,7 @@ import { api } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { InvestorDisclaimer } from '../investor-data';
 import { InvestorDashboardSkeleton } from './loading';
+import NotificationDropdown from '@/components/notification-dropdown';
 
 function InvestorDashboardContent() {
   const { user } = useAuth();
@@ -171,6 +172,7 @@ function InvestorDashboardContent() {
           subtitle="Your deal flow, conversations and upcoming meetings."
           actions={
             <>
+              <NotificationDropdown role="investor" />
               <Badge variant="green">Verified investor</Badge>
               <Link href="/investor/discover" className="fm-btn fm-btn--dark" style={{ color: 'var(--fm-cream)' }}>
                 <Icon name="search" size={16} />
