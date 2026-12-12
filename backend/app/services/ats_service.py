@@ -1,362 +1,295 @@
-"""Rule-based ATS check service and run history (Step 7o)."""
-
-from __future__ import annotations
+"""Rule-based ATS analysis service supporting general and job-targeted modes."""
 
 import re
 import uuid
-from datetime import UTC, datetime
+from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import get_settings
-from app.core.exceptions import not_found, rate_limited
+from app.core.exceptions import not_found
 from app.models.job import Job, JobSkill
-from app.models.organization import Organization
 from app.models.profile import Skill
 from app.models.resume import Resume, ResumeAtsRun
 from app.models.user import User
 from app.schemas.ats_run import AtsRunCreate
 from app.services import resume_service
-from app.services.rate_limiter import rate_limiter
 
-_STOPWORDS = frozenset(
-    {
-        "about",
-        "above",
-        "across",
-        "after",
-        "against",
-        "along",
-        "among",
-        "around",
-        "because",
-        "before",
-        "behind",
-        "below",
-        "between",
-        "could",
-        "during",
-        "every",
-        "first",
-        "found",
-        "great",
-        "having",
-        "other",
-        "should",
-        "since",
-        "still",
-        "their",
-        "there",
-        "these",
-        "thing",
-        "think",
-        "those",
-        "through",
-        "under",
-        "using",
-        "where",
-        "which",
-        "while",
-        "would",
-        "years",
-        "experience",
-        "looking",
-        "seeking",
-        "working",
-        "team",
-        "role",
-        "work",
-        "with",
-        "that",
-        "this",
-        "from",
-        "have",
-        "will",
-        "your",
-        "into",
-        "more",
-        "such",
-        "both",
-        "also",
-    }
-)
+_STOP_WORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "has", "have",
+    "in", "is", "it", "of", "on", "or", "that", "the", "to", "was", "were", "will",
+    "with", "you", "your", "we", "our", "they", "their", "this", "these", "those",
+    "can", "could", "should", "would", "may", "might", "must", "shall", "such",
+    "about", "above", "after", "all", "also", "any", "been", "being", "both",
+    "but", "each", "more", "most", "other", "over", "some", "than", "then",
+    "into", "only", "very", "well", "work", "working", "team", "role", "experience",
+    "years", "year", "using", "used", "strong", "good", "great", "ability",
+}
+
+_ACTION_VERBS = {
+    "achieved", "architected", "automated", "built", "created", "delivered",
+    "designed", "developed", "drove", "engineered", "established", "executed",
+    "improved", "increased", "launched", "led", "managed", "mentored",
+    "migrated", "optimized", "orchestrated", "reduced", "scaled", "shipped",
+    "spearheaded", "streamlined",
+}
 
 
-async def _rate_limit(user: User, limit: int, window: int, kind: str) -> None:
-    if not await rate_limiter.check(f"resume_ats:{kind}:{user.id}", limit, window):
-        raise rate_limited("Too many requests. Please slow down.")
+def _resume_text(resume: Resume) -> str:
+    parts = [
+        resume.title or "",
+        resume.target_role or "",
+        resume.summary or "",
+        " ".join(s.name for s in resume.skills),
+    ]
+    for exp in resume.experiences:
+        parts.extend([exp.job_title, exp.company, " ".join(exp.bullets or [])])
+    for edu in resume.education:
+        parts.extend([edu.degree, edu.institution, edu.field_of_study or ""])
+    return " ".join(parts).lower()
 
 
-async def visible_job_and_skills_or_404(
-    db: AsyncSession, job_id: uuid.UUID
-) -> tuple[Job, list[str]]:
-    row = (
-        await db.execute(
-            select(Job, Organization)
-            .join(Organization, Organization.id == Job.org_id)
-            .where(
-                Job.id == job_id,
-                Job.deleted_at.is_(None),
-                Organization.deleted_at.is_(None),
-                Organization.status == "active",
-                Organization.type.in_(["startup", "employer"]),
-                Job.status.in_(["open", "paused", "closed"]),
-                Job.visibility.in_(["public", "platform_members", "link_only"]),
-            )
-        )
-    ).first()
-    if row is None:
+def _extract_keywords(text: str, limit: int = 25) -> list[str]:
+    tokens = re.findall(r"[a-zA-Z][a-zA-Z0-9+#.\-]{1,30}", text.lower())
+    freq: dict[str, int] = {}
+    for tok in tokens:
+        cleaned = tok.strip(".-")
+        if len(cleaned) < 2 or cleaned in _STOP_WORDS:
+            continue
+        freq[cleaned] = freq.get(cleaned, 0) + 1
+    ranked = sorted(freq.items(), key=lambda kv: (-kv[1], kv[0]))
+    return [k for k, _ in ranked[:limit]]
+
+
+async def resolve_job_context(
+    db: AsyncSession, job_id: uuid.UUID | None, job_description: str | None
+) -> tuple[uuid.UUID | None, str]:
+    if job_id is None:
+        return None, (job_description or "").strip()
+
+    job = (await db.execute(select(Job).where(Job.id == job_id))).scalar_one_or_none()
+    if job is None:
         raise not_found("Job not found.")
-    job: Job = row[0]
 
-    skill_rows = (
+    skill_names = (
         await db.execute(
             select(Skill.name)
             .join(JobSkill, JobSkill.skill_id == Skill.id)
             .where(JobSkill.job_id == job.id)
         )
     ).scalars().all()
-    return job, list(skill_rows)
+
+    parts = [
+        job.title or "",
+        job.description or "",
+        job.requirements or "",
+        job.responsibilities or "",
+        " ".join(skill_names),
+        job_description or "",
+    ]
+    combined = "\n".join(p.strip() for p in parts if p and p.strip())
+    return job.id, combined
 
 
-def assemble_resume_text(resume: Resume, skill_names: list[str]) -> str:
-    parts: list[str] = [resume.title]
-    if resume.target_role:
-        parts.append(resume.target_role)
-    if resume.summary:
-        parts.append(resume.summary)
-    for exp in resume.experiences:
-        parts.append(exp.role_title)
-        parts.append(exp.company)
-        parts.extend(exp.bullets or [])
-    for edu in resume.education:
-        parts.append(edu.degree)
-        parts.append(edu.school)
-    parts.extend(skill_names)
-    return "\n".join(parts)
-
-
-def _extract_keywords(
-    job: Job | None, job_skills: list[str], job_description: str | None, target_role: str | None
-) -> list[str]:
-    seen: dict[str, str] = {}
-    for sk in job_skills:
-        cleaned = sk.strip()
-        if cleaned and cleaned.lower() not in seen:
-            seen[cleaned.lower()] = cleaned
-
-    text_parts: list[str] = []
-    if job is not None:
-        text_parts.append(job.title)
-        if job.description:
-            text_parts.append(job.description)
-    if job_description:
-        text_parts.append(job_description)
-    if not text_parts and target_role:
-        text_parts.append(target_role)
-
-    combined = " ".join(text_parts)
-    for token in re.findall(r"[A-Za-z][A-Za-z0-9+#.-]{2,}", combined):
-        low = token.lower().strip(".")
-        if len(low) < 4 or low in _STOPWORDS:
-            continue
-        if low not in seen:
-            seen[low] = token.strip(".")
-        if len(seen) >= 25:
-            break
-    return list(seen.values())
-
-
-def serialize_run(run: ResumeAtsRun, *, ai_notice: str | None = None) -> dict:
-    return {
-        "id": run.id,
-        "resume_id": run.resume_id,
-        "job_id": run.job_id,
-        "run_type": run.run_type,
-        "score": run.score,
-        "missing_keywords": list(run.missing_keywords or []),
-        "matched_keywords": list(run.matched_keywords or []),
-        "suggestions": list(run.suggestions or []),
-        "ai_notice": ai_notice
-        or (
-            "Suggestions generated by AI based on your stored resume and target job. Review carefully before applying."
-            if run.run_type == "tailor"
-            else None
-        ),
-        "created_at": run.created_at,
-    }
-
-
-async def create_ats_run(
-    db: AsyncSession,
-    user: User,
-    resume_id: uuid.UUID,
-    payload: AtsRunCreate,
-) -> dict:
-    await resume_service.require_seeker(db, user)
-    settings = get_settings()
-    await _rate_limit(
-        user,
-        settings.RESUME_ATS_WRITE_LIMIT,
-        settings.RESUME_ATS_WRITE_WINDOW_SECONDS,
-        "write",
-    )
-    resume = await resume_service.owned_resume_or_404(db, user, resume_id)
-
-    job: Job | None = None
-    job_skills: list[str] = []
-    if payload.job_id is not None:
-        job, job_skills = await visible_job_and_skills_or_404(db, payload.job_id)
-
-    skill_map = await resume_service._skills_by_id(db, [s.skill_id for s in resume.skills])
-    resume_skill_names = [s.name for s in skill_map.values()]
-    resume_text_lower = assemble_resume_text(resume, resume_skill_names).lower()
-
-    keywords = _extract_keywords(job, job_skills, payload.job_description, resume.target_role)
+def _analyze_general(resume: Resume) -> tuple[int, list[str], list[str], list[dict[str, Any]]]:
+    score = 0
     matched: list[str] = []
     missing: list[str] = []
-    for kw in keywords:
-        if kw.lower() in resume_text_lower:
-            matched.append(kw)
-        else:
-            missing.append(kw)
+    suggestions: list[dict[str, Any]] = []
 
-    if keywords:
-        keyword_score = round(70 * (len(matched) / len(keywords)))
+    if resume.full_name and resume.email and resume.phone:
+        score += 15
+        matched.append("contact_info")
     else:
-        keyword_score = 70
+        missing.append("contact_info")
+        suggestions.append(
+            {
+                "section": "header",
+                "priority": "high",
+                "message": "Include full name, email address, and phone number in your header.",
+            }
+        )
 
-    completeness = 0
-    suggestions: list[dict] = []
-    if resume.summary and resume.summary.strip():
-        completeness += 10
+    if resume.target_role:
+        score += 10
+        matched.append("target_role")
     else:
+        missing.append("target_role")
+        suggestions.append(
+            {
+                "section": "header",
+                "priority": "medium",
+                "message": "Add a clear target role so recruiters and ATS parsers can classify your profile.",
+            }
+        )
+
+    summary_words = len((resume.summary or "").split())
+    if summary_words >= 25:
+        score += 15
+        matched.append("professional_summary")
+    elif summary_words > 0:
+        score += 8
         suggestions.append(
             {
                 "section": "summary",
-                "original": None,
-                "tailored": None,
-                "rationale": "Add a concise 3-4 sentence professional summary highlighting your target role and key outcomes.",
+                "priority": "medium",
+                "message": "Expand your professional summary to 2-4 concise sentences highlighting impact and domain.",
+            }
+        )
+    else:
+        missing.append("professional_summary")
+        suggestions.append(
+            {
+                "section": "summary",
+                "priority": "high",
+                "message": "Add a professional summary tailored to your target role.",
             }
         )
 
     if resume.experiences:
-        completeness += 10
+        score += 20
+        matched.append("work_experience")
+        all_bullets = [b for exp in resume.experiences for b in (exp.bullets or [])]
+        if any(re.search(r"\d+%|\$\d+|\d+\+?", b) for b in all_bullets):
+            score += 10
+            matched.append("quantified_impact")
+        else:
+            missing.append("quantified_impact")
+            suggestions.append(
+                {
+                    "section": "experience",
+                    "priority": "high",
+                    "message": "Add measurable metrics (percentages, revenue, latency, or scale) to experience bullets.",
+                }
+            )
+        if any(b.split()[0].lower() in _ACTION_VERBS for b in all_bullets if b.split()):
+            score += 5
+            matched.append("action_verbs")
+        else:
+            suggestions.append(
+                {
+                    "section": "experience",
+                    "priority": "low",
+                    "message": "Start experience bullet points with strong action verbs (Built, Scaled, Reduced).",
+                }
+            )
     else:
+        missing.append("work_experience")
         suggestions.append(
             {
                 "section": "experience",
-                "original": None,
-                "tailored": None,
-                "rationale": "Add at least one work experience entry with measurable bullet points.",
+                "priority": "high",
+                "message": "Add at least one work or project experience entry with bulleted accomplishments.",
             }
         )
 
-    if resume.education or len(resume.skills) >= 3:
-        completeness += 10
+    if resume.education:
+        score += 10
+        matched.append("education")
     else:
+        missing.append("education")
         suggestions.append(
             {
-                "section": "skills",
-                "original": None,
-                "tailored": None,
-                "rationale": "Add education details and at least 3 core skills to improve ATS completeness.",
+                "section": "education",
+                "priority": "medium",
+                "message": "Include your education history or relevant certifications.",
             }
         )
 
-    for kw in missing[:5]:
+    if len(resume.skills) >= 5:
+        score += 15
+        matched.append("skills")
+    elif resume.skills:
+        score += 8
         suggestions.append(
             {
                 "section": "skills",
-                "original": None,
-                "tailored": kw,
-                "rationale": f"Consider adding '{kw}' to your skills or experience bullets if you have relevant experience.",
+                "priority": "medium",
+                "message": "List at least 5-8 core technical or domain skills for better ATS keyword coverage.",
+            }
+        )
+    else:
+        missing.append("skills")
+        suggestions.append(
+            {
+                "section": "skills",
+                "priority": "high",
+                "message": "Add a dedicated skills section with relevant tools and technologies.",
             }
         )
 
-    score = max(0, min(100, keyword_score + completeness))
-
-    run = ResumeAtsRun(
-        resume_id=resume.id,
-        job_id=job.id if job is not None else None,
-        run_type="ats",
-        score=score,
-        missing_keywords=missing,
-        matched_keywords=matched,
-        suggestions=suggestions,
-    )
-    db.add(run)
-    resume.ats_score = score
-    resume.updated_at = datetime.now(UTC)
-    await db.commit()
-    await db.refresh(run)
-    return serialize_run(run)
+    return min(score, 100), matched, missing, suggestions
 
 
-async def list_runs(
+def analyze_job_match(
+    resume: Resume, job_text: str
+) -> tuple[int, list[str], list[str], list[dict[str, Any]]]:
+    keywords = _extract_keywords(job_text, limit=25)
+    body = _resume_text(resume)
+    matched = [kw for kw in keywords if kw in body]
+    missing = [kw for kw in keywords if kw not in body]
+
+    general_score, _, _, general_suggestions = _analyze_general(resume)
+    keyword_ratio = (len(matched) / len(keywords)) if keywords else 1.0
+    score = round(0.7 * (keyword_ratio * 100) + 0.3 * general_score)
+
+    suggestions: list[dict[str, Any]] = []
+    if missing:
+        top_missing = ", ".join(missing[:6])
+        suggestions.append(
+            {
+                "section": "skills",
+                "priority": "high",
+                "message": f"Consider incorporating relevant job keywords where accurate: {top_missing}.",
+            }
+        )
+    suggestions.extend(general_suggestions[:3])
+    return min(max(score, 0), 100), matched, missing, suggestions
+
+
+async def run_ats_check(
     db: AsyncSession,
     user: User,
     resume_id: uuid.UUID,
-    *,
-    limit: int = 20,
-    offset: int = 0,
-) -> dict:
-    await resume_service.require_seeker(db, user)
-    settings = get_settings()
-    await _rate_limit(
-        user, settings.RESUME_READ_LIMIT, settings.RESUME_READ_WINDOW_SECONDS, "read"
+    payload: AtsRunCreate,
+) -> ResumeAtsRun:
+    resume = await resume_service.get_owned_resume(db, user, resume_id, with_children=True)
+    resolved_job_id, job_text = await resolve_job_context(db, payload.job_id, payload.job_description)
+
+    if payload.mode == "general":
+        score, matched, missing, suggestions = _analyze_general(resume)
+    else:
+        score, matched, missing, suggestions = analyze_job_match(resume, job_text)
+
+    run = ResumeAtsRun(
+        resume_id=resume.id,
+        user_id=user.id,
+        job_id=resolved_job_id,
+        run_type="ats",
+        mode=payload.mode,
+        job_description=job_text if payload.mode == "job" else None,
+        score=score,
+        matched_keywords=matched,
+        missing_keywords=missing,
+        suggestions=suggestions,
     )
-    await resume_service.owned_resume_or_404(db, user, resume_id, with_sections=False)
+    db.add(run)
+    await db.commit()
+    await db.refresh(run)
+    return run
 
-    total = (
-        await db.execute(
-            select(func.count())
-            .select_from(ResumeAtsRun)
-            .where(ResumeAtsRun.resume_id == resume_id)
-        )
-    ).scalar_one()
 
+async def list_ats_runs(
+    db: AsyncSession,
+    user: User,
+    resume_id: uuid.UUID,
+) -> dict[str, Any]:
+    await resume_service.get_owned_resume(db, user, resume_id, with_children=False)
     rows = (
         await db.execute(
             select(ResumeAtsRun)
             .where(ResumeAtsRun.resume_id == resume_id)
-            .order_by(ResumeAtsRun.created_at.desc(), ResumeAtsRun.id)
-            .offset(offset)
-            .limit(limit)
+            .order_by(ResumeAtsRun.created_at.desc())
         )
     ).scalars().all()
-
-    return {
-        "items": [serialize_run(r) for r in rows],
-        "total": total,
-        "limit": limit,
-        "offset": offset,
-        "has_more": offset + limit < total,
-    }
-
-
-async def get_run(
-    db: AsyncSession,
-    user: User,
-    resume_id: uuid.UUID,
-    run_id: uuid.UUID,
-) -> dict:
-    await resume_service.require_seeker(db, user)
-    settings = get_settings()
-    await _rate_limit(
-        user, settings.RESUME_READ_LIMIT, settings.RESUME_READ_WINDOW_SECONDS, "read"
-    )
-    await resume_service.owned_resume_or_404(db, user, resume_id, with_sections=False)
-
-    run = (
-        await db.execute(
-            select(ResumeAtsRun).where(
-                ResumeAtsRun.id == run_id,
-                ResumeAtsRun.resume_id == resume_id,
-            )
-        )
-    ).scalar_one_or_none()
-    if run is None:
-        raise not_found("ATS run not found.")
-    return serialize_run(run)
+    return {"items": list(rows), "total": len(rows)}

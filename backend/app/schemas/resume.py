@@ -1,263 +1,305 @@
-"""Pydantic schemas for Step 7n resume builder.
-
-``extra="forbid"`` on every write schema enforces the mass-assignment guard:
-server-controlled fields (``user_id``, ``ats_score``, ``is_default``, ``source``,
-``created_at``, ``updated_at``, ``deleted_at``) are rejected with 422.
-"""
-
-from __future__ import annotations
+"""Pydantic v2 schemas for resumes, nested sections, profile prefill, and sharing."""
 
 import uuid
-from datetime import date, datetime
-from typing import Annotated
+from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.schemas.common import clean_text
+ResumeStatus = Literal["draft", "generated"]
+ResumeSource = Literal["profile", "manual"]
+ResumeSort = Literal["updated_at_desc", "updated_at_asc", "created_at_desc", "title_asc"]
 
 
-def _require_non_blank(v: str, max_len: int) -> str:
+def _strip_required(v: str) -> str:
     cleaned = v.strip()
     if not cleaned:
-        raise ValueError("must not be blank")
-    if len(cleaned) > max_len:
-        raise ValueError(f"must be at most {max_len} characters")
+        raise ValueError("Must not be blank.")
     return cleaned
 
 
-class ResumeExperienceIn(BaseModel):
+def _strip_optional(v: str | None) -> str | None:
+    if v is None:
+        return None
+    cleaned = v.strip()
+    return cleaned or None
+
+
+class ResumeExperienceInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    role_title: Annotated[str, Field(min_length=1, max_length=120)]
-    company: Annotated[str, Field(min_length=1, max_length=120)]
-    period_label: Annotated[str | None, Field(max_length=80)] = None
-    started_on: date | None = None
-    ended_on: date | None = None
-    bullets: Annotated[list[str], Field(default_factory=list, max_length=15)]
+    job_title: str = Field(min_length=1, max_length=160)
+    company: str = Field(min_length=1, max_length=160)
+    location: str | None = Field(default=None, max_length=160)
+    start_date: str | None = Field(default=None, max_length=32)
+    end_date: str | None = Field(default=None, max_length=32)
+    is_current: bool = False
+    bullets: list[str] = Field(default_factory=list, max_length=20)
+    sort_order: int = Field(default=0, ge=0, le=1000)
 
-    @field_validator("role_title", "company", mode="before")
+    @field_validator("job_title", "company")
     @classmethod
-    def _clean_required(cls, v: object) -> object:
-        if isinstance(v, str):
-            return _require_non_blank(v, 120)
-        return v
+    def _req(cls, v: str) -> str:
+        return _strip_required(v)
 
-    @field_validator("period_label", mode="before")
+    @field_validator("location", "start_date", "end_date")
     @classmethod
-    def _clean_period(cls, v: object) -> object:
-        if isinstance(v, str) or v is None:
-            return clean_text(v, 80)
-        return v
+    def _opt(cls, v: str | None) -> str | None:
+        return _strip_optional(v)
 
-    @field_validator("bullets", mode="before")
+    @field_validator("bullets")
     @classmethod
-    def _clean_bullets(cls, v: object) -> object:
-        if not isinstance(v, list):
-            return v
-        out: list[str] = []
-        for item in v:
-            if not isinstance(item, str):
-                raise ValueError("each bullet must be a string")
-            cleaned = item.strip()
-            if not cleaned:
-                continue
-            if len(cleaned) > 500:
-                raise ValueError("each bullet must be at most 500 characters")
-            out.append(cleaned)
-        return out
-
-    @model_validator(mode="after")
-    def _check_dates(self) -> ResumeExperienceIn:
-        if self.started_on and self.ended_on and self.ended_on < self.started_on:
-            raise ValueError("ended_on must be on or after started_on")
-        return self
+    def _clean_bullets(cls, v: list[str]) -> list[str]:
+        return [b.strip() for b in v if b and b.strip()]
 
 
 class ResumeExperienceRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: uuid.UUID
-    role_title: str
+    resume_id: uuid.UUID
+    job_title: str
     company: str
-    period_label: str | None
-    started_on: date | None
-    ended_on: date | None
+    location: str | None
+    start_date: str | None
+    end_date: str | None
+    is_current: bool
     bullets: list[str]
-    display_order: int
+    sort_order: int
     created_at: datetime
+    updated_at: datetime
 
 
-class ResumeExperiencesReplace(BaseModel):
+class ResumeEducationInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    items: Annotated[list[ResumeExperienceIn], Field(max_length=20)]
+    degree: str = Field(min_length=1, max_length=160)
+    institution: str = Field(min_length=1, max_length=200)
+    field_of_study: str | None = Field(default=None, max_length=160)
+    start_year: str | None = Field(default=None, max_length=16)
+    end_year: str | None = Field(default=None, max_length=16)
+    grade: str | None = Field(default=None, max_length=64)
+    sort_order: int = Field(default=0, ge=0, le=1000)
 
-
-class ResumeEducationIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    degree: Annotated[str, Field(min_length=1, max_length=160)]
-    school: Annotated[str, Field(min_length=1, max_length=160)]
-    year_label: Annotated[str | None, Field(max_length=60)] = None
-
-    @field_validator("degree", "school", mode="before")
+    @field_validator("degree", "institution")
     @classmethod
-    def _clean_required(cls, v: object) -> object:
-        if isinstance(v, str):
-            return _require_non_blank(v, 160)
-        return v
+    def _req(cls, v: str) -> str:
+        return _strip_required(v)
 
-    @field_validator("year_label", mode="before")
+    @field_validator("field_of_study", "start_year", "end_year", "grade")
     @classmethod
-    def _clean_year(cls, v: object) -> object:
-        if isinstance(v, str) or v is None:
-            return clean_text(v, 60)
-        return v
+    def _opt(cls, v: str | None) -> str | None:
+        return _strip_optional(v)
 
 
 class ResumeEducationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: uuid.UUID
+    resume_id: uuid.UUID
     degree: str
-    school: str
-    year_label: str | None
-    display_order: int
+    institution: str
+    field_of_study: str | None
+    start_year: str | None
+    end_year: str | None
+    grade: str | None
+    sort_order: int
     created_at: datetime
+    updated_at: datetime
 
 
-class ResumeEducationReplace(BaseModel):
+class ResumeSkillInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    items: Annotated[list[ResumeEducationIn], Field(max_length=10)]
+    skill_id: uuid.UUID | None = None
+    name: str = Field(min_length=1, max_length=120)
+    sort_order: int = Field(default=0, ge=0, le=1000)
+
+    @field_validator("name")
+    @classmethod
+    def _req(cls, v: str) -> str:
+        return _strip_required(v)
 
 
 class ResumeSkillRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: uuid.UUID
+    resume_id: uuid.UUID
+    skill_id: uuid.UUID | None
     name: str
-    category: str | None = None
-
-
-class ResumeSkillsReplace(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    skill_ids: Annotated[list[uuid.UUID], Field(max_length=50)]
+    sort_order: int
+    created_at: datetime
+    updated_at: datetime
 
 
 class ResumeCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    title: Annotated[str, Field(min_length=1, max_length=120)]
-    target_role: Annotated[str | None, Field(max_length=120)] = None
-    summary: Annotated[str | None, Field(max_length=4000)] = None
-    template: Annotated[str | None, Field(max_length=64)] = None
+    title: str = Field(min_length=1, max_length=160)
+    target_role: str | None = Field(default=None, max_length=160)
+    status: ResumeStatus = "draft"
+    source: ResumeSource = "manual"
+    is_default: bool = False
+    full_name: str | None = Field(default=None, max_length=160)
+    email: str | None = Field(default=None, max_length=320)
+    phone: str | None = Field(default=None, max_length=32)
+    location: str | None = Field(default=None, max_length=160)
+    linkedin_url: str | None = Field(default=None, max_length=500)
+    github_url: str | None = Field(default=None, max_length=500)
+    website_url: str | None = Field(default=None, max_length=500)
+    summary: str | None = Field(default=None, max_length=5000)
+    experiences: list[ResumeExperienceInput] = Field(default_factory=list, max_length=50)
+    education: list[ResumeEducationInput] = Field(default_factory=list, max_length=20)
+    skills: list[ResumeSkillInput] = Field(default_factory=list, max_length=100)
 
-    @field_validator("title", mode="before")
+    @field_validator("title")
     @classmethod
-    def _clean_title(cls, v: object) -> object:
-        if isinstance(v, str):
-            return _require_non_blank(v, 120)
-        return v
+    def _req_title(cls, v: str) -> str:
+        return _strip_required(v)
 
-    @field_validator("target_role", mode="before")
+    @field_validator(
+        "target_role",
+        "full_name",
+        "email",
+        "phone",
+        "location",
+        "linkedin_url",
+        "github_url",
+        "website_url",
+        "summary",
+    )
     @classmethod
-    def _clean_target_role(cls, v: object) -> object:
-        if isinstance(v, str) or v is None:
-            return clean_text(v, 120)
-        return v
-
-    @field_validator("summary", mode="before")
-    @classmethod
-    def _clean_summary(cls, v: object) -> object:
-        if isinstance(v, str) or v is None:
-            return clean_text(v, 4000)
-        return v
-
-    @field_validator("template", mode="before")
-    @classmethod
-    def _clean_template(cls, v: object) -> object:
-        if isinstance(v, str) or v is None:
-            return clean_text(v, 64)
-        return v
+    def _opt(cls, v: str | None) -> str | None:
+        return _strip_optional(v)
 
 
 class ResumeUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    title: Annotated[str | None, Field(min_length=1, max_length=120)] = None
-    target_role: Annotated[str | None, Field(max_length=120)] = None
-    summary: Annotated[str | None, Field(max_length=4000)] = None
-    template: Annotated[str | None, Field(max_length=64)] = None
+    title: str | None = Field(default=None, min_length=1, max_length=160)
+    target_role: str | None = Field(default=None, max_length=160)
+    status: ResumeStatus | None = None
+    source: ResumeSource | None = None
+    is_default: bool | None = None
+    full_name: str | None = Field(default=None, max_length=160)
+    email: str | None = Field(default=None, max_length=320)
+    phone: str | None = Field(default=None, max_length=32)
+    location: str | None = Field(default=None, max_length=160)
+    linkedin_url: str | None = Field(default=None, max_length=500)
+    github_url: str | None = Field(default=None, max_length=500)
+    website_url: str | None = Field(default=None, max_length=500)
+    summary: str | None = Field(default=None, max_length=5000)
+    experiences: list[ResumeExperienceInput] | None = Field(default=None, max_length=50)
+    education: list[ResumeEducationInput] | None = Field(default=None, max_length=20)
+    skills: list[ResumeSkillInput] | None = Field(default=None, max_length=100)
 
-    @field_validator("title", mode="before")
+    @field_validator("title")
     @classmethod
-    def _clean_title(cls, v: object) -> object:
+    def _opt_title(cls, v: str | None) -> str | None:
         if v is None:
             return None
-        if isinstance(v, str):
-            return _require_non_blank(v, 120)
-        return v
+        return _strip_required(v)
 
-    @field_validator("target_role", mode="before")
+    @field_validator(
+        "target_role",
+        "full_name",
+        "email",
+        "phone",
+        "location",
+        "linkedin_url",
+        "github_url",
+        "website_url",
+        "summary",
+    )
     @classmethod
-    def _clean_target_role(cls, v: object) -> object:
-        if isinstance(v, str) or v is None:
-            return clean_text(v, 120)
-        return v
-
-    @field_validator("summary", mode="before")
-    @classmethod
-    def _clean_summary(cls, v: object) -> object:
-        if isinstance(v, str) or v is None:
-            return clean_text(v, 4000)
-        return v
-
-    @field_validator("template", mode="before")
-    @classmethod
-    def _clean_template(cls, v: object) -> object:
-        if isinstance(v, str) or v is None:
-            return clean_text(v, 64)
-        return v
+    def _opt(cls, v: str | None) -> str | None:
+        return _strip_optional(v)
 
 
-class ResumeListItem(BaseModel):
+class ResumeRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: uuid.UUID
+    user_id: uuid.UUID
     title: str
     target_role: str | None
-    template: str | None
-    source: str
-    ats_score: int | None
+    status: ResumeStatus
+    source: ResumeSource
     is_default: bool
+    share_token: str | None
+    full_name: str | None
+    email: str | None
+    phone: str | None
+    location: str | None
+    linkedin_url: str | None
+    github_url: str | None
+    website_url: str | None
+    summary: str | None
+    experiences: list[ResumeExperienceRead]
+    education: list[ResumeEducationRead]
+    skills: list[ResumeSkillRead]
     created_at: datetime
     updated_at: datetime
 
 
-class ResumeRead(ResumeListItem):
-    summary: str | None
-    experiences: list[ResumeExperienceRead]
-    education: list[ResumeEducationRead]
-    skills: list[ResumeSkillRead]
-
-
-class ResumePage(BaseModel):
-    items: list[ResumeListItem]
-    total: int
-    limit: int
-    offset: int
-    has_more: bool
-
-
 class ResumeSummaryRead(BaseModel):
-    total: int
-    primary_count: int
-    avg_ats_score: int | None
+    model_config = ConfigDict(from_attributes=True)
 
-
-class ResumeExportRead(BaseModel):
     id: uuid.UUID
     title: str
     target_role: str | None
-    template: str | None
-    summary: str | None
-    ats_score: int | None
+    status: ResumeStatus
+    source: ResumeSource
     is_default: bool
+    share_token: str | None
+    experience_count: int = 0
+    education_count: int = 0
+    skill_count: int = 0
+    created_at: datetime
+    updated_at: datetime
+
+
+class ResumePage(BaseModel):
+    items: list[ResumeSummaryRead]
+    total: int
+    limit: int
+    offset: int
+
+
+class ResumeShareRead(BaseModel):
+    share_token: str
+    share_path: str
+
+
+class PublicResumeRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    title: str
+    target_role: str | None
+    full_name: str | None
+    email: str | None
+    phone: str | None
+    location: str | None
+    linkedin_url: str | None
+    github_url: str | None
+    website_url: str | None
+    summary: str | None
     experiences: list[ResumeExperienceRead]
     education: list[ResumeEducationRead]
     skills: list[ResumeSkillRead]
-    exported_at: datetime
+    updated_at: datetime
+
+
+class ProfilePrefillRead(BaseModel):
+    full_name: str | None = None
+    email: str | None = None
+    phone: str | None = None
+    location: str | None = None
+    linkedin_url: str | None = None
+    github_url: str | None = None
+    website_url: str | None = None
+    target_role: str | None = None
+    summary: str | None = None
+    skills: list[ResumeSkillInput] = Field(default_factory=list)

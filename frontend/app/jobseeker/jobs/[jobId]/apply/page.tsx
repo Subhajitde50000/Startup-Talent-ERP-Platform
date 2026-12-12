@@ -28,9 +28,8 @@ import { ApiError, type UserMeRead } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import {
   buildResumePdfFile,
-  exportResumeAsDocx,
-  exportResumeAsPdf,
-} from '@/lib/resume-export';
+  downloadResumePdf,
+} from '@/lib/resume-pdf';
 import { ApplySkeletonContent } from './loading';
 
 const APPLY_STEPS = [
@@ -110,7 +109,7 @@ function JobApplyContent() {
     api.files.listPersonal({ kind: 'resume', limit: 20, offset: fileOffset }, signal)
   );
   const studioResumes = useCareerResource('apply-studio-resumes', (signal) =>
-    api.resumes.list({ sort: 'updated_at', order: 'desc', limit: 50 }, signal)
+    api.resumes.list({ sort: 'updated_at_desc', limit: 50 }, signal)
   );
 
   const [selectedResume, setSelectedResume] = useState<SelectedResumeState>(null);
@@ -1248,31 +1247,14 @@ function JobApplyContent() {
                 if (!previewResume) return;
                 setExporting(true);
                 try {
-                  exportResumeAsPdf(previewResume as never, contactSnapshot as never);
+                  downloadResumePdf(previewResume as never, contactSnapshot as never);
                 } finally {
                   setExporting(false);
                 }
               }}
             >
               <Icon name="download" size={14} />
-              Export PDF
-            </Button>
-            <Button
-              variant="ghost"
-              className="fm-btn--sm"
-              disabled={exporting}
-              onClick={async () => {
-                if (!previewResume) return;
-                setExporting(true);
-                try {
-                  await exportResumeAsDocx(previewResume as never, contactSnapshot as never);
-                } finally {
-                  setExporting(false);
-                }
-              }}
-            >
-              <Icon name="documents" size={14} />
-              Export DOCX
+              Download PDF
             </Button>
             <Button variant="primary" className="fm-btn--sm" onClick={() => setPreviewResume(null)}>
               Close
