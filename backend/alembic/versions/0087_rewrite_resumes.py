@@ -21,8 +21,23 @@ _JSONB = sa.JSON().with_variant(postgresql.JSONB(), "postgresql")
 
 
 def upgrade() -> None:
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    has_job_app_resume_id = any(
+        col["name"] == "resume_id" for col in inspector.get_columns("job_applications")
+    )
+
     with op.batch_alter_table("talent_profiles") as batch_op:
         batch_op.drop_constraint("talent_profiles_resume_fk", type_="foreignkey")
+
+    op.execute(sa.text("UPDATE talent_profiles SET resume_id = NULL WHERE resume_id IS NOT NULL"))
+
+    if has_job_app_resume_id:
+        job_app_fks = {fk["name"] for fk in inspector.get_foreign_keys("job_applications")}
+        if "fk_job_applications_resume_id" in job_app_fks:
+            with op.batch_alter_table("job_applications") as batch_op:
+                batch_op.drop_constraint("fk_job_applications_resume_id", type_="foreignkey")
+        op.execute(sa.text("UPDATE job_applications SET resume_id = NULL WHERE resume_id IS NOT NULL"))
 
     op.drop_index("resume_ats_runs_resume_idx", table_name="resume_ats_runs")
     op.drop_table("resume_ats_runs")
@@ -226,8 +241,25 @@ def upgrade() -> None:
             ondelete="SET NULL",
         )
 
+    if has_job_app_resume_id:
+        with op.batch_alter_table("job_applications") as batch_op:
+            batch_op.create_foreign_key(
+                "fk_job_applications_resume_id",
+                "resumes",
+                ["resume_id"],
+                ["id"],
+                ondelete="SET NULL",
+            )
+
 
 def downgrade() -> None:
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    job_app_fks = {fk["name"] for fk in inspector.get_foreign_keys("job_applications")}
+    if "fk_job_applications_resume_id" in job_app_fks:
+        with op.batch_alter_table("job_applications") as batch_op:
+            batch_op.drop_constraint("fk_job_applications_resume_id", type_="foreignkey")
+
     with op.batch_alter_table("talent_profiles") as batch_op:
         batch_op.drop_constraint("talent_profiles_resume_fk", type_="foreignkey")
 
