@@ -314,6 +314,7 @@ async def list_notifications(
     role: UserRole | None = None,
     category: str | None = None,
     unread_only: bool = False,
+    urgent_only: bool = False,
     q: str | None = None,
     limit: int = 20,
     cursor: str | None = None,
@@ -340,6 +341,8 @@ async def list_notifications(
     query = select(Notification).where(*base_filters)
     if unread_only:
         query = query.where(Notification.is_read.is_(False))
+    if urgent_only:
+        query = query.where(Notification.is_urgent.is_(True))
     if q:
         pattern = f"%{_escape_like(q.strip())}%"
         query = query.where(

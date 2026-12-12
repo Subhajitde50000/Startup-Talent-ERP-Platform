@@ -1,19 +1,16 @@
 'use client';
 
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import type { IconName } from '@/lib/icons';
 import {
-  INITIAL_NOTIFICATIONS,
-  NOTIFICATION_ROLES,
-  NOTIFICATIONS_UPDATED_EVENT,
-  clearAllNotifications,
-  deleteNotification,
-  loadNotifications,
-  markAllNotificationsAsRead,
-  markNotificationAsRead,
-} from '@/lib/notifications-data';
+  api,
+  ApiError,
+  type NotificationRead,
+  type UnreadCountRead,
+} from '@/lib/api/client';
+import { useAuth } from '@/lib/auth-context';
 import {
   Badge,
   Button,
@@ -23,6 +20,8 @@ import {
   Icon,
   Modal,
   PageHeader,
+  Skeleton,
+  SkeletonRow,
   StatCard,
   Switch,
   ToastProvider,
@@ -30,24 +29,22 @@ import {
 } from '@/components/ui/index';
 import { NotificationsSkeletonContent } from './loading';
 
-interface NotificationItem {
-  id: string | number;
-  role: string;
-  category?: string;
-  icon?: string;
-  title: string;
-  detail: string;
-  time: string;
-  unread?: boolean;
-  urgent?: boolean;
-  actionUrl?: string;
-  actionLabel?: string;
-}
+const NOTIFICATIONS_UPDATED_EVENT = 'forma_notifications_updated';
 
 interface NotificationRoleMeta {
   id: string;
   label: string;
 }
+
+const NOTIFICATION_ROLES: NotificationRoleMeta[] = [
+  { id: 'all', label: 'All Notifications' },
+  { id: 'startup', label: 'Startup Founder' },
+  { id: 'mentor', label: 'Mentor' },
+  { id: 'investor', label: 'Investor' },
+  { id: 'employer', label: 'Employer' },
+  { id: 'jobseeker', label: 'Job Seeker' },
+  { id: 'admin', label: 'Admin & Trust' },
+];
 
 const ITEM_ICON_MAP: Record<string, IconName> = {
   DollarSign: 'commitments',
@@ -68,13 +65,22 @@ const ITEM_ICON_MAP: Record<string, IconName> = {
 const CATEGORY_OPTIONS = [
   { value: 'all', label: 'All Updates' },
   { value: 'actions', label: 'Action Required' },
-  { value: 'funding', label: 'Funding & Equity' },
-  { value: 'advisory', label: 'Advisory & AMAs' },
-  { value: 'interviews', label: 'Interviews & Hiring' },
+  { value: 'account_security', label: 'Account & Security' },
+  { value: 'verification_compliance', label: 'Verification & Compliance' },
+  { value: 'billing_legal', label: 'Billing & Legal' },
+  { value: 'tasks_workspace', label: 'Tasks & Workspace' },
+  { value: 'mentorship', label: 'Mentorship' },
+  { value: 'hiring_applications', label: 'Hiring & Applications' },
+  { value: 'investor_pipeline', label: 'Investor Pipeline' },
   { value: 'community', label: 'Community' },
-  { value: 'compliance', label: 'Compliance & Legal' },
-  { value: 'security', label: 'Security & Trust' },
+  { value: 'messaging', label: 'Messaging' },
+  { value: 'events_amas', label: 'Events & AMAs' },
+  { value: 'platform_updates', label: 'Platform Updates' },
 ];
+
+const CATEGORY_LABELS: Record<string, string> = Object.fromEntries(
+  CATEGORY_OPTIONS.map((c) => [c.value, c.label]),
+);
 
 const ROLE_DASHBOARD_MAP: Record<string, string> = {
   startup: '/startup/dashboard',
@@ -85,21 +91,55 @@ const ROLE_DASHBOARD_MAP: Record<string, string> = {
   admin: '/admin/dashboard',
 };
 
+function agoText(value?: string | null): string {
+  if (!value) return '';
+  const ms = Math.max(0, Date.now() - new Date(value).getTime());
+  if (Number.isNaN(ms)) return '';
+  if (ms < 60_000) return 'just now';
+  if (ms < 3_600_000) return `${Math.floor(ms / 60_000)}m ago`;
+  if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)}h ago`;
+  return `${Math.floor(ms / 86_400_000)}d ago`;
+}
+
+function getErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) return err.message || fallback;
+  if (err instanceof Error) return err.message || fallback;
+  return fallback;
+}
+
 function NotificationsContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const initialRoleParam = searchParams.get('role') || 'all';
   const { toast } = useToast();
+  const { isAuthenticated, loading: authLoading } = useAuth();
 
-  const [activeRole, setActiveRole] = useState(initialRoleParam);
+  const [activeRole, setActiveRole] = useState(
+    NOTIFICATION_ROLES.some((r) => r.id === initialRoleParam) ? initialRoleParam : 'all',
+  );
   const [activeCategory, setActiveCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [unreadOnly, setUnreadOnly] = useState(false);
-  const [items, setItems] = useState<NotificationItem[]>(
-    () => INITIAL_NOTIFICATIONS as NotificationItem[]
-  );
+
+  const [items, setItems] = useState<NotificationRead[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [counts, setCounts] = useState<UnreadCountRead | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState('');
+  const [mutating, setMutating] = useState(false);
   const [clearModalOpen, setClearModalOpen] = useState(false);
 
-  const roles = NOTIFICATION_ROLES as NotificationRoleMeta[];
+  const roles = NOTIFICATION_ROLES;
+
+  // Redirect unauthenticated users to /login once auth state resolves
+  useEffect(() => {
+    if (!authLoading && !isAuthenticated) {
+      router.replace('/login');
+    }
+  }, [authLoading, isAuthenticated, router]);
 
   // Sync role if query param changes
   useEffect(() => {
@@ -109,90 +149,193 @@ function NotificationsContent() {
     }
   }, [searchParams, roles]);
 
-  // Load from localStorage on mount & listen for changes
+  // Debounce search input
   useEffect(() => {
-    setItems(loadNotifications() as NotificationItem[]);
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
-    const handleUpdate = (e: Event) => {
-      const detail = (e as CustomEvent<NotificationItem[]>)?.detail;
-      if (detail) {
-        setItems(detail);
-      } else {
-        setItems(loadNotifications() as NotificationItem[]);
-      }
-    };
+  const buildListParams = useCallback(
+    (cursor?: string) => ({
+      role: activeRole === 'all' ? undefined : activeRole,
+      category:
+        activeCategory !== 'all' && activeCategory !== 'actions'
+          ? activeCategory
+          : undefined,
+      urgent_only: activeCategory === 'actions' ? true : undefined,
+      unread_only: unreadOnly || undefined,
+      q: debouncedSearch || undefined,
+      cursor,
+      limit: 20,
+    }),
+    [activeRole, activeCategory, unreadOnly, debouncedSearch],
+  );
 
-    window.addEventListener(NOTIFICATIONS_UPDATED_EVENT, handleUpdate);
-    window.addEventListener('storage', handleUpdate);
-
-    return () => {
-      window.removeEventListener(NOTIFICATIONS_UPDATED_EVENT, handleUpdate);
-      window.removeEventListener('storage', handleUpdate);
-    };
+  const fetchCounts = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const res = await api.notifications.unreadCount(signal);
+      setCounts(res);
+    } catch {
+      // Non-fatal: list error banner handles primary feedback
+    }
   }, []);
 
-  const filteredItems = useMemo(() => {
-    return items.filter((n) => {
-      if (activeRole !== 'all' && n.role !== activeRole && n.role !== 'all') {
-        return false;
+  const fetchNotifications = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!isAuthenticated) return;
+      setLoading(true);
+      setError('');
+      try {
+        const [page, unreadRes] = await Promise.all([
+          api.notifications.list(buildListParams(), signal),
+          api.notifications.unreadCount(signal),
+        ]);
+        setItems(page.items ?? []);
+        setNextCursor(page.next_cursor ?? null);
+        setHasMore(Boolean(page.has_more));
+        setCounts(unreadRes);
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+        setError(getErrorMessage(err, 'Failed to load notifications.'));
+      } finally {
+        setLoading(false);
       }
-      if (unreadOnly && !n.unread) {
-        return false;
-      }
-      if (activeCategory !== 'all') {
-        if (activeCategory === 'actions' && !n.urgent) return false;
-        if (activeCategory !== 'actions' && n.category !== activeCategory) return false;
-      }
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase();
-        const matchesTitle = n.title.toLowerCase().includes(query);
-        const matchesDetail = n.detail.toLowerCase().includes(query);
-        const matchesCategory = n.category?.toLowerCase().includes(query);
-        if (!matchesTitle && !matchesDetail && !matchesCategory) return false;
-      }
-      return true;
-    });
-  }, [items, activeRole, activeCategory, unreadOnly, searchQuery]);
+    },
+    [isAuthenticated, buildListParams],
+  );
+
+  useEffect(() => {
+    if (authLoading || !isAuthenticated) return undefined;
+    const controller = new AbortController();
+    fetchNotifications(controller.signal);
+    return () => controller.abort();
+  }, [authLoading, isAuthenticated, fetchNotifications]);
+
+  // Listen for cross-component updates (e.g. header bell dropdown)
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    const handleUpdate = () => {
+      fetchNotifications();
+    };
+    window.addEventListener(NOTIFICATIONS_UPDATED_EVENT, handleUpdate);
+    return () => window.removeEventListener(NOTIFICATIONS_UPDATED_EVENT, handleUpdate);
+  }, [isAuthenticated, fetchNotifications]);
+
+  const handleLoadMore = async () => {
+    if (!hasMore || !nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    setError('');
+    try {
+      const page = await api.notifications.list(buildListParams(nextCursor));
+      setItems((prev) => [...prev, ...(page.items ?? [])]);
+      setNextCursor(page.next_cursor ?? null);
+      setHasMore(Boolean(page.has_more));
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to load more notifications.'));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const roleCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
+    const map: Record<string, number> = {};
     roles.forEach((r) => {
       if (r.id === 'all') {
-        counts[r.id] = items.filter((n) => n.unread).length;
+        map[r.id] = counts?.total ?? 0;
       } else {
-        counts[r.id] = items.filter(
-          (n) => n.unread && (n.role === r.id || n.role === 'all')
-        ).length;
+        map[r.id] = counts?.by_role?.[r.id] ?? 0;
       }
     });
-    return counts;
-  }, [items, roles]);
+    return map;
+  }, [counts, roles]);
 
-  const unreadTotal = useMemo(() => items.filter((n) => n.unread).length, [items]);
-  const urgentTotal = useMemo(() => items.filter((n) => n.urgent).length, [items]);
+  const unreadTotal = counts?.total ?? 0;
+  const urgentTotal = counts?.urgent ?? 0;
 
-  const handleMarkItemRead = (id: string | number) => {
-    markNotificationAsRead(id);
-    toast({ title: 'Marked as read' });
+  const handleMarkItemRead = async (id: string) => {
+    try {
+      const updated = await api.notifications.markRead(id);
+      setItems((prev) => prev.map((item) => (item.id === id ? updated : item)));
+      await fetchCounts();
+      window.dispatchEvent(new Event(NOTIFICATIONS_UPDATED_EVENT));
+      toast({ title: 'Marked as read' });
+    } catch (err) {
+      toast({ title: getErrorMessage(err, 'Could not mark notification as read') });
+    }
   };
 
-  const handleDeleteItem = (id: string | number) => {
-    deleteNotification(id);
-    toast({ title: 'Notification dismissed' });
+  const handleLinkClick = (item: NotificationRead) => {
+    if (!item.is_read) {
+      api.notifications
+        .markRead(item.id)
+        .then(() => {
+          window.dispatchEvent(new Event(NOTIFICATIONS_UPDATED_EVENT));
+        })
+        .catch(() => {
+          // Ignore error during navigation
+        });
+    }
   };
 
-  const handleMarkAllRead = () => {
-    markAllNotificationsAsRead(activeRole);
-    toast({
-      title: `Marked all ${activeRole === 'all' ? '' : `${activeRole} `}notifications as read`,
-    });
+  const handleDeleteItem = async (id: string) => {
+    try {
+      await api.notifications.delete(id);
+      setItems((prev) => prev.filter((item) => item.id !== id));
+      await fetchCounts();
+      window.dispatchEvent(new Event(NOTIFICATIONS_UPDATED_EVENT));
+      toast({ title: 'Notification dismissed' });
+    } catch (err) {
+      toast({ title: getErrorMessage(err, 'Could not dismiss notification') });
+    }
   };
 
-  const confirmClearAll = () => {
-    clearAllNotifications(activeRole);
-    setClearModalOpen(false);
-    toast({ title: 'Notifications cleared' });
+  const handleMarkAllRead = async () => {
+    if (mutating) return;
+    setMutating(true);
+    try {
+      await api.notifications.markAllRead({
+        role: activeRole === 'all' ? null : activeRole,
+      });
+      setItems((prev) => prev.map((item) => ({ ...item, is_read: true })));
+      await fetchCounts();
+      window.dispatchEvent(new Event(NOTIFICATIONS_UPDATED_EVENT));
+      toast({
+        title: `Marked all ${activeRole === 'all' ? '' : `${activeRole} `}notifications as read`,
+      });
+    } catch (err) {
+      setError(getErrorMessage(err, 'Could not mark notifications as read.'));
+    } finally {
+      setMutating(false);
+    }
   };
+
+  const confirmClearAll = async () => {
+    if (mutating) return;
+    setMutating(true);
+    try {
+      await api.notifications.clear({
+        role: activeRole === 'all' ? null : activeRole,
+      });
+      setClearModalOpen(false);
+      setItems([]);
+      setNextCursor(null);
+      setHasMore(false);
+      await fetchCounts();
+      window.dispatchEvent(new Event(NOTIFICATIONS_UPDATED_EVENT));
+      toast({ title: 'Notifications cleared' });
+    } catch (err) {
+      setClearModalOpen(false);
+      setError(getErrorMessage(err, 'Could not clear notifications.'));
+    } finally {
+      setMutating(false);
+    }
+  };
+
+  if (authLoading || !isAuthenticated) {
+    return <NotificationsSkeletonContent />;
+  }
 
   const roleDashboardLink = ROLE_DASHBOARD_MAP[activeRole] || '/';
   const activeRoleLabel = roles.find((r) => r.id === activeRole)?.label || 'Dashboard';
@@ -221,11 +364,11 @@ function NotificationsContent() {
                   <Button variant="ghost">Back to {activeRoleLabel}</Button>
                 </Link>
               )}
-              <Button variant="light" onClick={handleMarkAllRead}>
+              <Button variant="light" onClick={handleMarkAllRead} disabled={mutating}>
                 <Icon name="done" size={14} />
                 <span>Mark All as Read</span>
               </Button>
-              <Button variant="light" onClick={() => setClearModalOpen(true)}>
+              <Button variant="light" onClick={() => setClearModalOpen(true)} disabled={mutating}>
                 <Icon name="delete" size={14} />
                 <span>Clear All</span>
               </Button>
@@ -240,7 +383,7 @@ function NotificationsContent() {
               label="Total Notifications"
               value={items.length}
               icon="notifications"
-              hint="Across all roles"
+              hint={hasMore ? 'Showing latest loaded' : 'Across all roles'}
             />
           </div>
           <div className="fm-col-4">
@@ -325,8 +468,43 @@ function NotificationsContent() {
           </div>
         </Card>
 
+        {/* Inline Error Banner */}
+        {error && (
+          <Card variant="warn">
+            <div
+              role="alert"
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <Icon name="warning" size={18} />
+                <span style={{ fontSize: 13, fontWeight: 600 }}>{error}</span>
+              </div>
+              <Button variant="light" onClick={() => fetchNotifications()}>
+                Retry
+              </Button>
+            </div>
+          </Card>
+        )}
+
         {/* Notifications List */}
-        {filteredItems.length === 0 ? (
+        {loading ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }} aria-busy="true">
+            {[1, 2, 3].map((i) => (
+              <Card key={i}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <Skeleton width="55%" height={18} />
+                  <SkeletonRow />
+                </div>
+              </Card>
+            ))}
+          </div>
+        ) : items.length === 0 ? (
           <Card>
             <EmptyState
               icon="done"
@@ -351,12 +529,14 @@ function NotificationsContent() {
           </Card>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {filteredItems.map((item) => {
+            {items.map((item) => {
               const iconName: IconName = (item.icon && ITEM_ICON_MAP[item.icon]) || 'notifications';
               const roleMeta = roles.find((r) => r.id === item.role);
+              const categoryLabel = CATEGORY_LABELS[item.category] || item.category;
+              const unread = !item.is_read;
 
               return (
-                <Card key={item.id} variant={item.urgent ? 'warn' : 'default'}>
+                <Card key={item.id} variant={item.is_urgent ? 'warn' : 'default'}>
                   <div
                     style={{
                       display: 'flex',
@@ -375,8 +555,8 @@ function NotificationsContent() {
                           width: 40,
                           height: 40,
                           borderRadius: 12,
-                          background: item.urgent ? 'rgba(184, 149, 90, 0.2)' : '#0F1B2D',
-                          color: item.urgent ? '#8C6D37' : '#B8955A',
+                          background: item.is_urgent ? 'rgba(184, 149, 90, 0.2)' : '#0F1B2D',
+                          color: item.is_urgent ? '#8C6D37' : '#B8955A',
                           flexShrink: 0,
                         }}
                       >
@@ -389,44 +569,46 @@ function NotificationsContent() {
                             style={{
                               margin: 0,
                               fontSize: 15,
-                              fontWeight: item.unread ? 700 : 600,
+                              fontWeight: unread ? 700 : 600,
                               color: 'var(--text-primary)',
                             }}
                           >
                             {item.title}
                           </h2>
-                          {item.unread && <Badge variant="soft">Unread</Badge>}
-                          {item.urgent && <Badge variant="warn">Action Required</Badge>}
+                          {unread && <Badge variant="soft">Unread</Badge>}
+                          {item.is_urgent && <Badge variant="warn">Action Required</Badge>}
                           {roleMeta && roleMeta.id !== 'all' && (
                             <Badge variant="neutral">{roleMeta.label}</Badge>
                           )}
                         </div>
 
-                        <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55, color: 'var(--text-muted)' }}>
-                          {item.detail}
-                        </p>
+                        {item.detail && (
+                          <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55, color: 'var(--text-muted)' }}>
+                            {item.detail}
+                          </p>
+                        )}
 
                         <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                          {item.time}
-                          {item.category ? ` • ${item.category}` : ''}
+                          {agoText(item.created_at)}
+                          {categoryLabel ? ` • ${categoryLabel}` : ''}
                         </div>
                       </div>
                     </div>
 
                     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-                      {item.actionUrl && (
+                      {item.action_url && (
                         <Link
-                          href={item.actionUrl}
-                          onClick={() => markNotificationAsRead(item.id)}
+                          href={item.action_url}
+                          onClick={() => handleLinkClick(item)}
                         >
                           <Button variant="primary">
-                            <span>{item.actionLabel || 'View'}</span>
+                            <span>{item.action_label || 'View'}</span>
                             <Icon name="next" size={14} />
                           </Button>
                         </Link>
                       )}
 
-                      {item.unread && (
+                      {unread && (
                         <Button
                           variant="sm"
                           onClick={() => handleMarkItemRead(item.id)}
@@ -449,6 +631,14 @@ function NotificationsContent() {
                 </Card>
               );
             })}
+
+            {hasMore && (
+              <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 8 }}>
+                <Button variant="light" onClick={handleLoadMore} disabled={loadingMore}>
+                  {loadingMore ? 'Loading…' : 'Load more'}
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </main>
@@ -460,11 +650,11 @@ function NotificationsContent() {
         title="Clear notifications?"
         footer={
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <Button variant="ghost" onClick={() => setClearModalOpen(false)}>
+            <Button variant="ghost" onClick={() => setClearModalOpen(false)} disabled={mutating}>
               Cancel
             </Button>
-            <Button variant="primary" onClick={confirmClearAll}>
-              Clear All
+            <Button variant="primary" onClick={confirmClearAll} disabled={mutating}>
+              {mutating ? 'Clearing…' : 'Clear All'}
             </Button>
           </div>
         }

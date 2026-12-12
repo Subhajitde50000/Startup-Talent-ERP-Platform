@@ -35,7 +35,7 @@ export default function EmployerHeader({
 
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const { logout } = useAuth();
+  const { logout, isAuthenticated } = useAuth();
 
   const notify = (msg) => {
     if (onAction) onAction(msg);
@@ -114,7 +114,7 @@ export default function EmployerHeader({
         </Link>}
 
         {/* Notifications Dropdown */}
-        {!jobsWorkspace && <NotificationDropdown role="employer" />}
+        {isAuthenticated && <NotificationDropdown role="employer" />}
 
         {/* User Profile Avatar & Dropdown */}
         <div className="relative">

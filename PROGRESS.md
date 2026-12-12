@@ -424,7 +424,7 @@ Already done in Step 3: team directory, members and invites, startup organizatio
 - [x] A: unified category x channel preferences, mandatory categories locked, signed unsubscribe link, old keys migrated
 
 ### 12d Bell and notifications page
-- [ ] B: bell in all role headers and /notifications wired to the API; localStorage store removed
+- [x] B: bell in all role headers and /notifications wired to the API; localStorage store removed
 
 ### 12e Admin notifications, escalation and broadcasts
 - [ ] A: admin categories and severity, escalation to admin staff, broadcast fan-out with audit

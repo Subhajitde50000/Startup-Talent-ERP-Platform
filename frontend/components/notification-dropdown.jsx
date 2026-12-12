@@ -23,18 +23,21 @@ import {
   ArrowRight,
   ExternalLink,
 } from 'lucide-react';
-import {
-  INITIAL_NOTIFICATIONS,
-  NOTIFICATION_ROLES,
-  loadNotifications,
-  markNotificationAsRead,
-  markAllNotificationsAsRead,
-  getUnreadNotificationsCount,
-  NOTIFICATIONS_UPDATED_EVENT,
-} from '@/lib/notifications-data';
 import { api } from '@/lib/api/client';
-import { useAdminAuth } from '@/lib/auth-context';
+import { useAdminAuth, useAuth } from '@/lib/auth-context';
 import { ADMIN_NOTIFICATIONS_EVENT } from '@/lib/admin-notifications';
+
+const NOTIFICATIONS_UPDATED_EVENT = 'forma_notifications_updated';
+
+const ROLE_LABELS = {
+  all: 'All Notifications',
+  startup: 'Startup Founder',
+  mentor: 'Mentor',
+  investor: 'Investor',
+  employer: 'Employer',
+  jobseeker: 'Job Seeker',
+  admin: 'Admin & Trust',
+};
 
 // Dynamic icon mapping
 const ICON_MAP = {
@@ -85,14 +88,33 @@ function adminItem(n) {
   };
 }
 
+function userNotificationItem(n) {
+  return {
+    id: n.id,
+    title: n.title,
+    detail: n.detail || '',
+    time: agoText(n.created_at),
+    unread: !n.is_read,
+    urgent: Boolean(n.is_urgent),
+    icon: n.icon || 'Bell',
+    actionUrl: n.action_url || null,
+    actionLabel: n.action_label || (n.action_url ? 'View' : null),
+  };
+}
+
 export default function NotificationDropdown({
   role = 'all', // 'startup' | 'mentor' | 'investor' | 'employer' | 'jobseeker' | 'admin' | 'all'
   align = 'right', // 'right' | 'left'
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [items, setItems] = useState(() => INITIAL_NOTIFICATIONS);
+  const [items, setItems] = useState([]);
+  const [counts, setCounts] = useState(null);
+  const [listLoading, setListLoading] = useState(false);
+  const [listError, setListError] = useState('');
+  const [reloadTick, setReloadTick] = useState(0);
   const dropdownRef = useRef(null);
+  const { isAuthenticated } = useAuth();
   const adminAuth = useAdminAuth();
   const isAdminFeed = role === 'admin' && Boolean(adminAuth?.admin);
   const [adminPage, setAdminPage] = useState(null);
@@ -126,26 +148,87 @@ export default function NotificationDropdown({
     return () => window.removeEventListener(ADMIN_NOTIFICATIONS_EVENT, onUpdate);
   }, [isAdminFeed]);
 
-  // Sync with localStorage & listen for updates
+  // Non-admin: poll unreadCount every 60s, on window focus, and on forma_notifications_updated.
   useEffect(() => {
-    setItems(loadNotifications());
+    if (isAdminFeed || !isAuthenticated) {
+      if (!isAdminFeed) setCounts(null);
+      return undefined;
+    }
 
-    const handleUpdate = (e) => {
-      if (e?.detail) {
-        setItems(e.detail);
-      } else {
-        setItems(loadNotifications());
-      }
+    let cancelled = false;
+    let controller = new AbortController();
+
+    const fetchUnreadCount = () => {
+      controller.abort();
+      controller = new AbortController();
+      api.notifications
+        .unreadCount(controller.signal)
+        .then((res) => {
+          if (!cancelled) setCounts(res);
+        })
+        .catch(() => {
+          // Ignore background polling errors / aborts
+        });
     };
 
-    window.addEventListener(NOTIFICATIONS_UPDATED_EVENT, handleUpdate);
-    window.addEventListener('storage', handleUpdate);
+    fetchUnreadCount();
+    const intervalId = setInterval(fetchUnreadCount, 60_000);
+    window.addEventListener('focus', fetchUnreadCount);
+    window.addEventListener(NOTIFICATIONS_UPDATED_EVENT, fetchUnreadCount);
 
     return () => {
-      window.removeEventListener(NOTIFICATIONS_UPDATED_EVENT, handleUpdate);
-      window.removeEventListener('storage', handleUpdate);
+      cancelled = true;
+      controller.abort();
+      clearInterval(intervalId);
+      window.removeEventListener('focus', fetchUnreadCount);
+      window.removeEventListener(NOTIFICATIONS_UPDATED_EVENT, fetchUnreadCount);
     };
-  }, []);
+  }, [isAdminFeed, isAuthenticated]);
+
+  // Non-admin: fetch latest 8 notifications when popover opens (and on updates while open).
+  useEffect(() => {
+    if (isAdminFeed || !open || !isAuthenticated) return undefined;
+
+    let cancelled = false;
+    const controller = new AbortController();
+    setListLoading(true);
+    setListError('');
+
+    api.notifications
+      .list(
+        {
+          role: role === 'all' ? undefined : role,
+          limit: 8,
+        },
+        controller.signal,
+      )
+      .then((page) => {
+        if (!cancelled) {
+          setItems(page?.items ?? []);
+          setListError('');
+        }
+      })
+      .catch((err) => {
+        if (!cancelled && err?.name !== 'AbortError') {
+          setListError(err?.message || 'Could not load notifications.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setListLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [isAdminFeed, open, isAuthenticated, role, reloadTick]);
+
+  useEffect(() => {
+    if (isAdminFeed || !open || !isAuthenticated) return undefined;
+    const onUpdate = () => setReloadTick((k) => k + 1);
+    window.addEventListener(NOTIFICATIONS_UPDATED_EVENT, onUpdate);
+    return () => window.removeEventListener(NOTIFICATIONS_UPDATED_EVENT, onUpdate);
+  }, [isAdminFeed, open, isAuthenticated]);
 
   // Close dropdown when clicking outside or pressing Escape
   useEffect(() => {
@@ -172,33 +255,21 @@ export default function NotificationDropdown({
     };
   }, [open]);
 
-  // Filter notifications for this role (or all) & take last 5 to 10 (8 items)
   const roleFilteredItems = useMemo(() => {
     if (isAdminFeed) return (adminPage?.items ?? []).slice(0, 8).map(adminItem);
-    let list = items;
-    if (role && role !== 'all') {
-      list = items.filter((n) => n.role === role || n.role === 'all');
-      // If role-specific list is small, backfill with general items
-      if (list.length < 5) {
-        const others = items.filter((n) => n.role !== role && n.role !== 'all');
-        list = [...list, ...others];
-      }
-    }
-    // Return last 5-10 notifications (slice latest 8)
-    return list.slice(0, 8);
-  }, [items, role, isAdminFeed, adminPage]);
+    return items.slice(0, 8).map(userNotificationItem);
+  }, [items, isAdminFeed, adminPage]);
 
   // Unread count for this role
   const unreadCount = useMemo(() => {
     if (isAdminFeed) return adminPage?.unread ?? 0;
-    return getUnreadNotificationsCount(items, role);
-  }, [items, role, isAdminFeed, adminPage]);
+    if (!counts) return 0;
+    return role === 'all' ? (counts.total ?? 0) : (counts.by_role?.[role] ?? 0);
+  }, [counts, role, isAdminFeed, adminPage]);
 
-  const roleMeta = useMemo(() => {
-    return NOTIFICATION_ROLES.find((r) => r.id === role) || NOTIFICATION_ROLES[0];
-  }, [role]);
+  const roleLabel = ROLE_LABELS[role] || ROLE_LABELS.all;
 
-  const handleMarkItemRead = (e, item) => {
+  const handleMarkItemRead = async (e, item) => {
     e.stopPropagation();
     if (isAdminFeed) {
       // Admin items are counts that clear in their queue; there is no per-item read.
@@ -206,7 +277,15 @@ export default function NotificationDropdown({
       router.push(item.actionUrl);
       return;
     }
-    markNotificationAsRead(item.id);
+    if (item.unread) {
+      setItems((prev) => prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n)));
+      try {
+        await api.notifications.markRead(item.id);
+        window.dispatchEvent(new Event(NOTIFICATIONS_UPDATED_EVENT));
+      } catch {
+        // Keep navigation responsive; polling/reload will reconcile if request failed.
+      }
+    }
     if (item.actionUrl) {
       setOpen(false);
       router.push(item.actionUrl);
@@ -225,7 +304,14 @@ export default function NotificationDropdown({
       }
       return;
     }
-    markAllNotificationsAsRead(role);
+    try {
+      await api.notifications.markAllRead({ role: role === 'all' ? null : role });
+      setItems((prev) => prev.map((n) => ({ ...n, is_read: true })));
+      setListError('');
+      window.dispatchEvent(new Event(NOTIFICATIONS_UPDATED_EVENT));
+    } catch (err) {
+      setListError(err?.message || 'Could not mark notifications read.');
+    }
   };
 
   return (
@@ -290,9 +376,24 @@ export default function NotificationDropdown({
                 {adminError}
               </p>
             )}
-            {isAdminFeed && !adminPage && !adminError ? (
+            {!isAdminFeed && listError && (
+              <div
+                role="alert"
+                className="flex items-center justify-between gap-2 px-4 py-2.5 text-[11px] text-[#B42318] bg-[#FEF3F2]"
+              >
+                <span>{listError}</span>
+                <button
+                  type="button"
+                  onClick={() => setReloadTick((k) => k + 1)}
+                  className="shrink-0 font-semibold underline hover:no-underline"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+            {(isAdminFeed && !adminPage && !adminError) || (!isAdminFeed && listLoading && roleFilteredItems.length === 0) ? (
               <p className="p-6 text-center text-[11px] text-[#5A6E85]">Loading…</p>
-            ) : roleFilteredItems.length === 0 ? (
+            ) : !isAdminFeed && listError && roleFilteredItems.length === 0 ? null : roleFilteredItems.length === 0 ? (
               <div className="p-8 text-center">
                 <CheckCircle2 size={32} className="mx-auto text-[#B8955A] mb-2" />
                 <p className="text-xs font-bold text-[#0F1B2D]">No notifications right now</p>
@@ -378,7 +479,7 @@ export default function NotificationDropdown({
             >
               <span>
                 {role && role !== 'all'
-                  ? `View All ${roleMeta.label} Notifications`
+                  ? `View All ${roleLabel} Notifications`
                   : 'View All Notifications'}
               </span>
               <ArrowRight size={13} className="text-[#B8955A]" />

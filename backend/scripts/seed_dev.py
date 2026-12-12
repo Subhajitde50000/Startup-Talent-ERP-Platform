@@ -91,6 +91,7 @@ from app.models.mentorship import (  # noqa: E402
 )
 from app.models.metric import MetricKey, MetricSource, StartupMetric  # noqa: E402
 from app.models.milestone import Milestone  # noqa: E402
+from app.models.notification import Notification  # noqa: E402
 from app.models.organization import (  # noqa: E402
     MemberStatus,
     Organization,
@@ -118,13 +119,22 @@ from app.models.startup import (  # noqa: E402
     StartupProfile,
     StartupStage,
 )
-from app.models.talent import MentorProfile, TalentProfile, TalentProfileSkill, WorkMode  # noqa: E402
+from app.models.talent import (  # noqa: E402
+    MentorProfile,
+    TalentProfile,
+    TalentProfileSkill,
+    WorkMode,
+)
 from app.models.task import Task, TaskPriority, TaskStatus  # noqa: E402
 from app.models.task_label import TaskLabel, TaskLabelLink  # noqa: E402
 from app.models.user import AccountStatus, ReviewState, User, UserRole, UserRoleRow  # noqa: E402
 from app.services import (
     session_review_service,  # noqa: E402
     stage_service,  # noqa: E402
+)
+from app.services.notification_catalog import (  # noqa: E402
+    EVENT_CATALOG,
+    render_event_template,
 )
 
 DEV_PASSWORD = "Forma-Dev-2026!"
@@ -6316,6 +6326,207 @@ async def seed_community_follows(db: AsyncSession) -> int:
     return added
 
 
+async def seed_step12_notifications(db: AsyncSession) -> int:
+    """Seed idempotent sample notifications across all six role dev accounts (Step 12d)."""
+    now = datetime.now(UTC)
+    specs: list[dict[str, object]] = [
+        # Startup (founder@forma.dev)
+        {
+            "dedupe_key": "seed:12d:startup:offer",
+            "email": "founder@forma.dev",
+            "role": UserRole.startup,
+            "event_key": "investor_offer_received",
+            "context": {"org_name": "KathaPay"},
+            "action_url": "/startup/fundraising/offers",
+            "is_read": False,
+            "age_minutes": 15,
+        },
+        {
+            "dedupe_key": "seed:12d:startup:task_due",
+            "email": "founder@forma.dev",
+            "role": UserRole.startup,
+            "event_key": "task_due_soon",
+            "context": {"task_title": "Finalize Q3 GST reconciliation", "org_name": "KathaPay", "due_on": "Friday"},
+            "action_url": "/startup/tasks",
+            "is_read": False,
+            "age_minutes": 90,
+        },
+        {
+            "dedupe_key": "seed:12d:startup:mentor_accept",
+            "email": "founder@forma.dev",
+            "role": UserRole.startup,
+            "event_key": "mentor_request_accepted",
+            "context": {"mentor_name": "Meera Iyer"},
+            "action_url": "/startup/mentors",
+            "is_read": True,
+            "age_minutes": 60 * 24,
+        },
+        # Mentor (mentor@forma.dev)
+        {
+            "dedupe_key": "seed:12d:mentor:request",
+            "email": "mentor@forma.dev",
+            "role": UserRole.mentor,
+            "event_key": "mentorship_request_received",
+            "context": {"org_name": "KathaPay"},
+            "action_url": "/mentor/requests",
+            "is_read": False,
+            "age_minutes": 25,
+        },
+        {
+            "dedupe_key": "seed:12d:mentor:session",
+            "email": "mentor@forma.dev",
+            "role": UserRole.mentor,
+            "event_key": "session_scheduled",
+            "context": {"scheduled_at": "Tomorrow, 4:00 PM IST"},
+            "action_url": "/mentor/sessions",
+            "is_read": False,
+            "age_minutes": 180,
+        },
+        # Investor (investor@forma.dev)
+        {
+            "dedupe_key": "seed:12d:investor:dataroom",
+            "email": "investor@forma.dev",
+            "role": UserRole.investor,
+            "event_key": "data_room_access_approved",
+            "context": {"org_name": "KathaPay"},
+            "action_url": "/investor/pipeline",
+            "is_read": False,
+            "age_minutes": 40,
+        },
+        {
+            "dedupe_key": "seed:12d:investor:traction",
+            "email": "investor@forma.dev",
+            "role": UserRole.investor,
+            "event_key": "startup_traction_updated",
+            "context": {"org_name": "KathaPay"},
+            "action_url": "/investor/discover",
+            "is_read": True,
+            "age_minutes": 60 * 12,
+        },
+        # Employer (employer@forma.dev)
+        {
+            "dedupe_key": "seed:12d:employer:application",
+            "email": "employer@forma.dev",
+            "role": UserRole.employer,
+            "event_key": "new_job_application",
+            "context": {"job_title": "Senior Backend Engineer", "org_name": "KathaPay"},
+            "action_url": "/employer/jobs",
+            "is_read": False,
+            "age_minutes": 35,
+        },
+        {
+            "dedupe_key": "seed:12d:employer:expiring",
+            "email": "employer@forma.dev",
+            "role": UserRole.employer,
+            "event_key": "job_expiring",
+            "context": {"job_title": "Founding Product Designer", "org_name": "KathaPay"},
+            "action_url": "/employer/jobs",
+            "is_read": False,
+            "age_minutes": 240,
+        },
+        # Jobseeker (jobseeker@forma.dev)
+        {
+            "dedupe_key": "seed:12d:jobseeker:interview",
+            "email": "jobseeker@forma.dev",
+            "role": UserRole.jobseeker,
+            "event_key": "interview_scheduled",
+            "context": {"org_name": "KathaPay", "job_title": "Senior Backend Engineer", "scheduled_at": "Thursday, 11:00 AM IST"},
+            "action_url": "/jobseeker/applications",
+            "is_read": False,
+            "age_minutes": 20,
+        },
+        {
+            "dedupe_key": "seed:12d:jobseeker:app_status",
+            "email": "jobseeker@forma.dev",
+            "role": UserRole.jobseeker,
+            "event_key": "application_status_changed",
+            "context": {"org_name": "KathaPay", "job_title": "Senior Backend Engineer", "status": "Shortlisted"},
+            "action_url": "/jobseeker/applications",
+            "is_read": True,
+            "age_minutes": 60 * 18,
+        },
+        # Admin (admin@forma.dev)
+        {
+            "dedupe_key": "seed:12d:admin:approval",
+            "email": "admin@forma.dev",
+            "role": UserRole.admin,
+            "event_key": "admin_approval_needed",
+            "context": {"queue_name": "Verification Queue"},
+            "action_url": "/admin/verifications",
+            "is_read": False,
+            "age_minutes": 10,
+        },
+        {
+            "dedupe_key": "seed:12d:admin:health",
+            "email": "admin@forma.dev",
+            "role": UserRole.admin,
+            "event_key": "admin_system_health",
+            "context": {"component": "Notification Outbox Worker"},
+            "action_url": "/admin/platform",
+            "is_read": False,
+            "age_minutes": 120,
+        },
+    ]
+
+    emails = sorted({str(s["email"]) for s in specs})
+    user_rows = (
+        await db.execute(
+            select(User).where(User.primary_email.in_(emails), User.deleted_at.is_(None))
+        )
+    ).scalars().all()
+    users_by_email = {u.primary_email: u for u in user_rows}
+
+    dedupe_keys = [str(s["dedupe_key"]) for s in specs]
+    existing_keys = set(
+        (
+            await db.execute(
+                select(Notification.dedupe_key).where(
+                    Notification.dedupe_key.in_(dedupe_keys),
+                    Notification.deleted_at.is_(None),
+                )
+            )
+        ).scalars().all()
+    )
+
+    added = 0
+    for spec in specs:
+        dedupe_key = str(spec["dedupe_key"])
+        if dedupe_key in existing_keys:
+            continue
+        user = users_by_email.get(str(spec["email"]))
+        if user is None:
+            continue
+        event_key = str(spec["event_key"])
+        event = EVENT_CATALOG[event_key]
+        ctx = spec["context"]  # type: ignore[assignment]
+        created_at = now - timedelta(minutes=int(spec["age_minutes"]))  # type: ignore[arg-type]
+        is_read = bool(spec["is_read"])
+        db.add(
+            Notification(
+                user_id=user.id,
+                role=spec["role"],  # type: ignore[arg-type]
+                event_key=event_key,
+                category=event.category,
+                title=render_event_template(event.title_template, ctx)[:255],  # type: ignore[arg-type]
+                detail=render_event_template(event.detail_template, ctx),  # type: ignore[arg-type]
+                icon=event.icon,
+                action_url=str(spec["action_url"]),
+                action_label=event.action_label,
+                is_urgent=event.is_urgent,
+                is_read=is_read,
+                read_at=created_at if is_read else None,
+                dedupe_key=dedupe_key,
+                created_at=created_at,
+                updated_at=created_at,
+            )
+        )
+        added += 1
+
+    if added:
+        await db.commit()
+    return added
+
+
 async def seed() -> None:
     settings = get_settings()
     if settings.ENVIRONMENT != "development":
@@ -8316,6 +8527,9 @@ async def seed() -> None:
         # Community profile follow edges between the base accounts.
         follows_added = await seed_community_follows(db)
 
+        # Step 12d: sample notifications across all six role dev accounts.
+        notifications_12_added = await seed_step12_notifications(db)
+
     await engine.dispose()
 
     print("Seeded (dev only):")
@@ -8357,6 +8571,7 @@ async def seed() -> None:
           f"{amas_10_added} / {rsvps_10_added} / {events_10_added} / "
           f"{event_regs_10_added}")
     print(f"  + community follow edges (profiles): {follows_added}")
+    print(f"  + sample notifications (12d): {notifications_12_added}")
     print(f"  + {readiness_added} readiness row(s)")
     print(f"  + {metrics_added} metric row(s) (5e)")
     print(f"  + {orgs_added} organisation(s) with owner memberships")

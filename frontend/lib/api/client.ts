@@ -84,8 +84,14 @@ export type TalentProfileRead = components["schemas"]["TalentProfileRead"];
 export type TalentProfileUpdate = components["schemas"]["TalentProfileUpdate"];
 export type MentorProfileRead = components["schemas"]["MentorProfileRead"];
 export type MentorProfileUpdate = components["schemas"]["MentorProfileUpdate"];
-export type NotificationPreferenceRead = components["schemas"]["NotificationPreferenceRead"];
+export type NotificationPreferenceRead = components["schemas"]["NotificationPreferencesResponse"];
 export type NotificationPreferenceUpdate = components["schemas"]["NotificationPreferenceUpdate"];
+export type NotificationRead = components["schemas"]["NotificationRead"];
+export type NotificationPage = components["schemas"]["NotificationPage"];
+export type UnreadCountRead = components["schemas"]["UnreadCountRead"];
+export type MarkAllReadRequest = components["schemas"]["MarkAllReadRequest"];
+export type MarkAllReadResponse = components["schemas"]["MarkAllReadResponse"];
+export type ClearNotificationsResponse = components["schemas"]["ClearNotificationsResponse"];
 export type StartupProfileRead = components["schemas"]["StartupProfileRead"];
 export type StartupProfileUpdate = components["schemas"]["StartupProfileUpdate"];
 export type StartupProfilePublicRead = components["schemas"]["StartupProfilePublicRead"];
@@ -155,7 +161,7 @@ export type AdminOrgPage = components["schemas"]["AdminOrgPage"];
 export type AdminOrgDetail = components["schemas"]["AdminOrgDetail"];
 export type AdminOrgVerificationUpdate = components["schemas"]["AdminOrgVerificationUpdate"];
 // Step 15d: verification requests (admin queue and applicant submission).
-export type VerificationType = components["schemas"]["VerificationType"];
+export type VerificationType = components["schemas"]["VerificationType-Output"];
 export type VerificationStatus = components["schemas"]["VerificationStatus"];
 export type VerificationRisk = components["schemas"]["RiskTier"];
 export type VerificationCheckResult = components["schemas"]["CheckResult"];
@@ -172,8 +178,8 @@ export type VerificationOption = components["schemas"]["VerificationOption"];
 export type VerificationCreate = components["schemas"]["VerificationCreate"];
 // Step 15e: moderation cases and user reports (admin console).
 export type ModerationTarget = components["schemas"]["ModerationTarget"];
-export type ModerationCaseStatus = components["schemas"]["CaseStatus"];
-export type ModerationSeverity = components["schemas"]["SeverityLevel"];
+export type ModerationCaseStatus = components["schemas"]["CaseStatus-Output"];
+export type ModerationSeverity = components["schemas"]["SeverityLevel-Output"];
 export type ModerationPriority = components["schemas"]["CasePriority"];
 export type ModerationResolutionAction = components["schemas"]["ResolutionAction"];
 export type ReportCategory = components["schemas"]["ReportCategory"];
@@ -317,7 +323,7 @@ export type DpiaUpdate = components["schemas"]["DpiaUpdate"];
 export type ComplianceOverview = components["schemas"]["ComplianceOverview"];
 export type ComplianceIncidentType = components["schemas"]["IncidentType"];
 export type ComplianceIncidentStatus = components["schemas"]["IncidentStatus"];
-export type ComplianceSeverity = components["schemas"]["SeverityLevel"];
+export type ComplianceSeverity = components["schemas"]["SeverityLevel-Output"];
 export type ComplianceClockState = ComplianceIncidentRead["clock_state"];
 export type ComplianceIncidentRead = components["schemas"]["IncidentRead"];
 export type ComplianceIncidentPage = components["schemas"]["IncidentPage"];
@@ -377,7 +383,7 @@ export type WebhookDetail = components["schemas"]["WebhookDetail"];
 export type WebhookCreate = components["schemas"]["WebhookCreate"];
 export type WebhookUpdate = components["schemas"]["WebhookUpdate"];
 export type ServiceStatus = components["schemas"]["ServiceStatus"];
-export type SystemSeverity = components["schemas"]["SystemSeverity"];
+export type SystemSeverity = components["schemas"]["SystemSeverity-Output"];
 export type SystemIncidentState = components["schemas"]["SystemIncidentState"];
 export type SystemAlertState = components["schemas"]["AlertState"];
 export type SystemSummary = components["schemas"]["SystemSummary"];
@@ -2104,7 +2110,7 @@ export type InterviewPage = components["schemas"]["InterviewPage"];
 export type InterviewFeedbackPut = components["schemas"]["FeedbackPut"];
 export type InterviewFeedbackRead = components["schemas"]["FeedbackRead"];
 export type InterviewRespondPut = components["schemas"]["RespondPut"];
-export type InterviewParticipantRead = components["schemas"]["ParticipantRead"];
+export type InterviewParticipantRead = components["schemas"]["app__schemas__interview__ParticipantRead"];
 export type CandidateInterviewRead = components["schemas"]["CandidateInterviewRead"];
 export type CandidateInterviewPage = components["schemas"]["CandidateInterviewPage"];
 export type InterviewQuery = NonNullable<
@@ -3331,6 +3337,56 @@ export const api = {
       apiRequest<NotificationPreferenceRead>("/users/me/notification-preferences", {
         method: "PATCH",
         body: { items },
+      }),
+  },
+
+  /** Step 12a/12d cross-role in-app notifications inbox. */
+  notifications: {
+    list: (
+      params?: {
+        role?: string;
+        category?: string;
+        unread_only?: boolean;
+        urgent_only?: boolean;
+        q?: string;
+        cursor?: string;
+        limit?: number;
+      },
+      signal?: AbortSignal,
+    ) =>
+      apiRequest<NotificationPage>("/notifications", {
+        method: "GET",
+        query: params,
+        signal,
+      }),
+
+    unreadCount: (signal?: AbortSignal) =>
+      apiRequest<UnreadCountRead>("/notifications/unread-count", {
+        method: "GET",
+        signal,
+      }),
+
+    markRead: (notificationId: string) =>
+      apiRequest<NotificationRead>(`/notifications/${notificationId}/read`, {
+        method: "POST",
+        body: {},
+      }),
+
+    markAllRead: (body?: { role?: string | null; category?: string | null }) =>
+      apiRequest<MarkAllReadResponse>("/notifications/read-all", {
+        method: "POST",
+        body: body ?? {},
+      }),
+
+    delete: (notificationId: string) =>
+      apiRequest<void>(`/notifications/${notificationId}`, {
+        method: "DELETE",
+      }),
+
+    clear: (body?: { role?: string | null; category?: string | null }) =>
+      apiRequest<ClearNotificationsResponse>("/notifications/clear", {
+        method: "POST",
+        body: body ?? {},
       }),
   },
 

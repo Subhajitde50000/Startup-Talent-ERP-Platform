@@ -14,7 +14,7 @@ export default function JobSeekerHeader({
   backLabel = '← Back',
 }) {
   const [profileOpen, setProfileOpen] = useState(false);
-  const { logout, user } = useAuth();
+  const { logout, user, isAuthenticated } = useAuth();
 
   const notify = (msg) => {
     if (onAction) onAction(msg);
@@ -75,7 +75,7 @@ export default function JobSeekerHeader({
           Job Ready · Score 88
         </Link>}
 
-        {!liveData && <NotificationDropdown role="jobseeker" />}
+        {isAuthenticated && <NotificationDropdown role="jobseeker" />}
 
         <div className="relative">
           <button

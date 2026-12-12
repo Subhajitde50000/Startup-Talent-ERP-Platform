@@ -187,6 +187,11 @@ async def test_inbox_pagination_filters_unread_read_delete_clear(
     assert unread.status_code == 200
     assert {i["id"] for i in unread.json()["items"]} == {str(n2[0].id), str(n3[0].id)}
 
+    # urgent_only=true returns only urgent notifications (n2, n3)
+    urgent = await client.get("/api/v1/notifications?urgent_only=true", headers=headers)
+    assert urgent.status_code == 200
+    assert {i["id"] for i in urgent.json()["items"]} == {str(n2[0].id), str(n3[0].id)}
+
     # Soft delete n2
     n2_id = n2[0].id
     d_one = await client.delete(f"/api/v1/notifications/{n2_id}", headers=headers)
