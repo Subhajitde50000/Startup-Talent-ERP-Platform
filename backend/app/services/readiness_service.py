@@ -52,7 +52,7 @@ from app.models.readiness import (
     StartupReadiness,
 )
 from app.models.startup import StartupProfile, StartupStage
-from app.models.user import User
+from app.models.user import AccountStatus, User, UserRole, UserRoleRow
 from app.schemas.readiness import (
     ReadinessBoard,
     ReadinessCriterionRead,
@@ -62,6 +62,7 @@ from app.schemas.readiness import (
     ReadinessUpdate,
 )
 from app.services import activity_service, audit_service, organization_service
+from app.services.notification_service import notify
 from app.services.rate_limiter import rate_limiter
 
 # Viewer role is deliberately excluded from startup-side writes.
@@ -780,6 +781,34 @@ async def submit(
     state.signed_off_by = None
     state.signed_off_at = None
     await _recompute_score(db, org.id)
+    admin_ids = list(
+        (
+            await db.execute(
+                select(UserRoleRow.user_id)
+                .join(User, User.id == UserRoleRow.user_id)
+                .where(
+                    UserRoleRow.role == UserRole.admin,
+                    UserRoleRow.revoked_at.is_(None),
+                    User.status == AccountStatus.active,
+                    User.deleted_at.is_(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if admin_ids:
+        await notify(
+            db,
+            "readiness_submitted",
+            user_ids=admin_ids,
+            org_id=None,
+            role=UserRole.admin,
+            context={"org_name": org.name},
+            action_url="/admin/dashboard",
+            entity_type="readiness",
+            entity_id=str(org_id),
+        )
     await db.commit()
     await db.refresh(state)
     name = (
@@ -849,6 +878,17 @@ async def sign_off(
         before={"status": before, "criterion_id": criterion.id},
         after={"status": state.status, "criterion_id": criterion.id},
     )
+    await notify(
+        db,
+        "readiness_signed_off",
+        org_id=org_id,
+        org_roles=[OrgRole.owner, OrgRole.admin],
+        role=UserRole.startup,
+        context={"org_name": org.name},
+        action_url="/startup/readiness",
+        entity_type="readiness",
+        entity_id=str(state.id),
+    )
     await db.commit()
     await db.refresh(state)
     name = (
@@ -895,6 +935,17 @@ async def reject(
         reason=payload.reason,
         before={"status": before, "criterion_id": criterion.id},
         after={"status": state.status, "criterion_id": criterion.id},
+    )
+    await notify(
+        db,
+        "readiness_rejected",
+        org_id=org_id,
+        org_roles=[OrgRole.owner, OrgRole.admin],
+        role=UserRole.startup,
+        context={"org_name": org.name},
+        action_url="/startup/readiness",
+        entity_type="readiness",
+        entity_id=str(state.id),
     )
     await db.commit()
     await db.refresh(state)

@@ -5,7 +5,7 @@ Covers BUILD_PLAN Step 2 parts 1-12 (admin auth deferred to Step 15a).
 
 import logging
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import BackgroundTasks
 from sqlalchemy import select
@@ -42,7 +42,7 @@ from app.models.auth import (
 )
 from app.models.fraud import AlertType
 from app.models.moderation import SeverityLevel
-from app.models.user import AccountStatus, ReviewState, User, UserRoleRow
+from app.models.user import AccountStatus, ReviewState, User, UserRole, UserRoleRow
 from app.schemas.auth import (
     SELF_REGISTER_ROLES,
     AddRoleRequest,
@@ -58,7 +58,7 @@ from app.schemas.auth import (
     TokenResponse,
     VerifyEmailRequest,
 )
-from app.services import email_service, security_alert_service
+from app.services import email_service, notification_service, security_alert_service
 from app.services.rate_limiter import rate_limiter
 
 logger = logging.getLogger("forma.auth")
@@ -103,6 +103,18 @@ async def _get_active_roles(db: AsyncSession, user_id: UUID) -> list[UserRoleRow
         select(UserRoleRow).where(UserRoleRow.user_id == user_id, UserRoleRow.revoked_at.is_(None))
     )
     return list(result.scalars().all())
+
+
+async def _get_primary_role(db: AsyncSession, user_id: UUID) -> UserRole | None:
+    roles = await _get_active_roles(db, user_id)
+    primary = next((r for r in roles if r.is_primary), None) or (roles[0] if roles else None)
+    return primary.role if primary is not None else None
+
+
+def _security_action_url(role: UserRole | None) -> str:
+    if role is not None:
+        return f"/{role.value}/settings"
+    return "/login"
 
 
 async def _is_active_admin(db: AsyncSession, user_id: UUID) -> bool:
@@ -327,10 +339,22 @@ async def login(
         user.password_hash = hash_password(payload.password)
 
     user.last_active_at = _now()
-    _, raw_refresh = await _create_session(db, user=user, user_agent=user_agent, ip=ip)
+    session, raw_refresh = await _create_session(db, user=user, user_agent=user_agent, ip=ip)
     await _record_attempt(
         db, email=email, user_id=user.id, ip=ip, user_agent=user_agent, succeeded=True
     )
+    if user.status == AccountStatus.active:
+        primary_role = await _get_primary_role(db, user.id)
+        await notification_service.notify(
+            db,
+            "account_new_signin",
+            user_ids=[user.id],
+            role=primary_role,
+            action_url=_security_action_url(primary_role),
+            entity_type="auth_session",
+            entity_id=str(session.id),
+            dedupe_key=f"account_new_signin:{session.id}",
+        )
     await db.commit()
     access = create_access_token(user.id)
     return _token_response(access, raw_refresh)
@@ -584,6 +608,18 @@ async def reset_password(db: AsyncSession, payload: ResetPasswordRequest) -> Non
     for session in sessions.scalars().all():
         session.revoked_at = _now()
         session.revoked_reason = "password_reset"
+    if user.status == AccountStatus.active:
+        primary_role = await _get_primary_role(db, user.id)
+        await notification_service.notify(
+            db,
+            "password_changed",
+            user_ids=[user.id],
+            role=primary_role,
+            action_url=_security_action_url(primary_role),
+            entity_type="user",
+            entity_id=str(user.id),
+            dedupe_key=f"password_changed:{user.id}:{uuid4()}",
+        )
     await db.commit()
 
 
@@ -597,6 +633,18 @@ async def change_password(db: AsyncSession, *, user: User, payload: ChangePasswo
     for session in sessions.scalars().all():
         session.revoked_at = _now()
         session.revoked_reason = "password_change"
+    if user.status == AccountStatus.active:
+        primary_role = await _get_primary_role(db, user.id)
+        await notification_service.notify(
+            db,
+            "password_changed",
+            user_ids=[user.id],
+            role=primary_role,
+            action_url=_security_action_url(primary_role),
+            entity_type="user",
+            entity_id=str(user.id),
+            dedupe_key=f"password_changed:{user.id}:{uuid4()}",
+        )
     await db.commit()
 
 
@@ -621,6 +669,18 @@ async def change_email(
     # To keep Step 2 self-contained, the email is updated immediately after
     # a fresh verification code is sent and the old address is cleared.
     # NOTE: full change-email confirmation flow is completed in Step 3.
+    if user.status == AccountStatus.active:
+        primary_role = await _get_primary_role(db, user.id)
+        await notification_service.notify(
+            db,
+            "email_changed",
+            user_ids=[user.id],
+            role=primary_role,
+            action_url=_security_action_url(primary_role),
+            entity_type="user",
+            entity_id=str(user.id),
+            dedupe_key=f"email_changed:{user.id}:{uuid4()}",
+        )
     user.primary_email = new_email
     user.email_verified_at = None
     if user.status == AccountStatus.active:

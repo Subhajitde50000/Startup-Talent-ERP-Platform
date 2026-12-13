@@ -434,7 +434,7 @@ Already done in Step 3: team directory, members and invites, startup organizatio
 - [ ] B: notification settings wired for startup, mentor, investor, employer, job seeker, admin
 
 ### 12g Wire events from steps already built
-- [ ] A: status_notification_service replaced by notify(); invite, team, task, milestone, readiness and security events moved to templates
+- [x] A: status_notification_service replaced by notify(); invite, team, task, milestone, readiness and security events moved to templates
 
 ### 12h Digests and grouping
 - [ ] A: daily/weekly digest, grouping of similar events

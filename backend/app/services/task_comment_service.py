@@ -35,7 +35,7 @@ from app.models.activity import ActivityEventType
 from app.models.organization import OrgRole
 from app.models.task import Task
 from app.models.task_comment import TaskComment
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.schemas.task_comment import (
     TaskCommentCreate,
     TaskCommentPage,
@@ -43,6 +43,7 @@ from app.schemas.task_comment import (
     TaskCommentUpdate,
 )
 from app.services import activity_service, organization_service
+from app.services.notification_service import notify
 from app.services.rate_limiter import rate_limiter
 
 _WRITE_ROLES = frozenset({OrgRole.owner, OrgRole.admin, OrgRole.member})
@@ -198,6 +199,29 @@ async def create_comment(
         summary=f'{_display(user)} commented on "{task.title}": {_preview(payload.body)}',
         data={"task_id": str(task.id), "comment_id": None},
     )
+    await db.flush()
+
+    recipient_ids = {
+        uid for uid in (task.assignee_id, task.created_by) if uid is not None and uid != user.id
+    }
+    if recipient_ids:
+        await notify(
+            db,
+            "task_commented",
+            user_ids=recipient_ids,
+            org_id=org.id,
+            role=UserRole.startup,
+            context={
+                "task_title": task.title,
+                "actor_name": _display(user),
+                "org_name": org.name,
+            },
+            action_url="/startup/tasks",
+            entity_type="task",
+            entity_id=str(task.id),
+            dedupe_key=f"task_commented:{task.id}:{row.id}",
+        )
+
     await db.commit()
     await db.refresh(row)
     return _read(row, user, user, member.role in _COMMENT_ADMIN_ROLES)
