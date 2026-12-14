@@ -29,9 +29,11 @@ Authorization is the mentorship's: a session is visible to the mentor on
 the row and to any active member of that startup. Everyone else gets 404.
 """
 
+import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 
+from fastapi import BackgroundTasks
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -54,7 +56,7 @@ from app.models.session import (
     SessionStatus,
 )
 from app.models.session_review import SessionReview
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.schemas.session import (
     SessionAttendeeRead,
     SessionCreate,
@@ -63,6 +65,10 @@ from app.schemas.session import (
     SessionReschedule,
 )
 from app.services import agreement_service, earning_service, mentorship_service, rate_limiter
+from app.services.notification_service import notify
+from app.workers.notification_worker import flush_email_outbox
+
+logger = logging.getLogger(__name__)
 
 # Statuses in which a session may still be changed.
 EDITABLE: frozenset[SessionStatus] = frozenset(
@@ -372,11 +378,16 @@ async def _sync_mentorship_times(db: AsyncSession, mentorship: Mentorship) -> No
 
 
 async def schedule(
-    db: AsyncSession, user: User, mentorship_id: uuid.UUID, payload: SessionCreate
+    db: AsyncSession,
+    user: User,
+    mentorship_id: uuid.UUID,
+    payload: SessionCreate,
+    *,
+    background_tasks: BackgroundTasks | None = None,
 ) -> SessionRead:
     await _enforce_write_limit(user)
     mentorship = await _load_mentorship(db, mentorship_id)
-    await _can_write(db, mentorship, user)
+    side = await _can_write(db, mentorship, user)
     _require_working_mentorship(mentorship)
     _validate_window(payload.scheduled_at, payload.duration_min)
 
@@ -468,7 +479,35 @@ async def schedule(
         db.add(SessionAttendee(session_id=row.id, user_id=uid, role=AttendeeRole.startup))
 
     await _sync_mentorship_times(db, mentorship)
+
+    should_flush_email = False
+    if side == "mentor":
+        start_utc = start if start.tzinfo is not None else start.replace(tzinfo=UTC)
+        scheduled_label = start_utc.astimezone(UTC).strftime("%d %b %Y, %H:%M UTC")
+        try:
+            async with db.begin_nested():
+                notifs = await notify(
+                    db,
+                    "session_scheduled",
+                    org_id=mentorship.startup_org_id,
+                    exclude_user_ids=[user.id],
+                    role=UserRole.startup,
+                    context={"scheduled_at": scheduled_label},
+                    action_url=f"/startup/sessions/{row.id}",
+                    entity_type="session",
+                    entity_id=str(row.id),
+                    dedupe_key=f"session_scheduled:{row.id}",
+                )
+                should_flush_email = bool(notifs)
+        except Exception:
+            logger.exception(
+                "Failed to send session_scheduled notification for session=%s",
+                row.id,
+            )
+
     await db.commit()
+    if background_tasks is not None and should_flush_email:
+        background_tasks.add_task(flush_email_outbox)
     await db.refresh(row)
     return await _as_read(db, row, mentorship, user)
 
