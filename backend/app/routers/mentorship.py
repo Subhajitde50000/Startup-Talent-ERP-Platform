@@ -138,10 +138,13 @@ async def update_mentorship(
 async def accept_mentorship(
     mentorship_id: uuid.UUID,
     payload: MentorshipStateChange,
+    background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> MentorshipRead:
-    return await mentorship_service.accept(db, user, mentorship_id, payload.note)
+    return await mentorship_service.accept(
+        db, user, mentorship_id, payload.note, background_tasks=background_tasks
+    )
 
 
 @router.post(

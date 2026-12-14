@@ -556,6 +556,7 @@ async def _transition(
     to: MentorshipStatus,
     side: str,
     note: str | None = None,
+    background_tasks: BackgroundTasks | None = None,
 ) -> MentorshipRead:
     """Shared guard for every transition: who, from what, to what."""
     await _enforce_action_limit(user)
@@ -580,13 +581,44 @@ async def _transition(
         row.ended_on = date.today()
     if note:
         row.terms = note
+
+    should_flush_email = False
+    if to is MentorshipStatus.active and MentorshipStatus.requested in allowed_from:
+        try:
+            async with db.begin_nested():
+                notifs = await notify(
+                    db,
+                    "mentor_request_accepted",
+                    org_id=row.startup_org_id,
+                    exclude_user_ids=[user.id],
+                    role=UserRole.startup,
+                    context={"mentor_name": user.display_name or user.primary_email},
+                    action_url=f"/startup/mentors/{row.id}",
+                    entity_type="mentorship",
+                    entity_id=str(row.id),
+                    dedupe_key=f"mentor_request_accepted:{row.id}",
+                )
+                should_flush_email = bool(notifs)
+        except Exception:
+            logger.exception(
+                "Failed to send mentor_request_accepted notification for mentorship=%s",
+                row.id,
+            )
+
     await db.commit()
+    if background_tasks is not None and should_flush_email:
+        background_tasks.add_task(flush_email_outbox)
     await db.refresh(row)
     return await _as_read(db, row, user)
 
 
 async def accept(
-    db: AsyncSession, user: User, mentorship_id: uuid.UUID, note: str | None
+    db: AsyncSession,
+    user: User,
+    mentorship_id: uuid.UUID,
+    note: str | None,
+    *,
+    background_tasks: BackgroundTasks | None = None,
 ) -> MentorshipRead:
     return await _transition(
         db,
@@ -596,6 +628,7 @@ async def accept(
         to=MentorshipStatus.active,
         side="mentor",
         note=note,
+        background_tasks=background_tasks,
     )
 
 
