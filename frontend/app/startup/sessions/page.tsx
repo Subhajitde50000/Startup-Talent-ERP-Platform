@@ -1,6 +1,6 @@
-'use client';
+﻿'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { api, ApiError } from '@/lib/api/client';
@@ -22,7 +22,7 @@ import {
   ToastProvider,
   useToast,
 } from '@/components/ui/index';
-import { SessionsPageSkeleton } from './loading';
+import Loading, { SessionsPageSkeleton } from './loading';
 
 type SessionItem = {
   id: string;
@@ -306,7 +306,7 @@ function SessionsContent() {
                   <StatCard
                     icon="runway"
                     label="Needs confirmation"
-                    value={scheduledCount > 0 ? scheduledCount : '—'}
+                    value={scheduledCount > 0 ? scheduledCount : undefined}
                     hint={
                       scheduledCount > 0
                         ? 'Accept or propose a new time'
@@ -318,7 +318,7 @@ function SessionsContent() {
                   <StatCard
                     icon="documents"
                     label="Past sessions"
-                    value={past.length > 0 ? past.length : '—'}
+                    value={past.length > 0 ? past.length : undefined}
                     hint={
                       past.length > 0
                         ? `${notesCount} with session notes`
@@ -739,7 +739,7 @@ function SessionsContent() {
 export default function StartupSessionsPage() {
   return (
     <ToastProvider>
-      <SessionsContent />
+      <Suspense fallback={<Loading />}>\r\n        <SessionsContent />\r\n      </Suspense>
     </ToastProvider>
   );
 }

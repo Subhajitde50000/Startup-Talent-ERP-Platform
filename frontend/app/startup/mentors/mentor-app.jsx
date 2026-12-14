@@ -1,9 +1,8 @@
-'use client';
+﻿'use client';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { StartupSidebar, Btn, Card, SubNavTabs } from '../../../components';
 import { api, ApiError } from '@/lib/api/client';
-import SessionReview from '@/components/session-review';
 import PublicMentorReviews from '@/components/public-mentor-reviews';
 import { StartupAgreementPanel } from '@/components/agreement-ui';
 import { Toast } from '@/components';
@@ -66,12 +65,12 @@ const mentors = [
   {
     id: 'rhea',
     name: 'Rhea Mukherjee',
-    headline: 'Go-to-market advisor · 2 exits',
+    headline: 'Go-to-market advisor Â· 2 exits',
     expertise: ['Go-to-market', 'Fundraising', 'SaaS'],
     industries: ['Fintech', 'B2B SaaS'],
     rating: '4.9',
     reviews: 28,
-    price: '₹3,000 / hour',
+    price: 'â‚¹3,000 / hour',
     next: 'Thu, Nov 12',
     sessions: 140,
     location: 'Kolkata, India',
@@ -81,12 +80,12 @@ const mentors = [
   {
     id: 'arjun',
     name: 'Arjun Mehta',
-    headline: 'Former CTO · 1 successful exit',
+    headline: 'Former CTO Â· 1 successful exit',
     expertise: ['Technology', 'Product', 'Hiring'],
     industries: ['SaaS', 'Marketplace'],
     rating: '4.8',
     reviews: 41,
-    price: '₹4,500 / hour',
+    price: 'â‚¹4,500 / hour',
     next: 'Fri, Nov 13',
     sessions: 215,
     location: 'Bengaluru, India',
@@ -96,7 +95,7 @@ const mentors = [
   {
     id: 'naina',
     name: 'Naina Roy',
-    headline: 'Finance operator · 12 startups advised',
+    headline: 'Finance operator Â· 12 startups advised',
     expertise: ['Finance', 'Fundraising', 'Operations'],
     industries: ['Fintech', 'Climate'],
     rating: '5.0',
@@ -126,7 +125,7 @@ const criteria = [
 // data until then.
 // Step 8a: the expertise facets the directory offers. The API matches these
 // exactly against mentor_profiles.expertise, so the list is the demo page's
-// original set — the ones the seeded mentors actually carry.
+// original set â€” the ones the seeded mentors actually carry.
 const EXPERTISE_OPTIONS = ['Fundraising', 'Product', 'Go-to-market', 'Finance', 'Hiring', 'Technology'];
 
 const READINESS_EDIT_ROLES = ['owner', 'admin', 'member'];
@@ -152,7 +151,7 @@ function SessionStatusChip({ status }) {
 const head = (title, sub, action, org = 'Acme Studio') => (
   <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
     <div>
-      <p className="text-sm text-[#4A5568]">{org} <span className="mx-2 text-[#B8955A]">·</span> Mentorship</p>
+      <p className="text-sm text-[#4A5568]">{org} <span className="mx-2 text-[#B8955A]">Â·</span> Mentorship</p>
       <h1 className="serif mt-1 text-[30px] font-semibold">{title}</h1>
       {sub && <p className="mt-1 text-sm text-[#4A5568]">{sub}</p>}
     </div>
@@ -310,7 +309,7 @@ function StartupSessionsBlock() {
               <div className="min-w-[180px] flex-1">
                 <b className="text-sm">{s.topic || 'Session'}</b>
                 <p className="mt-1 text-xs text-[#4A5568]">
-                  {mentor?.display_name || 'Mentor'} · {s.duration_min} minutes
+                  {mentor?.display_name || 'Mentor'} Â· {s.duration_min} minutes
                 </p>
                 <div className="mt-2">
                   <SessionStatusChip status={s.status} />
@@ -377,7 +376,7 @@ function StartupSessionsBlock() {
                 <tr key={s.id} className="border-b">
                   <td className="py-3">{formatInstant(s.scheduled_at)}</td>
                   <td>{mentorOf(s)?.display_name || 'Mentor'}</td>
-                  <td>{s.topic || '—'}</td>
+                  <td>{s.topic || 'â€”'}</td>
                   <td>{s.duration_min} min</td>
                   <td>{SESSION_STATUS_LABEL[s.status] || s.status}</td>
                   <td>
@@ -399,7 +398,7 @@ function StartupSessionsBlock() {
   );
 
   const body = () => {
-    if (phase === 'loading') return <LoadingBlock label="Loading your sessions…" rows={2} />;
+    if (phase === 'loading') return <LoadingBlock label="Loading your sessionsâ€¦" rows={2} />;
     if (phase === 'error') return <ErrorBlock message={loadError} onRetry={() => setReload(n => n + 1)} />;
     if (tab === 'Calendar') return renderUpcoming();
     return tab === 'Upcoming' ? renderUpcoming() : renderPast();
@@ -500,396 +499,7 @@ function StartupSessionsBlock() {
                 disabled={savingReschedule}
                 className="min-h-9 rounded-lg bg-ink px-4 text-xs font-semibold text-white hover:bg-[#1C2B42] disabled:opacity-60 transition"
               >
-                {savingReschedule ? 'Sending request…' : 'Send change request'}
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function StartupSessionDetailBlock({ sessionId }) {
-  const [session, setSession] = useState(null);
-  const [mentorship, setMentorship] = useState(null);
-  const [phase, setPhase] = useState('loading'); // loading|ready|error|notfound
-  const [loadError, setLoadError] = useState('');
-  const [tab, setTab] = useState('Notes');
-  const [toast, setToast] = useState('');
-  const [notes, setNotes] = useState('');
-  const [cancelOpen, setCancelOpen] = useState(false);
-  const [cancelReason, setCancelReason] = useState('');
-  const [cancelErr, setCancelErr] = useState('');
-
-  const [rescheduleOpen, setRescheduleOpen] = useState(false);
-  const [rescheduleDate, setRescheduleDate] = useState('');
-  const [rescheduleTime, setRescheduleTime] = useState('16:00');
-  const [rescheduleErr, setRescheduleErr] = useState('');
-  const [savingReschedule, setSavingReschedule] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-
-  const notify = (m) => {
-    setToast(m);
-    setTimeout(() => setToast(''), 2700);
-  };
-
-  useEffect(() => {
-    if (!sessionId) return undefined;
-    let alive = true;
-    (async () => {
-      setPhase('loading');
-      try {
-        const data = await api.sessions.get(sessionId);
-        if (!alive) return;
-        setSession(data);
-        if (data.scheduled_at) {
-          const dt = new Date(data.scheduled_at);
-          setRescheduleDate(dt.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }));
-          const timeStr = dt.toLocaleTimeString('en-GB', {
-            timeZone: 'Asia/Kolkata',
-            hour: '2-digit',
-            minute: '2-digit',
-          });
-          setRescheduleTime(timeStr);
-        }
-        try {
-          const m = await api.mentorships.get(data.mentorship_id);
-          if (alive) setMentorship(m);
-        } catch {
-          if (alive) setMentorship(null);
-        }
-        if (alive) setPhase('ready');
-      } catch (err) {
-        if (!alive) return;
-        if (err instanceof ApiError && err.status === 404) {
-          setPhase('notfound');
-          return;
-        }
-        setLoadError(err instanceof ApiError ? err.message : 'Could not load this session.');
-        setPhase('error');
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [sessionId]);
-
-  if (phase === 'loading') {
-    return <LoadingBlock label="Loading session…" rows={2} />;
-  }
-  if (phase === 'notfound') {
-    return (
-      <EmptyBlock title="Session not found" hint="It may have been removed, or you are not part of this mentorship.">
-        <Link href="/startup/sessions" className="rounded-lg bg-ink px-3 py-2 text-xs font-semibold text-white">
-          Back to sessions
-        </Link>
-      </EmptyBlock>
-    );
-  }
-  if (phase === 'error') {
-    return <ErrorBlock message={loadError} onRetry={() => window.location.reload()} />;
-  }
-
-  const mentor = mentorship?.mentor;
-  const isCancelled = session.status === 'cancelled';
-
-  const doConfirm = async () => {
-    setConfirming(true);
-    try {
-      const updated = await api.sessions.confirm(session.id);
-      setSession(updated);
-      notify('Session accepted and confirmed.');
-    } catch (err) {
-      notify(err instanceof ApiError ? err.message : 'Could not accept the session.');
-    } finally {
-      setConfirming(false);
-    }
-  };
-
-  const doReschedule = async () => {
-    setRescheduleErr('');
-    if (!rescheduleDate || !rescheduleTime) {
-      setRescheduleErr('Please pick a date and time.');
-      return;
-    }
-    const iso = new Date(`${rescheduleDate}T${rescheduleTime}:00+05:30`).toISOString();
-    setSavingReschedule(true);
-    try {
-      const updated = await api.sessions.reschedule(session.id, { scheduled_at: iso });
-      setSession(updated);
-      setRescheduleOpen(false);
-      notify('Change request submitted. Session moved to the new time.');
-    } catch (err) {
-      setRescheduleErr(err instanceof ApiError ? err.message : 'Could not change session time.');
-    } finally {
-      setSavingReschedule(false);
-    }
-  };
-
-  const doCancel = async () => {
-    setCancelErr('');
-    if (cancelReason.trim().length < 3) {
-      setCancelErr('Please give a reason of at least 3 characters.');
-      return;
-    }
-    try {
-      const updated = await api.sessions.cancel(session.id, { reason: cancelReason.trim() });
-      setSession(updated);
-      setCancelOpen(false);
-      notify('Session cancelled.');
-    } catch (err) {
-      setCancelErr(err instanceof ApiError ? err.message : 'Could not cancel the session.');
-    }
-  };
-
-  return (
-    <div>
-      {head(
-        session.topic || 'Session',
-        `${formatInstant(session.scheduled_at)} IST · ${session.duration_min} minutes · ${session.session_type || 'Session'}`,
-        <>
-          {session.status === 'confirmed' && (
-            <button
-              type="button"
-              onClick={() => {
-                if (!session.can_join) {
-                  notify('Join opens 10 minutes before the session.');
-                  return;
-                }
-                if (!session.meeting_url) {
-                  notify('No meeting link was added to this session.');
-                  return;
-                }
-                window.open(session.meeting_url, '_blank', 'noopener,noreferrer');
-              }}
-              className="min-h-10 rounded-lg bg-ink px-4 text-sm font-semibold text-white hover:bg-[#1C2B42]"
-            >
-              <Video className="mr-2 inline" size={15} /> Join session
-            </button>
-          )}
-          {session.status === 'scheduled' && (
-            <>
-              <button
-                type="button"
-                onClick={doConfirm}
-                disabled={confirming}
-                className="min-h-10 rounded-lg bg-ink px-4 text-sm font-semibold text-white hover:bg-[#1C2B42] disabled:opacity-60"
-              >
-                {confirming ? 'Accepting…' : 'Accept session'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setRescheduleOpen(true)}
-                className="min-h-10 rounded-lg border border-[#E5E1D8] bg-white px-3 text-sm font-semibold text-[#0F1B2D] hover:bg-[#FAF8F4]"
-              >
-                Request change
-              </button>
-            </>
-          )}
-          {!isCancelled && session.status !== 'completed' && (
-            <button
-              type="button"
-              onClick={() => setCancelOpen(true)}
-              className="min-h-10 rounded-lg border border-[#E5E1D8] bg-white px-3 text-sm font-semibold text-[#4A5568] hover:text-[#0F1B2D]"
-            >
-              {session.status === 'scheduled' ? 'Decline' : 'Cancel'}
-            </button>
-          )}
-        </>
-      )}
-      {toast && <Toast message={toast} />}
-
-      <SessionReview session={session} />
-
-      {isCancelled && (
-        <div className="mb-4 rounded-lg border border-[#F1C6C1] bg-[#FEF3F2] p-3 text-xs text-[#7A271A]">
-          This session was cancelled{session.cancelled_reason ? `: ${session.cancelled_reason}` : '.'}
-        </div>
-      )}
-
-      <div className="mb-5 flex gap-2">
-        {['Notes', 'Summary'].map(x => (
-          <button
-            key={x}
-            type="button"
-            onClick={() => setTab(x)}
-            className={`min-h-10 rounded-lg px-4 text-xs ${tab === x ? 'bg-ink text-white' : 'border border-[#E5E1D8] bg-white'}`}
-          >
-            {x}
-          </button>
-        ))}
-      </div>
-
-      <div className="grid items-start gap-5 xl:grid-cols-3">
-        <div className="xl:col-span-2">
-          <Card title={tab}>
-            {tab === 'Notes' ? (
-              <>
-                <textarea
-                  value={notes}
-                  onChange={e => setNotes(e.target.value)}
-                  rows={10}
-                  placeholder="Capture decisions and action items…"
-                  className="w-full rounded-lg border border-[#E5E1D8] p-3 text-sm"
-                />
-                <p className="mt-3 text-xs text-[#4A5568]">
-                  Session notes are not stored yet — the notes API lands in a later step, so these
-                  stay on this page only.
-                </p>
-                {session.action_items.length > 0 && (
-                  <div className="mt-4 rounded-lg border border-[#E5E1D8] p-4">
-                    <h3 className="text-sm font-semibold">Action items from your mentor</h3>
-                    {session.action_items.map((item) => (
-                      <p key={item} className="mt-2 flex items-center gap-2 text-xs">
-                        <CheckCircle2 size={14} className="text-[#9A7A45]" />
-                        {item}
-                      </p>
-                    ))}
-                  </div>
-                )}
-              </>
-            ) : session.summary ? (
-              <p className="whitespace-pre-line text-sm text-[#4A5568]">{session.summary}</p>
-            ) : (
-              <EmptyBlock
-                title="No summary yet"
-                hint="Your mentor records the summary after the session; it will appear here."
-              />
-            )}
-          </Card>
-        </div>
-
-        <aside className="space-y-5">
-          <Card title="Session details">
-            <p className="text-xs"><b>Mentor:</b> {mentor?.display_name || 'Mentor'}</p>
-            <p className="mt-2 text-xs">
-              <b>Attendees:</b>{' '}
-              {session.attendees.map(a => a.display_name).join(', ') || 'none yet'}
-            </p>
-            <p className="mt-2 text-xs"><b>Time zone:</b> Asia/Kolkata</p>
-            <p className="mt-2 text-xs"><b>Status:</b> {SESSION_STATUS_LABEL[session.status] || session.status}</p>
-            <p className="mt-4 rounded-lg bg-[#F3EBDD] p-3 text-xs">
-              Recording is off unless both sides consent before starting.
-            </p>
-          </Card>
-          {mentorship && (
-            <Card title="Mentorship">
-              <p className="text-xs text-[#4A5568]">
-                {MENTORSHIP_STATUS_LABEL[mentorship.status] || mentorship.status}
-                {mentorship.cadence ? ` · ${mentorship.cadence}` : ''}
-              </p>
-              <Link
-                href={`/startup/mentors/${mentorship.id}`}
-                className="mt-3 inline-block text-xs font-semibold text-[#9A7A45]"
-              >
-                Open workspace <ArrowRight className="inline" size={12} />
-              </Link>
-            </Card>
-          )}
-        </aside>
-      </div>
-
-      {cancelOpen && (
-        <div className="fixed inset-0 z-40 grid place-items-center bg-[#0F1B2D]/45 p-4">
-          <section role="dialog" aria-modal="true" className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <h2 className="serif text-2xl font-semibold">
-              {session.status === 'scheduled' ? 'Decline session' : 'Cancel session'}
-            </h2>
-            <p className="mt-2 text-sm text-[#4A5568]">
-              Your mentor is notified. A reason is required.
-            </p>
-            <textarea
-              rows={3}
-              value={cancelReason}
-              onChange={e => setCancelReason(e.target.value)}
-              placeholder="Why is this session being declined/cancelled?"
-              className="mt-3 w-full rounded-lg border border-[#E5E1D8] p-3 text-sm"
-            />
-            {cancelErr && <FieldError>{cancelErr}</FieldError>}
-            <div className="mt-5 flex justify-end gap-2">
-              <button type="button" onClick={() => setCancelOpen(false)} className="min-h-10 px-4 text-sm font-semibold text-[#4A5568] hover:text-[#0F1B2D]">
-                Keep session
-              </button>
-              <button
-                type="button"
-                onClick={doCancel}
-                className="min-h-10 rounded-lg bg-[#B42318] px-4 text-sm font-semibold text-white hover:bg-[#912018]"
-              >
-                {session.status === 'scheduled' ? 'Decline session' : 'Cancel session'}
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
-
-      {rescheduleOpen && (
-        <div className="fixed inset-0 z-40 grid place-items-center bg-[#0F1B2D]/45 p-4">
-          <section
-            role="dialog"
-            aria-modal="true"
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-[#E5E1D8]">
-              <h2 className="serif text-xl font-semibold text-[#0F1B2D]">
-                Request Change to Session
-              </h2>
-              <button
-                type="button"
-                onClick={() => setRescheduleOpen(false)}
-                aria-label="Close"
-                className="text-[#4A5568] hover:text-[#0F1B2D]"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <p className="mt-3 text-xs text-[#5A6E85]">
-              Cannot make the scheduled time? Propose a new date and time. Your mentor will see the updated schedule and can accept or adjust.
-            </p>
-            <div className="mt-4 space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-[#0F1B2D]">
-                  New Date (Asia/Kolkata)
-                </label>
-                <input
-                  type="date"
-                  value={rescheduleDate}
-                  onChange={(e) => setRescheduleDate(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[#E5E1D8] p-2 text-xs font-medium text-[#0F1B2D] focus:border-[#0F1B2D] focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#0F1B2D]">
-                  New Time
-                </label>
-                <input
-                  type="time"
-                  value={rescheduleTime}
-                  onChange={(e) => setRescheduleTime(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[#E5E1D8] p-2 text-xs font-medium text-[#0F1B2D] focus:border-[#0F1B2D] focus:outline-none"
-                />
-              </div>
-            </div>
-            {rescheduleErr && (
-              <div className="mt-3 rounded-lg bg-[#FEE4E2] p-2.5 text-xs text-[#B42318]">
-                {rescheduleErr}
-              </div>
-            )}
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setRescheduleOpen(false)}
-                className="min-h-9 px-3 text-xs font-semibold text-[#4A5568] hover:text-[#0F1B2D]"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={doReschedule}
-                disabled={savingReschedule}
-                className="min-h-9 rounded-lg bg-ink px-4 text-xs font-semibold text-white hover:bg-[#1C2B42] disabled:opacity-60 transition"
-              >
-                {savingReschedule ? 'Sending request…' : 'Send change request'}
+                {savingReschedule ? 'Sending requestâ€¦' : 'Send change request'}
               </button>
             </div>
           </section>
@@ -1215,7 +825,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
   }, [page, mentorReload, sort, expertise, industryTerm, debouncedQuery, verifiedOnly, price]);
 
   // The suggestions panel needs one of MY startups. A user with none simply
-  // gets no panel — not an empty one pretending a match ran.
+  // gets no panel â€” not an empty one pretending a match ran.
   useEffect(() => {
     if (page !== 'find') return undefined;
     let alive = true;
@@ -1263,7 +873,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
   }, [page, mentorReload]);
 
   /**
-   * "See matches" — the only write-free action the directory owns. Refetches
+   * "See matches" â€” the only write-free action the directory owns. Refetches
    * the ranked list and mirrors it into the banner state, then renders the
    * server's own match_reasons. No count is invented: if the list is empty the
    * dialog says so.
@@ -1300,7 +910,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
         setProfilePhase('ready');
       } catch (err) {
         if (!alive) return;
-        // 404 covers both "no such mentor" and "hidden by profile_public" —
+        // 404 covers both "no such mentor" and "hidden by profile_public" â€”
         // the API does not distinguish them, so neither do we.
         if (err instanceof ApiError && err.status === 404) {
           setProfilePhase('notfound');
@@ -1582,7 +1192,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
 
   /**
    * The server already filtered, so this is only the "nothing matched these
-   * filters" guard — it must not re-filter, or the count and the cards could
+   * filters" guard â€” it must not re-filter, or the count and the cards could
    * disagree with the API.
    */
   const visibleMentors = directory;
@@ -1593,7 +1203,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
   // Step 8a: a real mentor card. `m` is a MentorDirectoryItem (optionally a
   // MentorSuggestionItem, which adds match_reasons).
   // Deliberately ABSENT: the review count (8i has no table yet) and the next
-  // free slot (8c has no availability table) — both are hidden rather than
+  // free slot (8c has no availability table) â€” both are hidden rather than
   // filled with plausible-looking numbers.
   const mentorCard = (m) => (
     <article key={m.handle} className="rounded-xl border border-[#E5E1D8] bg-white p-5 transition hover:border-[#A0A7B4]">
@@ -1617,7 +1227,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                 <Star className="mr-1 inline fill-[#B8955A] text-[#B8955A]" size={13} />
                 {m.rating}
                 <span className="text-[#4A5568]">
-                  {m.sessions_completed > 0 ? ` · ${m.sessions_completed} sessions` : ''}
+                  {m.sessions_completed > 0 ? ` Â· ${m.sessions_completed} sessions` : ''}
                 </span>
               </>
             ) : (
@@ -1635,7 +1245,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
           server-computed reasons; the plain directory has none, so the line
           is omitted rather than filled with invented copy. */}
       {(m.match_reasons || []).length > 0 && (
-        <p className="mt-3 text-xs leading-5 text-[#4A5568]">{m.match_reasons.join(' · ')}</p>
+        <p className="mt-3 text-xs leading-5 text-[#4A5568]">{m.match_reasons.join(' Â· ')}</p>
       )}
       <div className="mt-3 flex flex-wrap gap-1.5">
         {(m.expertise || []).map(t => (
@@ -1695,13 +1305,13 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
             <input placeholder="Search workspace" className="h-10 w-64 rounded-lg border border-[#E5E1D8] bg-white pl-9 text-sm" />
           </div>
           <Link href="/startup/dashboard" className="text-sm font-semibold sm:hidden">
-            ← Dashboard
+            â† Dashboard
           </Link>
         </div>
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => notify('You’re all caught up.')}
+            onClick={() => notify('Youâ€™re all caught up.')}
             aria-label="Notifications"
             className="relative grid h-10 w-10 place-items-center"
           >
@@ -1778,8 +1388,8 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
           const dueTasks = overviewTasks.filter(t => t.status === 'todo' || t.status === 'in_progress');
 
           const readinessSummary = readiness?.summary;
-          const readinessSignedOff = readinessSummary ? readinessSummary.criteria_signed_off : '—';
-          const readinessTotal = readinessSummary ? readinessSummary.criteria_total : '—';
+          const readinessSignedOff = readinessSummary ? readinessSummary.criteria_signed_off : 'â€”';
+          const readinessTotal = readinessSummary ? readinessSummary.criteria_total : 'â€”';
           const readinessPct = readinessSummary ? readinessSummary.readiness_pct : 0;
           const readinessItems = readiness?.items || [];
 
@@ -1839,7 +1449,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                                 <span className="ml-1.5 rounded-full bg-[#E7F3EC] px-2 py-0.5 text-[10px] font-medium text-[#286749]">Active</span>
                               </h3>
                               <p className="mt-1 text-xs text-[#4A5568]">
-                                {m.cadence || 'Flexible cadence'}{m.goal ? ` · ${m.goal}` : ''}
+                                {m.cadence || 'Flexible cadence'}{m.goal ? ` Â· ${m.goal}` : ''}
                               </p>
                               {m.next_session_at ? (
                                 <p className="mt-1 text-xs text-[#4A5568]">
@@ -1884,7 +1494,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                     )}
                     {readinessSummary?.is_ready && (
                       <div className="mt-4 rounded-lg bg-[#F3EBDD] p-4 text-sm font-semibold text-[#806236]">
-                        <ShieldCheck className="mr-2 inline" size={17} />Investment Ready · Make your profile visible to investors
+                        <ShieldCheck className="mr-2 inline" size={17} />Investment Ready Â· Make your profile visible to investors
                       </div>
                     )}
                   </Card>
@@ -1923,12 +1533,12 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                     {nextSession ? (
                       <>
                         <p className="text-xs text-[#4A5568]">
-                          {new Date(nextSession.scheduled_at).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })} · {new Date(nextSession.scheduled_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+                          {new Date(nextSession.scheduled_at).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })} Â· {new Date(nextSession.scheduled_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
                         </p>
                         <h3 className="mt-2 font-semibold">{nextSession.topic || 'Mentoring Session'}</h3>
                         <p className="mt-1 text-xs text-[#4A5568]">
                           {nextSession.duration_min} minutes
-                          {nextSession.attendees?.length ? ` · ${nextSession.attendees.map(a => a.display_name).join(', ')}` : ''}
+                          {nextSession.attendees?.length ? ` Â· ${nextSession.attendees.map(a => a.display_name).join(', ')}` : ''}
                         </p>
                         <div className="mt-4 flex gap-2">
                           {nextSession.meeting_url ? (
@@ -2033,13 +1643,13 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                       className="rounded-full border border-[#E7D4B0] bg-white px-3 py-1 text-xs font-semibold"
                     >
                       {s.display_name}
-                      {s.match_reasons?.length ? <span className="ml-1 font-normal text-[#4A5568]">· {s.match_reasons[0]}</span> : null}
+                      {s.match_reasons?.length ? <span className="ml-1 font-normal text-[#4A5568]">Â· {s.match_reasons[0]}</span> : null}
                     </Link>
                   ))}
                 </div>
                 {suggestions[0]?.match_reasons?.length ? null : (
                   <p className="mt-2 text-[11px] text-[#4A5568]">
-                    No specific matches yet — these are mentors open to requests.
+                    No specific matches yet â€” these are mentors open to requests.
                   </p>
                 )}
               </div>
@@ -2071,7 +1681,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                   <input
                     value={industry}
                     onChange={e => setIndustry(e.target.value)}
-                    placeholder="Fintech, SaaS…"
+                    placeholder="Fintech, SaaSâ€¦"
                     className="mt-2 h-10 w-full rounded-lg border border-[#E5E1D8] px-3"
                   />
                 </label>
@@ -2089,8 +1699,8 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                   >
                     <option value="any">Any price</option>
                     <option value="free">Free / pro bono</option>
-                    <option value="3000">Under ₹3,000 / hour</option>
-                    <option value="6000">Under ₹6,000 / hour</option>
+                    <option value="3000">Under â‚¹3,000 / hour</option>
+                    <option value="6000">Under â‚¹6,000 / hour</option>
                   </select>
                 </label>
                 <label className="mt-4 flex gap-2 text-xs">
@@ -2126,7 +1736,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                         setDebouncedQuery(searchQuery.trim());
                       }
                     }}
-                    placeholder="Search mentors by name, headline, bio, or skills…"
+                    placeholder="Search mentors by name, headline, bio, or skillsâ€¦"
                     aria-label="Search mentors"
                     className="h-11 w-full rounded-xl border border-[#E5E1D8] bg-white pl-10 pr-10 text-sm placeholder-[#94A3B8] shadow-sm transition-colors focus:border-[#B8955A] focus:outline-none focus:ring-1 focus:ring-[#B8955A]"
                   />
@@ -2148,7 +1758,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#4A5568]">
                   <span>
                     {findPhase === 'loading'
-                      ? 'Loading mentors…'
+                      ? 'Loading mentorsâ€¦'
                       : findPhase === 'error'
                       ? 'Mentors unavailable'
                       : debouncedQuery
@@ -2176,7 +1786,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                     {[0, 1].map(i => (
                       <div key={i} className="h-40 animate-pulse rounded-xl bg-[#F4F1EA]" />
                     ))}
-                    <span className="sr-only">Loading mentors…</span>
+                    <span className="sr-only">Loading mentorsâ€¦</span>
                   </div>
                 )}
                 {findPhase === 'error' && (
@@ -2234,7 +1844,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
               <div className="mb-6 space-y-3" aria-busy="true" role="status">
                 <div className="h-4 w-40 animate-pulse rounded bg-[#F4F1EA]" />
                 <div className="h-9 w-72 animate-pulse rounded bg-[#F4F1EA]" />
-                <span className="sr-only">Loading mentor…</span>
+                <span className="sr-only">Loading mentorâ€¦</span>
               </div>
             )}
             {profilePhase === 'loading' && (
@@ -2246,7 +1856,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
 
             {profilePhase === 'notfound' && (
               <>
-                {head('Mentor not found', 'This profile is not available.', <Link href="/startup/mentors/find" className="text-sm text-[#9A7A45]">← Back to mentors</Link>)}
+                {head('Mentor not found', 'This profile is not available.', <Link href="/startup/mentors/find" className="text-sm text-[#9A7A45]">â† Back to mentors</Link>)}
                 <div className="rounded-xl border border-[#E5E1D8] bg-white p-8 text-center text-sm text-[#4A5568]" role="status">
                   This mentor may no longer be listed, or their profile is not public.
                 </div>
@@ -2255,7 +1865,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
 
             {profilePhase === 'error' && (
               <>
-                {head('Mentor unavailable', 'We could not load this profile.', <Link href="/startup/mentors/find" className="text-sm text-[#9A7A45]">← Back to mentors</Link>)}
+                {head('Mentor unavailable', 'We could not load this profile.', <Link href="/startup/mentors/find" className="text-sm text-[#9A7A45]">â† Back to mentors</Link>)}
                 <div className="rounded-xl border border-[#E5E1D8] bg-white p-8 text-center" role="alert">
                   <p className="text-sm text-[#4A5568]">{profileError}</p>
                   <button type="button" onClick={() => setMentorReload(n => n + 1)} className="mt-3 min-h-9 rounded-lg bg-ink px-4 text-sm font-semibold text-white">
@@ -2271,7 +1881,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                   profile.display_name,
                   profile.headline,
                   <Link href="/startup/mentors/find" className="text-sm text-[#9A7A45]">
-                    ← Back to mentors
+                    â† Back to mentors
                   </Link>
                 )}
                 <div className="grid items-start gap-5 xl:grid-cols-3">
@@ -2297,7 +1907,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                                 <MapPin className="mr-1 inline" size={12} />{profile.location}
                               </>
                             )}
-                            {profile.location && profile.languages?.length ? ' · ' : null}
+                            {profile.location && profile.languages?.length ? ' Â· ' : null}
                             {profile.languages?.join(', ')}
                           </p>
                           <p className="mt-2 text-xs">
@@ -2305,7 +1915,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                               <>
                                 <Star className="mr-1 inline fill-[#B8955A] text-[#B8955A]" size={13} />
                                 {profile.rating}
-                                {profile.sessions_completed > 0 ? ` · ${profile.sessions_completed} sessions delivered` : ''}
+                                {profile.sessions_completed > 0 ? ` Â· ${profile.sessions_completed} sessions delivered` : ''}
                               </>
                             ) : (
                               <span className="text-[#4A5568]">Not yet rated</span>
@@ -2350,7 +1960,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                     </Card>
 
                     <Card title="Reviews">
-                      <p className="text-sm">{profile.rating != null ? `${profile.rating} average · ${profile.reviews_count} public reviews` : `Average available after three public reviews · ${profile.reviews_count || 0} public reviews`}</p>
+                      <p className="text-sm">{profile.rating != null ? `${profile.rating} average Â· ${profile.reviews_count} public reviews` : `Average available after three public reviews Â· ${profile.reviews_count || 0} public reviews`}</p>
                       <PublicMentorReviews handle={profile.handle} />
                     </Card>
                   </div>
@@ -2458,11 +2068,11 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                     )}
                     <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-[#7B8CA3]">
                       {m.cadence && <span>Cadence: {m.cadence}</span>}
-                      {m.cadence && <span>·</span>}
+                      {m.cadence && <span>Â·</span>}
                       <span>Requested on {formatDate(m.created_at)}</span>
                       {m.needs && m.needs.length > 0 && (
                         <>
-                          <span>·</span>
+                          <span>Â·</span>
                           <span>Needs: {m.needs.slice(0, 3).join(', ')}</span>
                         </>
                       )}
@@ -2484,7 +2094,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                       onClick={() => handleWithdraw(m.id)}
                       className="text-xs font-semibold text-[#B42318] hover:underline disabled:opacity-50"
                     >
-                      {isWithdrawing ? 'Withdrawing…' : 'Withdraw'}
+                      {isWithdrawing ? 'Withdrawingâ€¦' : 'Withdraw'}
                     </button>
                   )}
                 </div>
@@ -2533,7 +2143,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                     {[0, 1].map(i => (
                       <div key={i} className="h-24 animate-pulse rounded-xl bg-[#F4F1EA]" />
                     ))}
-                    <span className="sr-only">Loading mentorship requests…</span>
+                    <span className="sr-only">Loading mentorship requestsâ€¦</span>
                   </div>
                 )}
                 {requestsPhase === 'error' && (
@@ -2648,8 +2258,8 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
           const m = workspaceMentorship;
           const mentorName = m.mentor?.display_name || 'Mentor';
           const mentorInitials = m.mentor?.avatar_initials || mentorName.slice(0, 2).toUpperCase();
-          const startedLabel = m.started_on ? ` · Started ${formatDate(m.started_on)}` : '';
-          const cadenceLabel = m.cadence ? ` · ${m.cadence}` : '';
+          const startedLabel = m.started_on ? ` Â· Started ${formatDate(m.started_on)}` : '';
+          const cadenceLabel = m.cadence ? ` Â· ${m.cadence}` : '';
           const statusText = MENTORSHIP_STATUS_LABEL[m.status] || m.status;
 
           const upcoming = workspaceSessions
@@ -2657,8 +2267,8 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
             .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime());
           const nextSession = upcoming[0] || null;
 
-          const readinessSignedOff = readiness?.summary?.criteria_signed_off ?? '—';
-          const readinessTotal = readiness?.summary?.criteria_total ?? '—';
+          const readinessSignedOff = readiness?.summary?.criteria_signed_off ?? 'â€”';
+          const readinessTotal = readiness?.summary?.criteria_total ?? 'â€”';
 
           return (
             <>
@@ -2715,7 +2325,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                             {nextSession ? (
                               <>
                                 <b className="mt-1 block text-sm">
-                                  {new Date(nextSession.scheduled_at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} · {new Date(nextSession.scheduled_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+                                  {new Date(nextSession.scheduled_at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} Â· {new Date(nextSession.scheduled_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
                                 </b>
                                 <small className="text-xs text-[#4A5568]">{nextSession.topic || 'Mentoring Session'}</small>
                               </>
@@ -2723,7 +2333,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                               <>
                                 <b className="mt-1 block text-sm">No session scheduled</b>
                                 <Link href={`/startup/sessions?mentorship_id=${m.id}`} className="mt-1 inline-block text-xs text-[#9A7A45]">
-                                  Schedule session →
+                                  Schedule session â†’
                                 </Link>
                               </>
                             )}
@@ -2807,7 +2417,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                                 <div>
                                   <b className="text-xs font-semibold">{s.topic || 'Mentoring Session'}</b>
                                   <p className="text-[11px] text-[#4A5568]">
-                                    {new Date(s.scheduled_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · {s.duration_min} mins
+                                    {new Date(s.scheduled_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} Â· {s.duration_min} mins
                                   </p>
                                 </div>
                                 <div className="flex items-center gap-2">
@@ -2959,13 +2569,11 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
 
         {page === 'sessions' && <StartupSessionsBlock />}
 
-        {page === 'session' && <StartupSessionDetailBlock sessionId={id} />}
-
         {page === 'readiness' && (
           <>
             {head(
               'Investment readiness',
-              'Mentor-reviewed evidence for your startup’s readiness journey.',
+              'Mentor-reviewed evidence for your startupâ€™s readiness journey.',
               <Link href="/startup/mentors/find" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#E5E1D8] bg-white px-3 text-sm font-semibold">
                 Find a mentor
               </Link>
@@ -2976,7 +2584,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                 {[0, 1, 2].map(k => (
                   <div key={k} className="h-28 animate-pulse rounded-xl border border-[#E5E1D8] bg-white" />
                 ))}
-                <p className="text-xs text-[#4A5568]">Loading your readiness checklist…</p>
+                <p className="text-xs text-[#4A5568]">Loading your readiness checklistâ€¦</p>
               </div>
             )}
 
@@ -3108,7 +2716,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                                     onClick={() => saveEvidence(item)}
                                     className="rounded-lg bg-ink px-3 py-2 text-xs font-semibold text-white disabled:opacity-40"
                                   >
-                                    {readinessBusy ? 'Saving…' : 'Save evidence'}
+                                    {readinessBusy ? 'Savingâ€¦' : 'Save evidence'}
                                   </button>
                                   <button
                                     type="button"
@@ -3189,7 +2797,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
 
                             {item.status === 'signed_off' && (
                               <p className="mt-3 text-xs text-[#286749]">
-                                Signed off{signedOn ? ` · ${signedOn}` : ''}
+                                Signed off{signedOn ? ` Â· ${signedOn}` : ''}
                               </p>
                             )}
                           </Card>
@@ -3269,7 +2877,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                 'Agreement & payments',
                 'Review fees, terms and session invoices for this mentorship.',
                 <Link href={`/startup/mentors/${m.id}`} className="text-sm font-semibold text-[#9A7A45]">
-                  ← Back to Workspace
+                  â† Back to Workspace
                 </Link>
               )}
 
@@ -3370,7 +2978,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                 {modal === 'match'
                   ? 'Find your mentor match'
                   : modal === 'request'
-                  ? `Request mentorship${targetMentor?.display_name ? ` · ${targetMentor.display_name}` : ''}`
+                  ? `Request mentorship${targetMentor?.display_name ? ` Â· ${targetMentor.display_name}` : ''}`
                   : modal === 'book'
                   ? 'Book a mentor session'
                   : 'Book intro call'}
@@ -3383,7 +2991,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
             {modal === 'match' ? (
               <div className="space-y-4">
                 <p className="text-sm text-[#4A5568]">
-                  We rank mentors using your startup’s own profile — its stage, sector and what
+                  We rank mentors using your startupâ€™s own profile â€” its stage, sector and what
                   it needs help with. You choose whether to contact anyone.
                 </p>
                 {/* The demo dialog had "Top needs" and "Budget" pickers, but the
@@ -3393,11 +3001,11 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                     what actually drives the match. */}
                 {matchPhase === 'idle' && (
                   <p className="rounded-lg bg-[#FAF8F4] p-3 text-xs text-[#4A5568]">
-                    To change the inputs, update your startup’s stage and sector in your profile.
+                    To change the inputs, update your startupâ€™s stage and sector in your profile.
                   </p>
                 )}
                 {matchPhase === 'loading' && (
-                  <p className="text-sm text-[#4A5568]" role="status">Finding matches…</p>
+                  <p className="text-sm text-[#4A5568]" role="status">Finding matchesâ€¦</p>
                 )}
                 {matchPhase === 'no-org' && (
                   <p className="rounded-lg bg-[#FAF8F4] p-3 text-xs text-[#4A5568]" role="status">
@@ -3424,7 +3032,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                         </div>
                         <p className="mt-1 text-xs text-[#4A5568]">{m.headline}</p>
                         {m.match_reasons?.length ? (
-                          <p className="mt-1 text-[11px] text-[#9A7A45]">{m.match_reasons.join(' · ')}</p>
+                          <p className="mt-1 text-[11px] text-[#9A7A45]">{m.match_reasons.join(' Â· ')}</p>
                         ) : null}
                         <Link
                           href={`/startup/mentors/find/${m.handle}`}
@@ -3463,7 +3071,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                     rows={3}
                     value={requestGoal}
                     onChange={e => setRequestGoal(e.target.value)}
-                    placeholder="What outcome would you like to work toward? (10–500 characters)"
+                    placeholder="What outcome would you like to work toward? (10â€“500 characters)"
                     className="mt-2 w-full rounded-lg border border-[#E5E1D8] p-3 text-sm focus:border-[#B8955A] focus:outline-none"
                   />
                   <span className="mt-1 block text-right text-[11px] text-[#7B8CA3]">
@@ -3520,7 +3128,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                     disabled={requestSubmitting || requestGoal.trim().length < 10}
                     className="min-h-10 rounded-lg bg-ink px-4 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
                   >
-                    {requestSubmitting ? 'Sending request…' : 'Send request'}
+                    {requestSubmitting ? 'Sending requestâ€¦' : 'Send request'}
                   </button>
                 </div>
               </form>
@@ -3533,7 +3141,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                     minLength={20}
                     maxLength={500}
                     rows={4}
-                    placeholder="What outcome would you like to work toward? (20–500 characters)"
+                    placeholder="What outcome would you like to work toward? (20â€“500 characters)"
                     className="mt-2 w-full rounded-lg border border-[#E5E1D8] p-3 text-sm"
                   />
                 </label>
@@ -3595,7 +3203,7 @@ export default function MentorApp({ page = 'overview', id = 'rhea' }) {
                     ? matchPhase === 'ready'
                       ? 'Done'
                       : matchPhase === 'loading'
-                      ? 'Finding…'
+                      ? 'Findingâ€¦'
                       : 'See matches'
                     : modal === 'book'
                     ? 'Confirm booking'
