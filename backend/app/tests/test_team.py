@@ -925,3 +925,198 @@ async def test_audit_events_written(client: AsyncClient) -> None:
     ):
         assert expected in kinds, (expected, kinds)
     assert all(r.summary for r in rows), "every audit row needs a readable summary"
+
+
+# --- team join notifications ------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_accept_invite_notifies_startup_team_members_without_duplicates(
+    client: AsyncClient,
+) -> None:
+    from sqlalchemy import select
+
+    from app.models.notification import BackgroundJob, Notification
+    from app.tests.conftest import TestSessionFactory
+
+    owner = await _signup_verified(client, "owner-notif@example.com")
+    org = await _create_org(client, owner, name="Acme Rockets")
+    admin = await _add_member(client, owner, org["id"], "admin-notif@example.com", role="admin")
+    member = await _add_member(client, owner, org["id"], "member-notif@example.com", role="member")
+    viewer = await _add_member(client, owner, org["id"], "viewer-notif@example.com", role="viewer")
+
+    # Drain any earlier outbox jobs from setting up member/viewer before testing newbie.
+    from app.workers.notification_worker import process_pending_jobs
+
+    async with TestSessionFactory() as session:
+        await process_pending_jobs(session, limit=20)
+    email_service.clear_sent_emails()
+
+    # Invite a brand-new member and accept.
+    newbie = await _add_member(client, owner, org["id"], "newbie@example.com", role="member")
+
+    async with TestSessionFactory() as session:
+        rows = (
+            await session.execute(
+                select(Notification).where(
+                    Notification.org_id == uuid.UUID(org["id"]),
+                    Notification.entity_id == newbie["user_id"],
+                )
+            )
+        ).scalars().all()
+        jobs = (
+            await session.execute(
+                select(BackgroundJob).where(
+                    BackgroundJob.job_type == "send_notification_email",
+                )
+            )
+        ).scalars().all()
+
+    joined_notifs = [r for r in rows if r.event_key == "org_member_joined"]
+    accepted_notifs = [r for r in rows if r.event_key == "org_invite_accepted"]
+
+    # Non-managers (member, viewer) get org_member_joined.
+    assert {str(r.user_id) for r in joined_notifs} == {member["user_id"], viewer["user_id"]}
+    for r in joined_notifs:
+        assert r.action_url == "/startup/team"
+        assert r.title == "Newbie joined Acme Rockets"
+        assert r.detail == "Newbie joined Acme Rockets as member."
+        assert r.dedupe_key is not None
+        assert org["id"] in r.dedupe_key
+        assert newbie["user_id"] in r.dedupe_key
+
+    # Owners/admins get only org_invite_accepted, never org_member_joined.
+    owner_id = (await client.get("/api/v1/users/me", headers=owner["headers"])).json()["id"]
+    assert {str(r.user_id) for r in accepted_notifs} == {owner_id, admin["user_id"]}
+    assert not ({str(r.user_id) for r in joined_notifs} & {owner_id, admin["user_id"]})
+
+    # The new member is excluded from both notifications.
+    assert all(str(r.user_id) != newbie["user_id"] for r in rows)
+
+    # Email outbox jobs queued for the non-managers' org_member_joined notifications.
+    joined_email_users = {
+        j.payload["user_id"]
+        for j in jobs
+        if (j.payload or {}).get("event_key") == "org_member_joined"
+        and (j.payload or {}).get("context", {}).get("member_name") == "Newbie"
+    }
+    assert joined_email_users == {member["user_id"], viewer["user_id"]}
+
+    # Processing the outbox sends the rendered emails to member and viewer with /startup/team link.
+    email_service.clear_sent_emails()
+    async with TestSessionFactory() as session:
+        processed = await process_pending_jobs(session, limit=20)
+    assert processed >= 2
+    joined_emails = [
+        m for m in email_service.SENT_EMAILS if m["subject"] == "New team member in Acme Rockets"
+    ]
+    assert {m["to"] for m in joined_emails} == {
+        "member-notif@example.com",
+        "viewer-notif@example.com",
+    }
+    for m in joined_emails:
+        assert "Newbie has joined Acme Rockets as member on Forma." in m["body"]
+        assert "/startup/team" in m["body"]
+
+
+@pytest.mark.asyncio
+async def test_accept_invite_non_startup_org_does_not_send_org_member_joined(
+    client: AsyncClient,
+) -> None:
+    from sqlalchemy import select
+
+    from app.models.notification import Notification
+    from app.tests.conftest import TestSessionFactory
+
+    owner = await _signup_verified(client, "emp-owner@example.com", role="employer")
+    resp = await client.post(
+        "/api/v1/organizations",
+        json={"name": "Big Employer", "type": "employer"},
+        headers=owner["headers"],
+    )
+    assert resp.status_code == 201, resp.text
+    org = resp.json()
+
+    # Add an existing regular member, then add a second member.
+    inv1 = await client.post(
+        f"/api/v1/organizations/{org['id']}/invites",
+        json={"email": "emp-m1@example.com", "role": "member"},
+        headers=owner["headers"],
+    )
+    assert inv1.status_code == 201, inv1.text
+    m1 = await _signup_verified(client, "emp-m1@example.com", role="employer")
+    assert (
+        await client.post(f"/api/v1/invites/{inv1.json()['token']}/accept", headers=m1["headers"])
+    ).status_code == 200
+
+    inv2 = await client.post(
+        f"/api/v1/organizations/{org['id']}/invites",
+        json={"email": "emp-m2@example.com", "role": "member"},
+        headers=owner["headers"],
+    )
+    assert inv2.status_code == 201, inv2.text
+    m2 = await _signup_verified(client, "emp-m2@example.com", role="employer")
+    assert (
+        await client.post(f"/api/v1/invites/{inv2.json()['token']}/accept", headers=m2["headers"])
+    ).status_code == 200
+
+    async with TestSessionFactory() as session:
+        joined = (
+            await session.execute(
+                select(Notification).where(
+                    Notification.org_id == uuid.UUID(org["id"]),
+                    Notification.event_key == "org_member_joined",
+                )
+            )
+        ).scalars().all()
+    assert joined == []
+
+
+@pytest.mark.asyncio
+async def test_accept_invite_succeeds_if_org_member_joined_notify_fails(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services import organization_service
+
+    owner = await _signup_verified(client, "resilient-owner@example.com")
+    org = await _create_org(client, owner, name="Resilient Co")
+    await _add_member(client, owner, org["id"], "resilient-m1@example.com", role="member")
+
+    real_notify = organization_service.notify
+
+    async def _flaky_notify(db, event_key, **kwargs):
+        if event_key == "org_member_joined":
+            raise RuntimeError("simulated notification failure")
+        return await real_notify(db, event_key, **kwargs)
+
+    monkeypatch.setattr(organization_service, "notify", _flaky_notify)
+
+    new_member = await _add_member(
+        client, owner, org["id"], "resilient-m2@example.com", role="viewer"
+    )
+    listing = await _members(client, owner, org["id"])
+    assert any(m["user_id"] == new_member["user_id"] for m in listing["items"])
+
+
+@pytest.mark.asyncio
+async def test_accept_invite_schedules_email_outbox_flush(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi import BackgroundTasks
+
+    from app.workers.notification_worker import flush_email_outbox
+
+    scheduled: list[object] = []
+    real_add_task = BackgroundTasks.add_task
+
+    def _spy_add_task(self, func, *args, **kwargs):
+        scheduled.append(func)
+        return real_add_task(self, func, *args, **kwargs)
+
+    monkeypatch.setattr(BackgroundTasks, "add_task", _spy_add_task)
+
+    owner = await _signup_verified(client, "flush-owner@example.com")
+    org = await _create_org(client, owner, name="Flush Co")
+    await _add_member(client, owner, org["id"], "flush-member@example.com", role="member")
+
+    assert flush_email_outbox in scheduled

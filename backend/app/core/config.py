@@ -210,6 +210,10 @@ class Settings(BaseSettings):
     # Email
     EMAIL_PROVIDER: Literal["smtp", "resend", "console", "memory"] = "console"
     EMAIL_FROM: str = "Forma <no-reply@forma.example>"
+    EMAIL_REPLY_TO: str = ""
+    EMAIL_RATE_LIMIT_PER_USER_HOUR: int = Field(default=30, ge=1)
+    EMAIL_RATE_LIMIT_GLOBAL_HOUR: int = Field(default=1000, ge=1)
+    UNSUBSCRIBE_TOKEN_TTL_SECONDS: int = Field(default=2592000, ge=1)
     SMTP_HOST: str = "localhost"
     SMTP_PORT: int = 1025
     SMTP_USER: str = ""

@@ -14,7 +14,7 @@ export default function InvestorHeader({
   backLabel = '← Back',
 }) {
   const [profileOpen, setProfileOpen] = useState(false);
-  const { logout, user } = useAuth();
+  const { logout, user, isAuthenticated } = useAuth();
 
   const notify = (msg) => {
     if (onAction) onAction(msg);
@@ -74,7 +74,7 @@ export default function InvestorHeader({
           {liveIdentity ? 'Investor workspace' : '✓ Verified Investor'}
         </Link>
 
-        {!liveIdentity && <NotificationDropdown role="investor" />}
+        {isAuthenticated && <NotificationDropdown role="investor" />}
 
         <div className="relative">
           <button

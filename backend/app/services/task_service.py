@@ -26,6 +26,8 @@ never a global renumber, and never on an ordinary drag. Reads sort
 ``display_order, created_at, id`` for stable pagination.
 """
 
+import logging
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -39,17 +41,62 @@ from app.models.milestone import Milestone
 from app.models.organization import OrgRole
 from app.models.task import Task, TaskPriority, TaskStatus
 from app.models.task_label import TaskLabelLink
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.schemas.task import TaskCreate, TaskMove, TaskPage, TaskRead, TaskUpdate
 from app.services import (
     organization_service,
     readiness_service,
-    status_notification_service,
     task_label_service,
 )
+from app.services.notification_service import notify
+from app.workers.notification_worker import flush_email_outbox
 
 # Viewer role is deliberately excluded from writes (plan permission table).
 _WRITE_ROLES = frozenset({OrgRole.owner, OrgRole.admin, OrgRole.member})
+_TEAM_NOTIFY_ROLES = (OrgRole.owner, OrgRole.admin, OrgRole.member)
+logger = logging.getLogger("forma.tasks")
+
+
+async def _safe_notify(
+    db: AsyncSession,
+    event_key: str,
+    *,
+    user_ids: list[uuid.UUID] | tuple[uuid.UUID, ...] | set[uuid.UUID] | None = None,
+    org_id: uuid.UUID | None = None,
+    org_roles: tuple[OrgRole, ...] | None = None,
+    exclude_user_ids: set[uuid.UUID] | None = None,
+    context: dict[str, Any],
+    entity_id: uuid.UUID,
+    dedupe_key: str,
+    background_tasks: BackgroundTasks | None = None,
+) -> None:
+    """Dispatch a task notification after commit without breaking the main action on error."""
+    try:
+        await notify(
+            db,
+            event_key,
+            user_ids=user_ids,
+            org_id=org_id,
+            org_roles=org_roles,
+            exclude_user_ids=exclude_user_ids,
+            role=UserRole.startup,
+            context=context,
+            action_url="/startup/tasks",
+            entity_type="task",
+            entity_id=str(entity_id),
+            dedupe_key=dedupe_key,
+        )
+        await db.commit()
+        if background_tasks is not None:
+            background_tasks.add_task(flush_email_outbox)
+    except Exception:
+        await db.rollback()
+        logger.exception(
+            "Failed to dispatch %s notification for task=%s org=%s",
+            event_key,
+            entity_id,
+            org_id,
+        )
 
 # Whitelisted sort keys -> columns (the router narrows with Literal too).
 _SORT_COLUMNS: dict[str, InstrumentedAttribute] = {
@@ -229,45 +276,60 @@ async def create_task(
         db, org.id, user, roles=set(_WRITE_ROLES)
     )
     data = payload.model_dump(exclude_unset=True)
-    milestone_name: str | None = None
     if data.get("milestone_id") is not None:
         await _require_milestone(db, org.id, data["milestone_id"])
-        ms = await db.get(Milestone, data["milestone_id"])
-        if ms:
-            milestone_name = ms.name
-    assignee_name: str | None = None
     if data.get("assignee_id") is not None:
         await _require_assignee(db, org.id, data["assignee_id"])
-        u = await db.get(User, data["assignee_id"])
-        if u:
-            assignee_name = u.display_name or u.primary_email
     task = Task(org_id=org.id, created_by=user.id, **data)
     # New tasks start at the end of the "todo" column (server-controlled).
     task.display_order = await _max_order(db, org.id, TaskStatus.todo)
     db.add(task)
-    recipients = await status_notification_service.get_active_team_recipients(
-        db, org.id, category="tasks"
-    )
+    org_id_val = org.id
+    org_name = org.name
+    actor_id = user.id
+    actor_name = user.display_name or user.primary_email
+
     await db.commit()
     await db.refresh(task)
+    result = _read(task)
 
-    status_notification_service.queue_task_notification(
-        background_tasks,
-        recipients=recipients,
-        org_name=org.name,
-        actor_name=user.display_name or user.primary_email,
-        action="created",
-        task_title=task.title,
-        status=task.status.value,
-        priority=task.priority.value,
-        due_on=str(task.due_on) if task.due_on else None,
-        assignee_name=assignee_name,
-        milestone_name=milestone_name,
+    exclude_ids: set[uuid.UUID] = {actor_id}
+    if task.assignee_id is not None and task.assignee_id != actor_id:
+        await _safe_notify(
+            db,
+            "task_assigned",
+            user_ids=[task.assignee_id],
+            org_id=org_id_val,
+            context={
+                "task_title": result.title,
+                "actor_name": actor_name,
+                "org_name": org_name,
+            },
+            entity_id=result.id,
+            dedupe_key=f"task_assigned:{result.id}:{task.assignee_id}",
+            background_tasks=background_tasks,
+        )
+        exclude_ids.add(task.assignee_id)
+
+    await _safe_notify(
+        db,
+        "task_updated",
+        org_id=org_id_val,
+        org_roles=_TEAM_NOTIFY_ROLES,
+        exclude_user_ids=exclude_ids,
+        context={
+            "task_title": result.title,
+            "actor_name": actor_name,
+            "org_name": org_name,
+        },
+        entity_id=result.id,
+        dedupe_key=f"task_updated:{result.id}:created",
+        background_tasks=background_tasks,
     )
 
     # A task created this instant carries no labels (5d) — attach happens
     # through PUT /tasks/{id}/labels.
-    return _read(task)
+    return result
 
 
 async def list_tasks(
@@ -377,6 +439,7 @@ async def update_task(
         db, org.id, user, roles=set(_WRITE_ROLES)
     )
     row = await _get_task(db, org.id, task_id)
+    old_assignee_id = row.assignee_id
     data = payload.model_dump(exclude_unset=True)
     if "milestone_id" in data and data["milestone_id"] is not None:
         await _require_milestone(db, org.id, data["milestone_id"])
@@ -387,42 +450,60 @@ async def update_task(
         await readiness_service.require_readiness_ref(
             db, org.id, data["readiness_id"]
         )
+    changed = any(getattr(row, field) != value for field, value in data.items())
     for field, value in data.items():
         setattr(row, field, value)
 
-    assignee_name: str | None = None
-    if row.assignee_id:
-        u = await db.get(User, row.assignee_id)
-        if u:
-            assignee_name = u.display_name or u.primary_email
-    milestone_name: str | None = None
-    if row.milestone_id:
-        ms = await db.get(Milestone, row.milestone_id)
-        if ms:
-            milestone_name = ms.name
-    recipients = await status_notification_service.get_active_team_recipients(
-        db, org.id, category="tasks"
-    )
+    org_id_val = org.id
+    org_name = org.name
+    actor_id = user.id
+    actor_name = user.display_name or user.primary_email
 
     await db.commit()
     # Same post-commit refresh reason as the profile/milestone services.
     await db.refresh(row)
+    result = _read(row, await task_label_service.labels_for_task(db, row.id))
 
-    status_notification_service.queue_task_notification(
-        background_tasks,
-        recipients=recipients,
-        org_name=org.name,
-        actor_name=user.display_name or user.primary_email,
-        action="updated",
-        task_title=row.title,
-        status=row.status.value,
-        priority=row.priority.value,
-        due_on=str(row.due_on) if row.due_on else None,
-        assignee_name=assignee_name,
-        milestone_name=milestone_name,
-    )
+    if changed:
+        exclude_ids: set[uuid.UUID] = {actor_id}
+        if (
+            row.assignee_id is not None
+            and row.assignee_id != old_assignee_id
+            and row.assignee_id != actor_id
+        ):
+            await _safe_notify(
+                db,
+                "task_assigned",
+                user_ids=[row.assignee_id],
+                org_id=org_id_val,
+                context={
+                    "task_title": result.title,
+                    "actor_name": actor_name,
+                    "org_name": org_name,
+                },
+                entity_id=result.id,
+                dedupe_key=f"task_assigned:{result.id}:{row.assignee_id}:{uuid.uuid4()}",
+                background_tasks=background_tasks,
+            )
+            exclude_ids.add(row.assignee_id)
 
-    return _read(row, await task_label_service.labels_for_task(db, row.id))
+        await _safe_notify(
+            db,
+            "task_updated",
+            org_id=org_id_val,
+            org_roles=_TEAM_NOTIFY_ROLES,
+            exclude_user_ids=exclude_ids,
+            context={
+                "task_title": result.title,
+                "actor_name": actor_name,
+                "org_name": org_name,
+            },
+            entity_id=result.id,
+            dedupe_key=f"task_updated:{result.id}:update:{uuid.uuid4()}",
+            background_tasks=background_tasks,
+        )
+
+    return result
 
 
 async def move_task(
@@ -445,7 +526,6 @@ async def move_task(
     data = payload.model_dump(exclude_unset=True)
     status_value = data.get("status")
     new_status = status_value if status_value is not None else task.status
-    old_status = task.status
     before_id = data.get("before_id")
     after_id = data.get("after_id")
     side = "before" if before_id is not None else ("after" if after_id is not None else None)
@@ -494,28 +574,34 @@ async def move_task(
             db, org.id, new_status, exclude_id=task.id
         )
 
-    recipients = await status_notification_service.get_active_team_recipients(
-        db, org.id, category="tasks"
-    )
+    org_id_val = org.id
+    org_name = org.name
+    actor_id = user.id
+    actor_name = user.display_name or user.primary_email
+    moved = status_changed or anchor is not None
 
     await db.commit()
     await db.refresh(task)
+    result = _read(task, await task_label_service.labels_for_task(db, task.id))
 
-    if status_changed:
-        status_notification_service.queue_task_notification(
-            background_tasks,
-            recipients=recipients,
-            org_name=org.name,
-            actor_name=user.display_name or user.primary_email,
-            action="moved",
-            task_title=task.title,
-            status=task.status.value,
-            old_status=old_status.value,
-            priority=task.priority.value,
-            due_on=str(task.due_on) if task.due_on else None,
+    if moved:
+        await _safe_notify(
+            db,
+            "task_updated",
+            org_id=org_id_val,
+            org_roles=_TEAM_NOTIFY_ROLES,
+            exclude_user_ids={actor_id},
+            context={
+                "task_title": result.title,
+                "actor_name": actor_name,
+                "org_name": org_name,
+            },
+            entity_id=result.id,
+            dedupe_key=f"task_updated:{result.id}:move:{uuid.uuid4()}",
+            background_tasks=background_tasks,
         )
 
-    return _read(task, await task_label_service.labels_for_task(db, task.id))
+    return result
 
 
 async def delete_task(
@@ -531,18 +617,28 @@ async def delete_task(
         db, org.id, user, roles=set(_WRITE_ROLES)
     )
     row = await _get_task(db, org.id, task_id)
+    org_id_val = org.id
+    org_name = org.name
+    actor_id = user.id
+    actor_name = user.display_name or user.primary_email
+    task_id_val = row.id
     task_title = row.title
+
     row.deleted_at = datetime.now(UTC)
-    recipients = await status_notification_service.get_active_team_recipients(
-        db, org.id, category="tasks"
-    )
     await db.commit()
 
-    status_notification_service.queue_task_notification(
-        background_tasks,
-        recipients=recipients,
-        org_name=org.name,
-        actor_name=user.display_name or user.primary_email,
-        action="deleted",
-        task_title=task_title,
+    await _safe_notify(
+        db,
+        "task_updated",
+        org_id=org_id_val,
+        org_roles=_TEAM_NOTIFY_ROLES,
+        exclude_user_ids={actor_id},
+        context={
+            "task_title": task_title,
+            "actor_name": actor_name,
+            "org_name": org_name,
+        },
+        entity_id=task_id_val,
+        dedupe_key=f"task_updated:{task_id_val}:deleted",
+        background_tasks=background_tasks,
     )

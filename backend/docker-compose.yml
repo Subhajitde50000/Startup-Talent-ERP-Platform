@@ -21,5 +21,15 @@ services:
       - "1025:1025"
       - "8025:8025"
 
+  worker:
+    build: .
+    command: python -m app.workers.notification_worker
+    environment:
+      DATABASE_URL: postgresql+asyncpg://forma:forma@postgres:5432/forma
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      - postgres
+      - redis
+
 volumes:
   pgdata:

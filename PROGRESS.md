@@ -415,16 +415,16 @@ Already done in Step 3: team directory, members and invites, startup organizatio
 ## Step 12: Notifications and email (one sub-step at a time; A = backend, B = frontend wired; build 12a to 12c early)
 
 ### 12a Event catalog and in-app core
-- [ ] A: notify() service, event catalog, recipient resolution, list/unread count/read/archive endpoints, additive columns agreed
+- [x] A: notify() service, event catalog, recipient resolution, list/unread count/read/archive endpoints, additive columns agreed
 
 ### 12b Email outbox, worker and templates
-- [ ] A: worker decision made, outbox with retries and dead state, templates with shared layout, rate limits
+- [x] A: worker decision made, outbox with retries and dead state, templates with shared layout, rate limits
 
 ### 12c Preferences and unsubscribe
-- [ ] A: unified category x channel preferences, mandatory categories locked, signed unsubscribe link, old keys migrated
+- [x] A: unified category x channel preferences, mandatory categories locked, signed unsubscribe link, old keys migrated
 
 ### 12d Bell and notifications page
-- [ ] B: bell in all role headers and /notifications wired to the API; localStorage store removed
+- [x] B: bell in all role headers and /notifications wired to the API; localStorage store removed
 
 ### 12e Admin notifications, escalation and broadcasts
 - [ ] A: admin categories and severity, escalation to admin staff, broadcast fan-out with audit
@@ -434,7 +434,7 @@ Already done in Step 3: team directory, members and invites, startup organizatio
 - [ ] B: notification settings wired for startup, mentor, investor, employer, job seeker, admin
 
 ### 12g Wire events from steps already built
-- [ ] A: status_notification_service replaced by notify(); invite, team, task, milestone, readiness and security events moved to templates
+- [x] A: status_notification_service replaced by notify(); invite, team, task, milestone, readiness and security events moved to templates
 
 ### 12h Digests and grouping
 - [ ] A: daily/weekly digest, grouping of similar events

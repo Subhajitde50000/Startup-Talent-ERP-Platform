@@ -23,6 +23,7 @@ import {
   formatMoney,
 } from '@/lib/mentorship-labels';
 import { MentorDashboardSkeleton } from './loading';
+import NotificationDropdown from '@/components/notification-dropdown';
 
 function statusBadgeVariant(status) {
   if (status === 'active' || status === 'completed' || status === 'confirmed' || status === 'live') {
@@ -100,6 +101,7 @@ function MentorDashboardContent() {
           subtitle="Overview of your active startup engagements, upcoming sessions, and earnings."
           actions={
             <>
+              <NotificationDropdown role="mentor" />
               <Link href="/mentor/discover" className="fm-btn fm-btn--ghost" style={{ color: 'var(--fm-ink)' }}>
                 <Icon name="search" size={16} />
                 <span>Discover Startups</span>

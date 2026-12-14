@@ -34,6 +34,7 @@ from app.routers import (
     admin_integrations,
     admin_matching,
     admin_moderation,
+    admin_notifications_ops,
     admin_opportunities,
     admin_policies,
     admin_support,
@@ -91,6 +92,7 @@ from app.routers import (
     mentorship_files,
     metrics,
     milestones,
+    notifications,
     offers,
     opportunities,
     organizations,
@@ -358,6 +360,9 @@ def create_app() -> FastAPI:
     app.include_router(events.router, prefix=settings.API_V1_PREFIX)
     # Community user profiles: posts, followers and following.
     app.include_router(community_profiles.router, prefix=settings.API_V1_PREFIX)
+    # Step 12a-12c: notifications, one-click unsubscribe, and admin notification ops.
+    app.include_router(notifications.router, prefix=settings.API_V1_PREFIX)
+    app.include_router(admin_notifications_ops.router, prefix=settings.API_V1_PREFIX)
     return app
 
 

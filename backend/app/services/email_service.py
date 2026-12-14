@@ -10,6 +10,7 @@ Providers: smtp, resend, console, memory.
 import logging
 import smtplib
 from email.message import EmailMessage
+from typing import Any
 
 import anyio.to_thread
 import httpx
@@ -19,16 +20,36 @@ from app.core.config import get_settings
 logger = logging.getLogger("forma.email")
 
 # Test hook: when EMAIL_PROVIDER=memory, sent emails are recorded here.
-SENT_EMAILS: list[dict[str, str]] = []
+SENT_EMAILS: list[dict[str, Any]] = []
 
 
-def _send_smtp(to: str, subject: str, body: str) -> None:
+def _strip_header_newlines(value: str) -> str:
+    return value.replace("\r", "").replace("\n", "").strip()
+
+
+def _send_smtp(
+    to: str,
+    subject: str,
+    body: str,
+    html_body: str | None = None,
+    headers: dict[str, str] | None = None,
+) -> None:
     settings = get_settings()
     msg = EmailMessage()
     msg["From"] = settings.EMAIL_FROM
-    msg["To"] = to
-    msg["Subject"] = subject
+    msg["To"] = _strip_header_newlines(to)
+    msg["Subject"] = _strip_header_newlines(subject)
+    reply_to = getattr(settings, "EMAIL_REPLY_TO", "")
+    if reply_to:
+        msg["Reply-To"] = _strip_header_newlines(reply_to)
+    if headers:
+        for key, value in headers.items():
+            clean_key = _strip_header_newlines(key)
+            if clean_key:
+                msg[clean_key] = _strip_header_newlines(value)
     msg.set_content(body)
+    if html_body:
+        msg.add_alternative(html_body, subtype="html")
 
     try:
         # Port 465 uses implicit SSL; port 587 / 25 / 1025 uses plain/STARTTLS.
@@ -47,15 +68,38 @@ def _send_smtp(to: str, subject: str, body: str) -> None:
         raise
 
 
-def _send_resend(to: str, subject: str, body: str) -> None:
+def _send_resend(
+    to: str,
+    subject: str,
+    body: str,
+    html_body: str | None = None,
+    headers: dict[str, str] | None = None,
+) -> None:
     settings = get_settings()
     if not settings.RESEND_API_KEY:
         raise RuntimeError("RESEND_API_KEY is not configured.")
+    payload: dict[str, Any] = {
+        "from": settings.EMAIL_FROM,
+        "to": [_strip_header_newlines(to)],
+        "subject": _strip_header_newlines(subject),
+        "text": body,
+    }
+    if html_body:
+        payload["html"] = html_body
+    if headers:
+        payload["headers"] = {
+            _strip_header_newlines(k): _strip_header_newlines(v)
+            for k, v in headers.items()
+            if _strip_header_newlines(k)
+        }
+    reply_to = getattr(settings, "EMAIL_REPLY_TO", "")
+    if reply_to:
+        payload["reply_to"] = _strip_header_newlines(reply_to)
     try:
         resp = httpx.post(
             "https://api.resend.com/emails",
             headers={"Authorization": f"Bearer {settings.RESEND_API_KEY}"},
-            json={"from": settings.EMAIL_FROM, "to": [to], "subject": subject, "text": body},
+            json=payload,
             timeout=10.0,
         )
         resp.raise_for_status()
@@ -65,32 +109,55 @@ def _send_resend(to: str, subject: str, body: str) -> None:
         raise
 
 
-async def send_email(to: str, subject: str, body: str) -> None:
+async def send_email(
+    to: str,
+    subject: str,
+    body: str,
+    *,
+    html_body: str | None = None,
+    headers: dict[str, str] | None = None,
+) -> None:
     """Send an email. Raises on failure; callers decide whether to surface it."""
     settings = get_settings()
     provider = settings.EMAIL_PROVIDER
+    clean_to = _strip_header_newlines(to)
+    clean_subject = _strip_header_newlines(subject)
     if provider == "memory":
-        SENT_EMAILS.append({"to": to, "subject": subject, "body": body})
-        logger.info("email (memory) to=%s subject=%s", to, subject)
+        entry: dict[str, Any] = {"to": clean_to, "subject": clean_subject, "body": body}
+        if html_body is not None:
+            entry["html_body"] = html_body
+        if headers is not None:
+            entry["headers"] = dict(headers)
+        SENT_EMAILS.append(entry)
+        logger.info("email (memory) to=%s subject=%s", clean_to, clean_subject)
     elif provider == "console":
-        logger.info("email (console) to=%s subject=%s body=%s", to, subject, body)
+        logger.info("email (console) to=%s subject=%s body=%s", clean_to, clean_subject, body)
     elif provider == "smtp":
         # Run blocking socket I/O in thread pool to avoid blocking asyncio loop
-        await anyio.to_thread.run_sync(_send_smtp, to, subject, body)
+        await anyio.to_thread.run_sync(_send_smtp, clean_to, clean_subject, body, html_body, headers)
     elif provider == "resend":
-        await anyio.to_thread.run_sync(_send_resend, to, subject, body)
+        await anyio.to_thread.run_sync(
+            _send_resend, clean_to, clean_subject, body, html_body, headers
+        )
     else:  # pragma: no cover - guarded by Literal type
         raise RuntimeError(f"Unknown EMAIL_PROVIDER: {provider}")
 
 
-async def safe_send_email(to: str, subject: str, body: str) -> bool:
+async def safe_send_email(
+    to: str,
+    subject: str,
+    body: str,
+    *,
+    html_body: str | None = None,
+    headers: dict[str, str] | None = None,
+) -> bool:
     """Send an email safely without propagating exceptions to callers.
 
     Used by background tasks and auth flows so external mail latency/outages
     do not crash user registrations or request transactions.
     """
     try:
-        await send_email(to, subject, body)
+        await send_email(to, subject, body, html_body=html_body, headers=headers)
         return True
     except Exception as exc:
         logger.error("safe_send_email: failed to send email to=%s subject=%s: %s", to, subject, exc)

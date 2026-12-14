@@ -20,6 +20,7 @@ import { api, ApiError, type OrganizationRead, type UserMeRead } from '@/lib/api
 import type { components } from '@/lib/api/schema';
 import { useAuth } from '@/lib/auth-context';
 import { EmployerDashboardSkeletonContent } from './loading';
+import NotificationDropdown from '@/components/notification-dropdown';
 
 type HiringDashboard = components['schemas']['HiringDashboard'];
 type AuthUser = UserMeRead & {
@@ -242,6 +243,7 @@ function EmployerDashboardContent() {
         subtitle={`${org.name} · Hiring dashboard and active pipeline overview`}
         actions={
           <>
+            <NotificationDropdown role="employer" />
             {orgState.orgs.length > 1 && (
               <select
                 aria-label="Switch organization"

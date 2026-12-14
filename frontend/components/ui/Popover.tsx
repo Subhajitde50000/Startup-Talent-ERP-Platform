@@ -12,6 +12,7 @@ export interface PopoverProps {
   onOpenChange?: (open: boolean) => void;
   align?: 'start' | 'center' | 'end';
   sideOffset?: number;
+  collisionPadding?: number;
   className?: string;
 }
 
@@ -22,6 +23,7 @@ export function Popover({
   onOpenChange,
   align = 'center',
   sideOffset = 8,
+  collisionPadding = 12,
   className = '',
 }: PopoverProps) {
   const anchorRef = useRef<HTMLSpanElement>(null);
@@ -32,7 +34,12 @@ export function Popover({
       <span ref={anchorRef} style={{ display: 'none' }} aria-hidden="true" />
       <RadixPopover.Trigger asChild>{trigger}</RadixPopover.Trigger>
       <RadixPopover.Portal container={container}>
-        <RadixPopover.Content align={align} sideOffset={sideOffset} className={`fm-popover ${className}`.trim()}>
+        <RadixPopover.Content
+          align={align}
+          sideOffset={sideOffset}
+          collisionPadding={collisionPadding}
+          className={`fm-popover ${className}`.trim()}
+        >
           {children}
         </RadixPopover.Content>
       </RadixPopover.Portal>
