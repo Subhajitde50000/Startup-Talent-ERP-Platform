@@ -739,7 +739,9 @@ function SessionsContent() {
 export default function StartupSessionsPage() {
   return (
     <ToastProvider>
-      <Suspense fallback={<Loading />}>\r\n        <SessionsContent />\r\n      </Suspense>
+      <Suspense fallback={<Loading />}>
+        <SessionsContent />
+      </Suspense>
     </ToastProvider>
   );
 }
