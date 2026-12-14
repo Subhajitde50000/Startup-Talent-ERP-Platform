@@ -128,10 +128,13 @@ async def confirm_session(
 async def reschedule_session(
     session_id: uuid.UUID,
     payload: SessionReschedule,
+    background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> SessionRead:
-    return await session_service.reschedule(db, user, session_id, payload)
+    return await session_service.reschedule(
+        db, user, session_id, payload, background_tasks=background_tasks
+    )
 
 
 @router.post(

@@ -629,11 +629,16 @@ async def confirm(db: AsyncSession, user: User, session_id: uuid.UUID) -> Sessio
 
 
 async def reschedule(
-    db: AsyncSession, user: User, session_id: uuid.UUID, payload: SessionReschedule
+    db: AsyncSession,
+    user: User,
+    session_id: uuid.UUID,
+    payload: SessionReschedule,
+    *,
+    background_tasks: BackgroundTasks | None = None,
 ) -> SessionRead:
     await _enforce_write_limit(user)
     row, mentorship = await _get_session(db, user, session_id)
-    await _can_write(db, mentorship, user)
+    side = await _can_write(db, mentorship, user)
     if row.status not in {s.value for s in EDITABLE}:
         raise conflict(f"Cannot reschedule a session that is '{row.status}'.", code="INVALID_STATE")
 
@@ -659,7 +664,47 @@ async def reschedule(
         raise conflict("Another session already holds that time.", code="SLOT_TAKEN") from None
 
     await _sync_mentorship_times(db, mentorship)
+
+    # A moved session needs explicit acknowledgement from the other side.  The
+    # session itself remains the source of truth; the notification only points
+    # its recipient to the updated record after the transaction commits.
+    should_flush_email = False
+    start_utc = start if start.tzinfo is not None else start.replace(tzinfo=UTC)
+    scheduled_label = start_utc.astimezone(UTC).strftime("%d %b %Y, %H:%M UTC")
+    try:
+        async with db.begin_nested():
+            if side == "startup":
+                notifs = await notify(
+                    db,
+                    "session_rescheduled",
+                    user_ids=[mentorship.mentor_id],
+                    role=UserRole.mentor,
+                    context={"scheduled_at": scheduled_label},
+                    action_url=f"/mentor/sessions/{row.id}",
+                    entity_type="session",
+                    entity_id=str(row.id),
+                    dedupe_key=f"session_rescheduled:{row.id}:{start_utc.isoformat()}",
+                )
+            else:
+                notifs = await notify(
+                    db,
+                    "session_rescheduled",
+                    org_id=mentorship.startup_org_id,
+                    exclude_user_ids=[user.id],
+                    role=UserRole.startup,
+                    context={"scheduled_at": scheduled_label},
+                    action_url=f"/startup/sessions/{row.id}",
+                    entity_type="session",
+                    entity_id=str(row.id),
+                    dedupe_key=f"session_rescheduled:{row.id}:{start_utc.isoformat()}",
+                )
+            should_flush_email = bool(notifs)
+    except Exception:
+        logger.exception("Failed to notify reschedule for session=%s", row.id)
+
     await db.commit()
+    if background_tasks is not None and should_flush_email:
+        background_tasks.add_task(flush_email_outbox)
     await db.refresh(row)
     return await _as_read(db, row, mentorship, user)
 

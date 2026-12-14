@@ -53,9 +53,7 @@ async def _signup(client: AsyncClient, email: str, role: str = "startup") -> dic
     )
     assert resp.status_code == 201, resp.text
     await client.post("/api/v1/auth/verify-email", json={"email": email, "code": _code()})
-    login = await client.post(
-        "/api/v1/auth/login", json={"email": email, "password": PASSWORD}
-    )
+    login = await client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
     assert login.status_code == 200, login.text
     headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
     me = await client.get("/api/v1/users/me", headers=headers)
@@ -140,7 +138,10 @@ async def test_schedule_confirm_complete(client: AsyncClient) -> None:
 
     done = await client.post(
         f"/api/v1/sessions/{sid}/complete",
-        json={"summary": "We covered pricing tiers and the next experiment.", "action_items": ["Draft tier page", "Test with 5 users"]},
+        json={
+            "summary": "We covered pricing tiers and the next experiment.",
+            "action_items": ["Draft tier page", "Test with 5 users"],
+        },
         headers=ctx["mentor"]["headers"],
     )
     assert done.status_code == 200, done.text
@@ -172,6 +173,66 @@ async def test_reschedule_moves_the_row(client: AsyncClient) -> None:
     # A reschedule returns the session to "scheduled" — the other side has
     # not confirmed the new time.
     assert moved.json()["status"] == "scheduled"
+
+
+async def test_startup_reschedule_notifies_mentor_with_the_new_time(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi import BackgroundTasks
+    from sqlalchemy import select
+
+    from app.models.notification import Notification
+    from app.tests.conftest import TestSessionFactory
+    from app.workers.notification_worker import flush_email_outbox
+
+    queued_tasks: list[object] = []
+    real_add_task = BackgroundTasks.add_task
+
+    def _spy_add_task(self, func, *args, **kwargs):
+        queued_tasks.append(func)
+        return real_add_task(self, func, *args, **kwargs)
+
+    monkeypatch.setattr(BackgroundTasks, "add_task", _spy_add_task)
+    ctx = await _pair(client, "startup-reschedule-notification")
+    created = await client.post(
+        f"/api/v1/mentorships/{ctx['mid']}/sessions",
+        json={"scheduled_at": _at(5)},
+        headers=ctx["mentor"]["headers"],
+    )
+    assert created.status_code == 201, created.text
+    session_id = created.json()["id"]
+
+    new_time = _at(7, hour=11, minute=30)
+    moved = await client.post(
+        f"/api/v1/sessions/{session_id}/reschedule",
+        json={"scheduled_at": new_time},
+        headers=ctx["founder"]["headers"],
+    )
+    assert moved.status_code == 200, moved.text
+    assert datetime.fromisoformat(moved.json()["scheduled_at"]).replace(
+        tzinfo=UTC
+    ) == datetime.fromisoformat(new_time)
+    assert flush_email_outbox in queued_tasks
+
+    listed = await client.get("/api/v1/sessions", headers=ctx["mentor"]["headers"])
+    assert listed.status_code == 200, listed.text
+    mentor_session = next(item for item in listed.json()["items"] if item["id"] == session_id)
+    assert datetime.fromisoformat(mentor_session["scheduled_at"]).replace(
+        tzinfo=UTC
+    ) == datetime.fromisoformat(new_time)
+
+    async with TestSessionFactory() as session:
+        notification = (
+            await session.execute(
+                select(Notification).where(
+                    Notification.event_key == "session_rescheduled",
+                    Notification.entity_id == session_id,
+                )
+            )
+        ).scalar_one()
+        assert str(notification.user_id) == ctx["mentor"]["id"]
+        assert notification.action_url == f"/mentor/sessions/{session_id}"
+        assert notification.detail is not None and "UTC" in notification.detail
 
 
 async def test_cancel_records_the_reason(client: AsyncClient) -> None:
@@ -371,9 +432,7 @@ async def test_one_mentor_cannot_be_in_two_places_at_once(client: AsyncClient) -
             headers=founder["headers"],
         )
         mid = created.json()["id"]
-        await client.post(
-            f"/api/v1/mentorships/{mid}/accept", json={}, headers=mentor["headers"]
-        )
+        await client.post(f"/api/v1/mentorships/{mid}/accept", json={}, headers=mentor["headers"])
         rooms.append({"founder": founder, "mid": mid})
 
     when = _at(8)
@@ -385,9 +444,7 @@ async def test_one_mentor_cannot_be_in_two_places_at_once(client: AsyncClient) -
     assert first.status_code == 201, first.text
 
     # A window that OVERLAPS but is not identical: 30 minutes later.
-    overlap = (
-        datetime.fromisoformat(when) + timedelta(minutes=30)
-    ).isoformat()
+    overlap = (datetime.fromisoformat(when) + timedelta(minutes=30)).isoformat()
     second = await client.post(
         f"/api/v1/mentorships/{rooms[1]['mid']}/sessions",
         json={"scheduled_at": overlap, "duration_min": 60},
@@ -738,13 +795,17 @@ async def test_mentor_schedule_session_notifies_all_startup_team_members(
 
     async with TestSessionFactory() as session:
         notifs = (
-            await session.execute(
-                select(Notification).where(
-                    Notification.event_key == "session_scheduled",
-                    Notification.entity_id == sid,
+            (
+                await session.execute(
+                    select(Notification).where(
+                        Notification.event_key == "session_scheduled",
+                        Notification.entity_id == sid,
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
         assert {str(n.user_id) for n in notifs} == {
             ctx["founder"]["id"],
@@ -790,13 +851,17 @@ async def test_mentor_schedule_session_notifies_all_startup_team_members(
 
     async with TestSessionFactory() as session:
         startup_notifs = (
-            await session.execute(
-                select(Notification).where(
-                    Notification.event_key == "session_scheduled",
-                    Notification.entity_id == by_startup_id,
+            (
+                await session.execute(
+                    select(Notification).where(
+                        Notification.event_key == "session_scheduled",
+                        Notification.entity_id == by_startup_id,
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         assert startup_notifs == []
 
 

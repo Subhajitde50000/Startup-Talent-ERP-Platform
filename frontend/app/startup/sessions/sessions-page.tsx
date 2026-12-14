@@ -210,7 +210,7 @@ function SessionsContent() {
       })) as SessionItem;
       setSessions((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
       setRescheduleSession(null);
-      toast({ title: 'Change request submitted. Session moved to the new time.' });
+      toast({ title: 'Change request submitted. Your mentor has been notified of the new time.' });
     } catch (err) {
       setRescheduleErr(err instanceof ApiError ? err.message : 'Could not change session time.');
     } finally {
