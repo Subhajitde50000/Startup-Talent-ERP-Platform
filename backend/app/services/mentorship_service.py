@@ -24,9 +24,11 @@ Authorization, in one place per operation:
   something an outsider should be able to probe (8a's rule, kept).
 """
 
+import logging
 import uuid
 from datetime import date
 
+from fastapi import BackgroundTasks
 from sqlalchemy import Select, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -44,7 +46,7 @@ from app.models.mentorship import BUSY_STATUSES, Mentorship, MentorshipStatus
 from app.models.organization import Organization, OrganizationMember, OrgRole
 from app.models.startup import StartupProfile
 from app.models.talent import MentorProfile
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.schemas.mentorship import (
     MentorshipCreate,
     MentorshipParticipant,
@@ -52,6 +54,10 @@ from app.schemas.mentorship import (
     MentorshipUpdate,
 )
 from app.services import activity_service, agreement_service, rate_limiter
+from app.services.notification_service import notify
+from app.workers.notification_worker import flush_email_outbox
+
+logger = logging.getLogger(__name__)
 
 # Roles that may WRITE from the startup side. Viewers are read-only
 # everywhere in the product (5d/5g/8a precedent).
@@ -276,7 +282,12 @@ async def _as_read(db: AsyncSession, row: Mentorship, user: User) -> MentorshipR
 
 
 async def create(
-    db: AsyncSession, user: User, org_id: uuid.UUID, payload: MentorshipCreate
+    db: AsyncSession,
+    user: User,
+    org_id: uuid.UUID,
+    payload: MentorshipCreate,
+    *,
+    background_tasks: BackgroundTasks | None = None,
 ) -> MentorshipRead:
     """A startup member asks a mentor to work with them."""
     await _enforce_request_limit(user)
@@ -380,7 +391,34 @@ async def create(
         entity_type="mentorship",
         entity_id=row.id,
     )
+
+    should_flush_email = False
+    try:
+        async with db.begin_nested():
+            startup = await _load_startup(db, org_id)
+            notifs = await notify(
+                db,
+                "mentorship_request_received",
+                user_ids=[mentor_id],
+                exclude_user_ids=[user.id],
+                org_id=None,
+                role=UserRole.mentor,
+                context={"org_name": startup.name},
+                action_url="/mentor/requests",
+                entity_type="mentorship",
+                entity_id=str(row.id),
+                dedupe_key=f"mentorship_request_received:{row.id}",
+            )
+            should_flush_email = bool(notifs)
+    except Exception:
+        logger.exception(
+            "Failed to send mentorship_request_received notification for mentorship=%s",
+            row.id,
+        )
+
     await db.commit()
+    if background_tasks is not None and should_flush_email:
+        background_tasks.add_task(flush_email_outbox)
     await db.refresh(row)
     return await _as_read(db, row, user)
 

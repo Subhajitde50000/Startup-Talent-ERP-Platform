@@ -587,3 +587,101 @@ async def test_bad_status_filter_is_422(client: AsyncClient) -> None:
         "/api/v1/mentorships?side=startup&status=banana", headers=founder["headers"]
     )
     assert resp.status_code == 422, resp.text
+
+
+# ------------------------------------------------------------ notifications
+
+
+async def test_create_mentorship_notifies_mentor_in_app_and_email(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi import BackgroundTasks
+    from sqlalchemy import select
+
+    from app.models.notification import Notification
+    from app.services import email_service
+    from app.tests.conftest import TestSessionFactory
+    from app.workers.notification_worker import flush_email_outbox, process_pending_jobs
+
+    scheduled: list[object] = []
+    real_add_task = BackgroundTasks.add_task
+
+    def _spy_add_task(self, func, *args, **kwargs):
+        scheduled.append(func)
+        return real_add_task(self, func, *args, **kwargs)
+
+    monkeypatch.setattr(BackgroundTasks, "add_task", _spy_add_task)
+
+    founder = await _signup(client, "founder-notif@b8.dev")
+    org_id = await _org(client, founder, name="Nimbus AI")
+    mentor = await _mentor(client, "mentor-notif@b8.dev")
+
+    email_service.clear_sent_emails()
+    resp = await _request(client, founder, org_id, mentor["id"])
+    assert resp.status_code == 201, resp.text
+    mentorship_id = resp.json()["id"]
+
+    assert flush_email_outbox in scheduled
+
+    async with TestSessionFactory() as session:
+        notifs = (
+            await session.execute(
+                select(Notification).where(
+                    Notification.event_key == "mentorship_request_received",
+                    Notification.entity_id == mentorship_id,
+                )
+            )
+        ).scalars().all()
+
+        assert len(notifs) == 1
+        notif = notifs[0]
+        assert str(notif.user_id) == mentor["id"]
+        assert notif.action_url == "/mentor/requests"
+        assert notif.title == "New mentorship request from Nimbus AI"
+        assert notif.detail == "Nimbus AI requested mentorship with you."
+        assert notif.dedupe_key == f"mentorship_request_received:{mentorship_id}"
+
+        processed = await process_pending_jobs(session, limit=20)
+        assert processed >= 1
+
+    request_emails = [
+        m
+        for m in email_service.SENT_EMAILS
+        if m["subject"] == "New mentorship request from Nimbus AI"
+    ]
+    assert len(request_emails) == 1
+    mail = request_emails[0]
+    assert mail["to"] == mentor["email"]
+    assert "Nimbus AI has sent you a mentorship request on Forma." in mail["body"]
+    assert "/mentor/requests" in mail["body"]
+
+    # Duplicate request fails with 409 and sends no additional notification.
+    dup = await _request(client, founder, org_id, mentor["id"])
+    assert dup.status_code == 409, dup.text
+    async with TestSessionFactory() as session:
+        all_notifs = (
+            await session.execute(
+                select(Notification).where(
+                    Notification.event_key == "mentorship_request_received",
+                )
+            )
+        ).scalars().all()
+        assert len(all_notifs) == 1
+
+
+async def test_create_mentorship_succeeds_even_if_notify_fails(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services import mentorship_service
+
+    async def _boom(*args, **kwargs):
+        raise RuntimeError("simulated notification failure")
+
+    monkeypatch.setattr(mentorship_service, "notify", _boom)
+
+    founder = await _signup(client, "founder-res@b8.dev")
+    org_id = await _org(client, founder, name="Resilient AI")
+    mentor = await _mentor(client, "mentor-res@b8.dev")
+
+    resp = await _request(client, founder, org_id, mentor["id"])
+    assert resp.status_code == 201, resp.text
