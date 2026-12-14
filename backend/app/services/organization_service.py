@@ -21,6 +21,7 @@ organization endpoint without any further code, and their rows stay.
 """
 
 import hashlib
+import logging
 import re
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -77,6 +78,9 @@ from app.schemas.organization import (
 from app.services import activity_service, email_service
 from app.services.notification_service import notify
 from app.services.rate_limiter import rate_limiter
+from app.workers.notification_worker import flush_email_outbox
+
+logger = logging.getLogger(__name__)
 
 INVITE_TTL_DAYS = 14
 
@@ -1363,7 +1367,13 @@ async def bulk_revoke_invites(
     return BulkInviteResult(revoked=len(invites))
 
 
-async def accept_invite(db: AsyncSession, user: User, token: str) -> OrganizationRead:
+async def accept_invite(
+    db: AsyncSession,
+    user: User,
+    token: str,
+    *,
+    background_tasks: BackgroundTasks | None = None,
+) -> OrganizationRead:
     token_hash = hashlib.sha256(token.encode()).hexdigest()
     result = await db.execute(
         select(OrganizationInvite).where(OrganizationInvite.token_hash == token_hash)
@@ -1443,6 +1453,7 @@ async def accept_invite(db: AsyncSession, user: User, token: str) -> Organizatio
         .scalars()
         .all()
     )
+    should_flush_email = False
     if manager_ids:
         await notify(
             db,
@@ -1458,6 +1469,53 @@ async def accept_invite(db: AsyncSession, user: User, token: str) -> Organizatio
             entity_type="member",
             entity_id=str(user.id),
         )
+        should_flush_email = True
+
+    if org.type == OrgType.startup:
+        try:
+            async with db.begin_nested():
+                member_ids = list(
+                    (
+                        await db.execute(
+                            select(OrganizationMember.user_id).where(
+                                OrganizationMember.org_id == org.id,
+                                OrganizationMember.role.in_([OrgRole.member, OrgRole.viewer]),
+                                OrganizationMember.status == MemberStatus.active,
+                                OrganizationMember.deleted_at.is_(None),
+                                OrganizationMember.user_id != user.id,
+                            )
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                if member_ids:
+                    await notify(
+                        db,
+                        "org_member_joined",
+                        user_ids=member_ids,
+                        org_id=org.id,
+                        role=UserRole.startup,
+                        context={
+                            "member_name": user.display_name or user.primary_email,
+                            "org_name": org.name,
+                            "member_role": invite.role.value,
+                            "role_suffix": f" as {invite.role.value}",
+                        },
+                        action_url="/startup/team",
+                        entity_type="member",
+                        entity_id=str(user.id),
+                        dedupe_key=f"org_member_joined:{org.id}:{user.id}",
+                    )
+                    should_flush_email = True
+        except Exception:
+            logger.exception(
+                "Failed to send org_member_joined notification for org=%s user=%s",
+                org.id,
+                user.id,
+            )
 
     await db.commit()
+    if background_tasks is not None and should_flush_email:
+        background_tasks.add_task(flush_email_outbox)
     return await get_organization(db, user, org.id)

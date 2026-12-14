@@ -7,7 +7,7 @@ enough — you must also be logged in as the invited address.
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_user
@@ -27,7 +27,10 @@ router = APIRouter(prefix="/invites", tags=["invites"])
 )
 async def accept_invite(
     token: str,
+    background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> OrganizationRead:
-    return await organization_service.accept_invite(db, user, token)
+    return await organization_service.accept_invite(
+        db, user, token, background_tasks=background_tasks
+    )

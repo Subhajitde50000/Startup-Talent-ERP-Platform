@@ -242,9 +242,9 @@ EVENT_CATALOG: dict[str, EventDefinition] = dict(
             icon="Users",
             action_label="View team",
             title_template="{member_name} joined {org_name}",
-            detail_template="A new team member has joined {org_name}.",
+            detail_template="{member_name} joined {org_name}{role_suffix}.",
             email_subject_template="New team member in {org_name}",
-            email_body_template="{member_name} has joined {org_name} on Forma.",
+            email_body_template="{member_name} has joined {org_name}{role_suffix} on Forma.",
         ),
         _e(
             "org_member_left",
