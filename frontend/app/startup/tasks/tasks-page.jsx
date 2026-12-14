@@ -1160,32 +1160,31 @@ function TasksPageInner() {
                 .filter(t => columnOf(t) === col)
                 .sort((a, b) => a.display_order - b.display_order || a.created_at.localeCompare(b.created_at));
               return (
-                <section
+                <Card
                   key={col}
+                  variant="soft"
                   onDragOver={e => e.preventDefault()}
                   onDrop={e => {
                     e.preventDefault();
                     if (dragId) doMove(dragId, col);
                   }}
-                  className="min-w-[255px] rounded-xl bg-[#F4F1EA] p-3"
+                  style={{minWidth: 255, padding: 12, display: 'flex', flexDirection: 'column', gap: 10}}
                 >
-                  <header className="mb-3 flex items-center justify-between px-1">
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-sm font-semibold">{col}</h2>
-                      <span className="grid h-5 min-w-5 place-items-center rounded-full bg-white px-1 text-[10px] text-[#4A5568]">
-                        {list.length}
-                      </span>
+                  <header style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 4px'}}>
+                    <div style={{display: 'flex', alignItems: 'center', gap: 8}}>
+                      <h2 style={{margin: 0, fontSize: 14, fontWeight: 700, color: 'var(--text-primary)'}}>{col}</h2>
+                      <Badge variant="neutral">{list.length}</Badge>
                     </div>
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
                       onClick={() => setCreating(true)}
                       aria-label={`Add task to ${col}`}
-                      className="grid h-8 w-8 place-items-center rounded-lg hover:bg-white"
+                      style={{minHeight: 32, width: 32, padding: 0, justifyContent: 'center'}}
                     >
-                      <Icon name="add" size={17} />
-                    </button>
+                      <Icon name="add" size={16} />
+                    </Button>
                   </header>
-                  <div className="space-y-2.5">
+                  <div style={{display: 'flex', flexDirection: 'column', gap: 10}}>
                     {list.map(t => (
                       <div
                         key={t.id}
@@ -1206,12 +1205,21 @@ function TasksPageInner() {
                       </div>
                     ))}
                     {list.length === 0 && (
-                      <div className="rounded-lg border border-dashed border-[#D6D0C5] p-5 text-center text-xs text-[#4A5568]">
+                      <div
+                        style={{
+                          borderRadius: 12,
+                          border: '1px dashed var(--border-subtle)',
+                          padding: 20,
+                          textAlign: 'center',
+                          fontSize: 12,
+                          color: 'var(--text-muted)',
+                        }}
+                      >
                         {tasks.length === 0 && canEdit ? 'No tasks yet — add the first one.' : 'Drop a task here'}
                       </div>
                     )}
                   </div>
-                </section>
+                </Card>
               );
             })}
           </div>
@@ -1219,127 +1227,171 @@ function TasksPageInner() {
 
         {/* List View */}
         {view === 'List' && taskStatus === 'ready' && (
-          <div className="overflow-x-auto rounded-xl border border-[#E5E1D8] bg-white">
-            <form onSubmit={quickAdd} className="flex min-w-[760px] items-center gap-3 border-b border-[#E5E1D8] bg-[#FAF8F4] p-3">
-              <Icon name="add" size={16} />
-              <input
-                value={newTitle}
-                onChange={e => setNewTitle(e.target.value)}
-                placeholder={canEdit ? 'Add a task… Press Enter' : 'Read-only access'}
-                disabled={!canEdit}
-                className="h-9 flex-1 bg-transparent text-sm outline-none disabled:cursor-not-allowed"
-              />
-              <button
-                type="submit"
-                disabled={!canEdit || createBusy}
-                className="text-xs font-semibold text-[#9A7A45] disabled:opacity-50"
+          <Card style={{padding: 0, overflow: 'hidden'}}>
+            <div style={{overflowX: 'auto'}}>
+              <form
+                onSubmit={quickAdd}
+                style={{
+                  display: 'flex',
+                  minWidth: 760,
+                  alignItems: 'center',
+                  gap: 12,
+                  borderBottom: '1px solid var(--border-subtle)',
+                  background: 'var(--bg-muted)',
+                  padding: '10px 14px',
+                }}
               >
-                Add task
-              </button>
-            </form>
-            <table className="w-full min-w-[760px] text-left text-xs">
-              <thead className="border-b border-[#E5E1D8] text-[#4A5568]">
-                <tr>
-                  {['Task', 'Assignee', 'Due date', 'Priority', 'Status', 'Linked to', 'Labels'].map(x => (
-                    <th key={x} className="px-3 py-3 font-medium">
-                      {x}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E5E1D8]">
-                {filtered.length === 0 && (
-                  <tr>
-                    <td colSpan={7} className="px-3 py-8 text-center text-[#4A5568]">
-                      {tasks.length === 0
-                        ? canEdit
-                          ? 'No tasks yet. Add the first one above.'
-                          : 'No tasks have been created yet.'
-                        : 'No tasks match the current search and filter.'}
-                    </td>
+                <Icon name="add" size={16} />
+                <input
+                  value={newTitle}
+                  onChange={e => setNewTitle(e.target.value)}
+                  placeholder={canEdit ? 'Add a task… Press Enter' : 'Read-only access'}
+                  disabled={!canEdit}
+                  style={{
+                    height: 36,
+                    flex: 1,
+                    background: 'transparent',
+                    border: 0,
+                    fontSize: 13,
+                    color: 'var(--text-primary)',
+                    outline: 'none',
+                  }}
+                />
+                <Button type="submit" variant="sm" disabled={!canEdit || createBusy}>
+                  Add task
+                </Button>
+              </form>
+              <table style={{width: '100%', minWidth: 760, borderCollapse: 'collapse', textAlign: 'left', fontSize: 12}}>
+                <thead>
+                  <tr style={{borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-muted)'}}>
+                    {['Task', 'Assignee', 'Due date', 'Priority', 'Status', 'Linked to', 'Labels'].map(x => (
+                      <th key={x} style={{padding: '12px', fontWeight: 600, fontSize: 11, textTransform: 'uppercase'}}>
+                        {x}
+                      </th>
+                    ))}
                   </tr>
-                )}
-                {filtered.map(t => (
-                  <tr key={t.id} onClick={() => openTask(t)} className="h-12 cursor-pointer hover:bg-[#F4F1EA]">
-                    <td className="px-3">
-                      <input
-                        type="checkbox"
-                        checked={t.status === 'done'}
-                        disabled={!canEdit}
-                        onClick={e => e.stopPropagation()}
-                        onChange={() => toggleDone(t)}
-                        className="mr-2 accent-ink"
-                      />
-                      <span className={t.status === 'done' ? 'text-[#A0A7B4] line-through' : ''}>{t.title}</span>
-                    </td>
-                    <td className="px-3">{assigneeName(t) || '—'}</td>
-                    <td className="px-3">{dueChip(t)}</td>
-                    <td className="px-3">{PRIORITY_LABEL[t.priority]}</td>
-                    <td className="px-3">
-                      <select
-                        value={columnOf(t)}
-                        disabled={!canEdit}
-                        onClick={e => e.stopPropagation()}
-                        onChange={e => setStatus(t, e.target.value)}
-                        className="rounded-md border border-[#E5E1D8] bg-white px-2 py-1 disabled:opacity-60"
-                      >
-                        {columns.map(c => (
-                          <option key={c}>{c}</option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="px-3 text-[#9A7A45]">{milestoneName(t) || '—'}</td>
-                    <td className="px-3">
-                      {(t.labels || []).length ? (
-                        <span className="flex flex-wrap gap-1">
-                          {(t.labels || []).map(l => (
-                            <span
-                              key={l.id}
-                              style={labelStyle(l)}
-                              className="rounded-full border px-1.5 py-0.5 text-[10px] font-medium leading-4"
-                            >
-                              {l.name}
-                            </span>
+                </thead>
+                <tbody>
+                  {filtered.length === 0 && (
+                    <tr>
+                      <td colSpan={7} style={{padding: '32px 12px', textAlign: 'center', color: 'var(--text-muted)'}}>
+                        {tasks.length === 0
+                          ? canEdit
+                            ? 'No tasks yet. Add the first one above.'
+                            : 'No tasks have been created yet.'
+                          : 'No tasks match the current search and filter.'}
+                      </td>
+                    </tr>
+                  )}
+                  {filtered.map(t => (
+                    <tr
+                      key={t.id}
+                      onClick={() => openTask(t)}
+                      style={{
+                        height: 50,
+                        cursor: 'pointer',
+                        borderBottom: '1px solid var(--border-subtle)',
+                      }}
+                    >
+                      <td style={{padding: '0 12px'}}>
+                        <div style={{display: 'flex', alignItems: 'center', gap: 8}}>
+                          <input
+                            type="checkbox"
+                            checked={t.status === 'done'}
+                            disabled={!canEdit}
+                            onClick={e => e.stopPropagation()}
+                            onChange={() => toggleDone(t)}
+                            style={{accentColor: '#0F1B2D'}}
+                          />
+                          <span
+                            style={{
+                              fontWeight: 500,
+                              color: t.status === 'done' ? 'var(--text-muted)' : 'var(--text-primary)',
+                              textDecoration: t.status === 'done' ? 'line-through' : 'none',
+                            }}
+                          >
+                            {t.title}
+                          </span>
+                        </div>
+                      </td>
+                      <td style={{padding: '0 12px', color: 'var(--text-primary)'}}>{assigneeName(t) || '—'}</td>
+                      <td style={{padding: '0 12px'}}>{dueChip(t)}</td>
+                      <td style={{padding: '0 12px'}}>
+                        <Badge variant="neutral">{PRIORITY_LABEL[t.priority]}</Badge>
+                      </td>
+                      <td style={{padding: '0 12px'}}>
+                        <select
+                          value={columnOf(t)}
+                          disabled={!canEdit}
+                          onClick={e => e.stopPropagation()}
+                          onChange={e => setStatus(t, e.target.value)}
+                          className="fm-input"
+                          style={{height: 32, padding: '0 8px', fontSize: 12, width: 'auto'}}
+                        >
+                          {columns.map(c => (
+                            <option key={c}>{c}</option>
                           ))}
-                        </span>
-                      ) : (
-                        '—'
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        </select>
+                      </td>
+                      <td style={{padding: '0 12px', color: 'var(--text-muted)', fontWeight: 500}}>
+                        {milestoneName(t) || '—'}
+                      </td>
+                      <td style={{padding: '0 12px'}}>
+                        {(t.labels || []).length ? (
+                          <span style={{display: 'flex', flexWrap: 'wrap', gap: 4}}>
+                            {(t.labels || []).map(l => (
+                              <span
+                                key={l.id}
+                                style={labelStyle(l)}
+                                className="rounded-full border px-1.5 py-0.5 text-[10px] font-medium leading-4"
+                              >
+                                {l.name}
+                              </span>
+                            ))}
+                          </span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
         )}
 
         {/* Milestones View (Step 5b: real API data) */}
         {view === 'Milestones' && (
-          <div className="space-y-5">
+          <div style={{display: 'flex', flexDirection: 'column', gap: 16}}>
             {msStatus === 'loading' && (
               <SkeletonTable rows={4} />
             )}
             {msStatus === 'error' && (
-              <div className="rounded-xl border border-[#E5E1D8] bg-white p-8 text-center" role="alert">
-                <p className="text-sm text-[#4A5568]">{msError}</p>
-                <button
-                  type="button"
-                  onClick={() => setReloadKey(k => k + 1)}
-                  className="mt-3 min-h-9 rounded-lg bg-ink px-4 text-sm font-semibold text-white"
-                >
-                  Retry
-                </button>
-              </div>
+              <Card variant="warn" role="alert">
+                <div style={{display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12}}>
+                  <span style={{fontSize: 13}}>{msError}</span>
+                  <Button variant="dark" onClick={() => setReloadKey(k => k + 1)}>
+                    Retry
+                  </Button>
+                </div>
+              </Card>
             )}
             {msStatus === 'none' && (
-              <div className="rounded-xl border border-[#E5E1D8] bg-white p-8 text-center text-sm text-[#4A5568]" role="status">
-                Create your startup first — milestones live in your startup workspace.
-              </div>
+              <Card>
+                <EmptyState
+                  icon="stageToolkit"
+                  title="No startup organization yet"
+                  description="Create your startup first — milestones live in your startup workspace."
+                  actionLabel="Go to profile"
+                  actionHref="/startup/profile"
+                />
+              </Card>
             )}
             {msStatus === 'ready' && (
               <>
                 {milestones.length > 0 && (
-                  <section className="overflow-x-auto rounded-xl border border-[#E5E1D8] bg-white p-5">
+                  <Card style={{overflowX: 'auto'}}>
                     <div className="flex min-w-[620px] items-start">
                       {milestones.map((m, i) => {
                         const isAchieved = m.status === 'achieved';
@@ -1377,15 +1429,15 @@ function TasksPageInner() {
                                   <Icon name="stageToolkit" size={16} />
                                 )}
                               </span>
-                              <span className="mt-2 text-xs font-semibold group-hover:text-[#B8955A]">
+                              <span style={{marginTop: 8, fontSize: 12, fontWeight: 600, color: 'var(--text-primary)'}}>
                                 {m.target_date
                                   ? new Date(`${m.target_date}T00:00:00`).toLocaleDateString('en-IN', {month: 'short', day: 'numeric'})
                                   : 'No date'}
                               </span>
-                              <small className="mt-1 max-w-[110px] truncate text-center text-[10px] text-[#4A5568]">
+                              <small style={{marginTop: 4, maxWidth: 110, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'center', fontSize: 11, color: 'var(--text-muted)'}}>
                                 {m.name}
                               </small>
-                              <span className="mt-0.5 text-[9px] font-medium text-[#718096]">
+                              <span style={{marginTop: 2, fontSize: 10, fontWeight: 500, color: 'var(--text-muted)'}}>
                                 {statusLabel}
                               </span>
                             </div>
@@ -1396,19 +1448,19 @@ function TasksPageInner() {
                         );
                       })}
                       {canEdit && (
-                        <button
-                          type="button"
+                        <Button
+                          variant="ghost"
                           onClick={openCreate}
                           aria-label="New milestone"
-                          className="ml-5 grid h-9 w-9 place-items-center rounded-full border border-dashed border-[#A0A7B4] hover:border-ink hover:text-ink"
+                          style={{marginLeft: 16, minHeight: 36, width: 36, padding: 0, justifyContent: 'center', borderRadius: 999}}
                         >
                           <Icon name="add" size={15} />
-                        </button>
+                        </Button>
                       )}
                     </div>
-                  </section>
+                  </Card>
                 )}
-                <div className="flex justify-end">
+                <div style={{display: 'flex', justifyContent: 'flex-end'}}>
                   {canEdit && (
                     <Button variant="dark" onClick={openCreate}>
                       <Icon name="add" size={15} /> New milestone
@@ -1416,22 +1468,21 @@ function TasksPageInner() {
                   )}
                 </div>
                 {milestones.length === 0 && (
-                  <div className="rounded-xl border border-[#E5E1D8] bg-white p-8 text-center text-sm text-[#4A5568]" role="status">
-                    No milestones yet.{canEdit ? ' Create the first one to start the timeline.' : ''}
-                  </div>
+                  <Card>
+                    <EmptyState
+                      icon="stageToolkit"
+                      title="No milestones yet"
+                      description={canEdit ? 'Create the first one to start the timeline.' : 'Milestones will appear here once added.'}
+                      actionLabel={canEdit ? 'New milestone' : undefined}
+                      onAction={canEdit ? openCreate : undefined}
+                    />
+                  </Card>
                 )}
                 {milestones.map(m => {
                   const label = MS_STATUS_LABELS[m.status] || m.status;
                   const isAchieved = m.status === 'achieved';
                   const risky = m.status === 'at_risk' || m.status === 'off_track';
                   const missed = m.status === 'missed';
-                  const badge = isAchieved
-                    ? 'bg-[#E7F3EC] text-[#286749] border-[#286749]/30'
-                    : missed
-                      ? 'bg-[#FDECEC] text-[#9A3A3A] border-[#9A3A3A]/30'
-                      : risky
-                        ? 'bg-[#FFF3D6] text-[#8A5700] border-[#8A5700]/30'
-                        : 'bg-[#F3EBDD] text-[#806236] border-[#806236]/30';
 
                   const linkedTasks = tasks.filter(t => t.milestone_id === m.id);
                   const openCount = linkedTasks.filter(t => t.status !== 'done').length;
@@ -1449,58 +1500,70 @@ function TasksPageInner() {
                       year: 'numeric'
                     });
                     if (isAchieved) {
-                      dateInfo = {text: `Achieved · Target was ${formatted}`, color: 'text-[#286749]'};
+                      dateInfo = {text: `Achieved · Target was ${formatted}`, color: '#286749'};
                     } else if (m.target_date < today) {
                       const diffMs = new Date(`${today}T00:00:00`) - new Date(`${m.target_date}T00:00:00`);
                       const diffDays = Math.max(1, Math.round(diffMs / (1000 * 60 * 60 * 24)));
                       dateInfo = {
                         text: `Overdue by ${diffDays} day${diffDays === 1 ? '' : 's'} (${formatted})`,
-                        color: 'text-[#B42318] font-semibold'
+                        color: '#B42318'
                       };
                     } else if (m.target_date === today) {
-                      dateInfo = {text: `Due today (${formatted})`, color: 'text-[#8A5700] font-semibold'};
+                      dateInfo = {text: `Due today (${formatted})`, color: '#8A5700'};
                     } else {
                       const diffMs = new Date(`${m.target_date}T00:00:00`) - new Date(`${today}T00:00:00`);
                       const diffDays = Math.max(1, Math.round(diffMs / (1000 * 60 * 60 * 24)));
                       dateInfo = {
                         text: `Due in ${diffDays} day${diffDays === 1 ? '' : 's'} (${formatted})`,
-                        color: 'text-[#4A5568]'
+                        color: 'var(--text-muted)'
                       };
                     }
                   }
 
                   return (
-                    <section
-                      key={m.id}
-                      id={`milestone-${m.id}`}
-                      className="rounded-xl border border-[#E5E1D8] bg-white p-5 transition-colors shadow-[0_1px_2px_rgba(15,27,45,.03)]"
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="flex items-start gap-3">
+                    <Card key={m.id} id={`milestone-${m.id}`} variant={missed || risky ? 'warn' : 'default'}>
+                      <div style={{display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12}}>
+                        <div style={{display: 'flex', alignItems: 'flex-start', gap: 12}}>
                           <button
                             type="button"
                             disabled={!canEdit}
                             onClick={() => toggleMilestoneAchieved(m)}
                             aria-label={isAchieved ? `Mark ${m.name} incomplete` : `Mark ${m.name} achieved`}
-                            className="mt-1 shrink-0 rounded-full text-[#A0A7B4] hover:text-[#286749] disabled:cursor-not-allowed"
+                            style={{
+                              marginTop: 2,
+                              flexShrink: 0,
+                              width: 24,
+                              height: 24,
+                              borderRadius: 999,
+                              border: isAchieved ? '1px solid #286749' : '2px solid var(--border-subtle)',
+                              background: isAchieved ? '#E7F3EC' : 'transparent',
+                              color: isAchieved ? '#286749' : 'var(--text-muted)',
+                              display: 'grid',
+                              placeItems: 'center',
+                              cursor: canEdit ? 'pointer' : 'not-allowed',
+                            }}
                             title={isAchieved ? 'Mark incomplete (reopen)' : 'Mark milestone achieved'}
                           >
-                            {isAchieved ? (
-                              <Icon name="done" size={20} />
-                            ) : (
-                              <div className="h-5 w-5 rounded-full border-2 border-[#A0A7B4] hover:border-[#286749]" />
-                            )}
+                            {isAchieved && <Icon name="done" size={14} />}
                           </button>
                           <div>
-                            <h2 className={`serif text-xl font-semibold ${isAchieved ? 'text-[#718096] line-through' : 'text-[#0F1B2D]'}`}>
+                            <h2
+                              style={{
+                                margin: 0,
+                                fontSize: 18,
+                                fontWeight: 700,
+                                color: isAchieved ? 'var(--text-muted)' : 'var(--text-primary)',
+                                textDecoration: isAchieved ? 'line-through' : 'none',
+                              }}
+                            >
                               {m.name}
                             </h2>
                             {m.description && (
-                              <p className="mt-1 text-xs text-[#4A5568]">{m.description}</p>
+                              <p style={{margin: '4px 0 0', fontSize: 12, color: 'var(--text-muted)'}}>{m.description}</p>
                             )}
-                            <p className="mt-1.5 text-xs text-[#4A5568]">
+                            <p style={{margin: '6px 0 0', fontSize: 12, color: 'var(--text-muted)'}}>
                               {dateInfo ? (
-                                <span className={dateInfo.color}>{dateInfo.text}</span>
+                                <span style={{color: dateInfo.color, fontWeight: 600}}>{dateInfo.text}</span>
                               ) : (
                                 <span>No target date set</span>
                               )}
@@ -1509,137 +1572,161 @@ function TasksPageInner() {
                             </p>
                           </div>
                         </div>
-                        <div className="flex items-center gap-2.5">
-                          {/* Real-world direct status changer */}
+
+                        <div style={{display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8}}>
                           <select
                             aria-label={`Change status for ${m.name}`}
                             value={m.status}
                             disabled={!canEdit}
                             onChange={e => updateMilestoneStatus(m, e.target.value)}
-                            className={`rounded-full border px-2.5 py-1 text-xs font-semibold outline-none cursor-pointer disabled:cursor-not-allowed ${badge}`}
+                            className="fm-input"
+                            style={{height: 32, padding: '0 10px', fontSize: 12, width: 'auto', fontWeight: 600}}
                           >
                             {Object.entries(MS_STATUS_LABELS).map(([val, txt]) => (
-                              <option key={val} value={val} className="bg-white text-ink font-normal">
+                              <option key={val} value={val}>
                                 {txt}
                               </option>
                             ))}
                           </select>
+                          <Badge variant={isAchieved ? 'soft' : risky || missed ? 'warn' : 'neutral'}>
+                            {label}
+                          </Badge>
                           {canEdit && (
-                            <span className="flex items-center gap-2 text-xs font-semibold">
-                              <button
-                                type="button"
-                                onClick={() => openEdit(m)}
-                                className="text-[#9A7A45] hover:underline"
-                              >
+                            <>
+                              <Button variant="sm" onClick={() => openEdit(m)}>
                                 Edit
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => removeMilestone(m)}
-                                className="text-[#9A3A3A] hover:underline"
-                              >
+                              </Button>
+                              <Button variant="sm" onClick={() => removeMilestone(m)}>
                                 Delete
-                              </button>
-                            </span>
+                              </Button>
+                            </>
                           )}
                         </div>
                       </div>
 
                       {/* Visual progress bar */}
-                      <div className="mt-4 space-y-1.5">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="text-[#4A5568]">
+                      <div style={{marginTop: 16, display: 'flex', flexDirection: 'column', gap: 6}}>
+                        <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12}}>
+                          <span style={{color: 'var(--text-muted)'}}>
                             {totalTasks > 0 ? (
                               <>
-                                <b className="font-semibold text-ink">{doneCount}</b> of {totalTasks} deliverables done
+                                <strong style={{color: 'var(--text-primary)'}}>{doneCount}</strong> of {totalTasks} deliverables done
                                 {openCount > 0 && ` · ${openCount} open`}
                               </>
                             ) : (
                               <span>Milestone progress: {m.progress || 0}%</span>
                             )}
                           </span>
-                          <span className="font-semibold text-ink">{taskPct}%</span>
+                          <strong style={{color: 'var(--text-primary)'}}>{taskPct}%</strong>
                         </div>
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-[#E5E1D8]">
-                          <div
-                            className={`h-full w-full origin-left rounded-full transition-transform duration-500 ${isAchieved ? 'bg-[#286749]' : 'bg-[#B8955A]'}`}
-                            style={{transform: `scaleX(${Math.max(0, Math.min(1, taskPct / 100))})`}}
-                          />
-                        </div>
+                        <ProgressBar value={taskPct} />
                       </div>
 
-                      {/* Real-world deliverables accordion and management */}
-                      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E1D8] pt-3 text-xs">
-                        <button
-                          type="button"
-                          onClick={() => toggleExpandMilestone(m.id)}
-                          className="flex items-center gap-1.5 font-semibold text-[#9A7A45] hover:text-[#806236]"
-                        >
+                      {/* Deliverables accordion and management */}
+                      <div
+                        style={{
+                          marginTop: 14,
+                          paddingTop: 12,
+                          borderTop: '1px solid var(--border-subtle)',
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                        }}
+                      >
+                        <Button variant="ghost" onClick={() => toggleExpandMilestone(m.id)}>
                           <Icon name="expand" size={15} style={{transform: isExpanded ? 'rotate(180deg)' : 'none'}} />
                           <span>{isExpanded ? 'Hide deliverables' : `Manage deliverables (${totalTasks})`}</span>
-                        </button>
+                        </Button>
                         {totalTasks > 0 && (
-                          <button
-                            type="button"
+                          <Button
+                            variant="sm"
                             onClick={() => {
                               setFilter(`milestone:${m.id}`);
                               setView('Board');
                             }}
-                            className="font-medium text-[#4A5568] hover:text-ink"
                           >
-                            View on Kanban Board →
-                          </button>
+                            <span>View on Kanban Board</span>
+                            <Icon name="next" size={13} />
+                          </Button>
                         )}
                       </div>
 
                       {/* Expandable deliverables section */}
                       {isExpanded && (
-                        <div className="mt-3 space-y-2 rounded-xl bg-[#FAF8F4] p-3 border border-[#E5E1D8]">
+                        <div
+                          style={{
+                            marginTop: 12,
+                            padding: 12,
+                            borderRadius: 12,
+                            background: 'var(--bg-muted)',
+                            border: '1px solid var(--border-subtle)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 10,
+                          }}
+                        >
                           {linkedTasks.length === 0 ? (
-                            <p className="py-2 text-center text-xs text-[#4A5568]">
+                            <p style={{margin: 0, padding: '8px 0', textAlign: 'center', fontSize: 12, color: 'var(--text-muted)'}}>
                               No deliverable tasks linked to this milestone yet. Add one below to track your team&apos;s progress.
                             </p>
                           ) : (
-                            <div className="space-y-1.5">
+                            <div style={{display: 'flex', flexDirection: 'column', gap: 6}}>
                               {linkedTasks.map(t => (
                                 <div
                                   key={t.id}
-                                  className="flex items-center justify-between gap-3 rounded-lg border border-[#E5E1D8] bg-white p-2.5 transition hover:border-[#D6D0C5]"
+                                  style={{
+                                    display: 'flex',
+                                    flexWrap: 'wrap',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    gap: 10,
+                                    padding: '8px 10px',
+                                    borderRadius: 10,
+                                    border: '1px solid var(--border-subtle)',
+                                    background: 'var(--bg-surface)',
+                                  }}
                                 >
-                                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                                  <div style={{display: 'flex', minWidth: 0, flex: 1, alignItems: 'center', gap: 8}}>
                                     <input
                                       type="checkbox"
                                       checked={t.status === 'done'}
                                       disabled={!canEdit}
                                       onChange={() => toggleDone(t)}
-                                      className="h-4 w-4 cursor-pointer accent-ink"
+                                      style={{width: 16, height: 16, cursor: 'pointer', accentColor: '#0F1B2D'}}
                                     />
                                     <button
                                       type="button"
                                       onClick={() => openTask(t)}
-                                      className={`truncate text-left text-xs font-medium hover:underline ${
-                                        t.status === 'done' ? 'text-[#A0A7B4] line-through' : 'text-ink'
-                                      }`}
+                                      style={{
+                                        background: 'none',
+                                        border: 0,
+                                        padding: 0,
+                                        textAlign: 'left',
+                                        fontSize: 12,
+                                        fontWeight: 600,
+                                        color: t.status === 'done' ? 'var(--text-muted)' : 'var(--text-primary)',
+                                        textDecoration: t.status === 'done' ? 'line-through' : 'none',
+                                        cursor: 'pointer',
+                                        overflow: 'hidden',
+                                        textOverflow: 'ellipsis',
+                                        whiteSpace: 'nowrap',
+                                      }}
                                     >
                                       {t.title}
                                     </button>
                                   </div>
-                                  <div className="flex shrink-0 items-center gap-2 text-[11px]">
-                                    <span className="grid h-6 w-6 place-items-center rounded-full bg-[#F3EBDD] text-[9px] font-semibold" title={assigneeName(t) || 'Unassigned'}>
-                                      {assigneeInitials(t)}
-                                    </span>
+                                  <div style={{display: 'flex', flexShrink: 0, alignItems: 'center', gap: 6}}>
+                                    <Avatar name={assigneeName(t) || assigneeInitials(t)} size={24} />
                                     {dueChip(t)}
-                                    <span
-                                      className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                                        t.status === 'done'
-                                          ? 'bg-[#E7F3EC] text-[#286749]'
-                                          : t.status === 'blocked'
-                                            ? 'bg-[#FCE8E6] text-[#B42318]'
-                                            : 'bg-[#F3F4F6] text-[#4A5568]'
-                                      }`}
+                                    <Badge
+                                      variant={
+                                        t.status === 'done' ? 'soft' : t.status === 'blocked' ? 'warn' : 'neutral'
+                                      }
                                     >
                                       {STATUS_LABEL[t.status] || t.status}
-                                    </span>
+                                    </Badge>
                                   </div>
                                 </div>
                               ))}
@@ -1658,7 +1745,7 @@ function TasksPageInner() {
                                   setMilestoneNewTasks(prev => ({...prev, [m.id]: ''}));
                                 }
                               }}
-                              className="mt-2 flex items-center gap-2 pt-1"
+                              style={{display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingTop: 4}}
                             >
                               <input
                                 value={milestoneNewTasks[m.id] || ''}
@@ -1670,28 +1757,29 @@ function TasksPageInner() {
                                     ? `Add task… (Due date will auto-set to ${m.target_date})`
                                     : 'Add deliverable task to this milestone… (Press Enter)'
                                 }
-                                className="h-9 flex-1 rounded-lg border border-[#E5E1D8] bg-white px-3 text-xs outline-none focus:border-[#B8955A]"
+                                className="fm-input"
+                                style={{flex: 1, minWidth: 200, height: 36, fontSize: 12}}
                               />
-                              <button
+                              <Button
                                 type="submit"
+                                variant="primary"
                                 disabled={!milestoneNewTasks[m.id]?.trim()}
-                                className="inline-flex h-9 items-center gap-1 rounded-lg bg-ink px-3 text-xs font-semibold text-white hover:bg-[#1C2B42] disabled:opacity-50"
                               >
                                 <Icon name="add" size={14} /> Add task
-                              </button>
-                              <button
+                              </Button>
+                              <Button
                                 type="button"
+                                variant="ghost"
                                 onClick={() => openCreate(m.id)}
-                                className="hidden text-xs font-medium text-[#9A7A45] hover:underline sm:inline"
                                 title="Open full task creator pre-linked to this milestone"
                               >
                                 Options…
-                              </button>
+                              </Button>
                             </form>
                           )}
                         </div>
                       )}
-                    </section>
+                    </Card>
                   );
                 })}
               </>
@@ -1701,35 +1789,29 @@ function TasksPageInner() {
 
         {/* Calendar View */}
         {view === 'Calendar' && (
-          <section className="rounded-xl border border-[#E5E1D8] bg-white p-5">
-            <div className="mb-5 flex items-center justify-between">
-              <button
-                type="button"
+          <Card>
+            <div style={{display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 16}}>
+              <Button
+                variant="light"
                 aria-label="Previous month"
                 onClick={() => setMonth(month === 0 ? 11 : month - 1)}
-                className="grid h-9 w-9 place-items-center rounded-lg border"
               >
-                <Icon name="chevronRight" size={17} style={{transform: 'rotate(180deg)'}} />
-              </button>
-              <h2 className="serif text-xl font-semibold">
+                <Icon name="chevronRight" size={16} style={{transform: 'rotate(180deg)'}} />
+              </Button>
+              <h2 style={{margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--text-primary)'}}>
                 {new Date(Date.UTC(Number(today.slice(0, 4)), month, 1)).toLocaleDateString('en-IN', {month: 'long', year: 'numeric', timeZone: 'UTC'})}
               </h2>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setMonth(new Date().getUTCMonth())}
-                  className="rounded-lg border px-3 text-xs"
-                >
+              <div style={{display: 'flex', gap: 8}}>
+                <Button variant="light" onClick={() => setMonth(new Date().getUTCMonth())}>
                   Today
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="light"
                   aria-label="Next month"
                   onClick={() => setMonth(month === 11 ? 0 : month + 1)}
-                  className="grid h-9 w-9 place-items-center rounded-lg border"
                 >
-                  <Icon name="chevronRight" size={17} />
-                </button>
+                  <Icon name="chevronRight" size={16} />
+                </Button>
               </div>
             </div>
             {(() => {
@@ -1741,42 +1823,115 @@ function TasksPageInner() {
               const lead = (first.getUTCDay() + 6) % 7; // Monday = 0
               const cells = [...Array(lead).fill(null), ...Array.from({length: daysInMonth}, (_, i) => i + 1)];
               return (
-                <div className="grid grid-cols-7 border-l border-t border-[#E5E1D8]">
-                  {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => (
-                    <div key={d} className="border-b border-r border-[#E5E1D8] bg-[#FAF8F4] p-2 text-center text-[10px] font-semibold text-[#4A5568]">
-                      {d}
-                    </div>
-                  ))}
-                  {cells.map((day, i) => {
-                    if (day === null) {
-                      return <div key={`lead-${i}`} className="min-h-[78px] border-b border-r border-[#E5E1D8] bg-[#FCFBF8]" />;
-                    }
-                    const date = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-                    const items = tasks.filter(t => t.due_on === date);
-                    return (
-                      <div key={date} className="min-h-[78px] border-b border-r border-[#E5E1D8] p-1.5">
-                        <span className={`text-[10px] ${date === today ? 'grid h-5 w-5 place-items-center rounded-full bg-ink text-white' : ''}`}>
-                          {day}
-                        </span>
-                        {items.map(t => (
-                          <button
-                            type="button"
-                            key={t.id}
-                            onClick={() => openTask(t)}
-                            className={`mt-1 block w-full truncate rounded px-1 py-1 text-left text-[9px] ${
-                              t.status === 'done' ? 'bg-[#E7F3EC] text-[#286749] line-through' : 'bg-[#F3EBDD] text-[#806236]'
-                            }`}
-                          >
-                            {t.title}
-                          </button>
-                        ))}
+                <div style={{overflowX: 'auto'}}>
+                  <div
+                    className="grid grid-cols-7"
+                    style={{
+                      minWidth: 640,
+                      borderLeft: '1px solid var(--border-subtle)',
+                      borderTop: '1px solid var(--border-subtle)',
+                      borderRadius: 12,
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => (
+                      <div
+                        key={d}
+                        style={{
+                          borderBottom: '1px solid var(--border-subtle)',
+                          borderRight: '1px solid var(--border-subtle)',
+                          background: 'var(--bg-muted)',
+                          padding: 8,
+                          textAlign: 'center',
+                          fontSize: 11,
+                          fontWeight: 600,
+                          color: 'var(--text-muted)',
+                        }}
+                      >
+                        {d}
                       </div>
-                    );
-                  })}
+                    ))}
+                    {cells.map((day, i) => {
+                      if (day === null) {
+                        return (
+                          <div
+                            key={`lead-${i}`}
+                            style={{
+                              minHeight: 82,
+                              borderBottom: '1px solid var(--border-subtle)',
+                              borderRight: '1px solid var(--border-subtle)',
+                              background: 'var(--bg-muted)',
+                              opacity: 0.55,
+                            }}
+                          />
+                        );
+                      }
+                      const date = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                      const items = tasks.filter(t => t.due_on === date);
+                      return (
+                        <div
+                          key={date}
+                          style={{
+                            minHeight: 82,
+                            borderBottom: '1px solid var(--border-subtle)',
+                            borderRight: '1px solid var(--border-subtle)',
+                            padding: 6,
+                          }}
+                        >
+                          <span
+                            style={{
+                              fontSize: 11,
+                              fontWeight: date === today ? 700 : 500,
+                              ...(date === today
+                                ? {
+                                    display: 'grid',
+                                    width: 22,
+                                    height: 22,
+                                    placeItems: 'center',
+                                    borderRadius: 999,
+                                    background: '#0F1B2D',
+                                    color: '#FFFFFF',
+                                  }
+                                : {color: 'var(--text-muted)'}),
+                            }}
+                          >
+                            {day}
+                          </span>
+                          {items.map(t => (
+                            <button
+                              type="button"
+                              key={t.id}
+                              onClick={() => openTask(t)}
+                              style={{
+                                marginTop: 4,
+                                display: 'block',
+                                width: '100%',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                                borderRadius: 6,
+                                border: 0,
+                                padding: '3px 6px',
+                                textAlign: 'left',
+                                fontSize: 10,
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                                background: t.status === 'done' ? '#E7F3EC' : '#F3EBDD',
+                                color: t.status === 'done' ? '#286749' : '#806236',
+                                textDecoration: t.status === 'done' ? 'line-through' : 'none',
+                              }}
+                            >
+                              {t.title}
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               );
             })()}
-          </section>
+          </Card>
         )}
 
         {/* Bottom Widgets */}
