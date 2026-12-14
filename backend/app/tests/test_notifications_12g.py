@@ -16,6 +16,7 @@ from app.models.readiness import ReadinessCriterion
 from app.models.user import User
 from app.services import email_service, readiness_service
 from app.tests.admin_helpers import create_admin, sign_in
+from app.workers import notification_worker
 
 PASSWORD = "Test!Password123"
 NEW_PASSWORD = "New!Password456"
@@ -342,8 +343,9 @@ async def test_task_assigned_create_reassign_no_self_notify_and_move_delete_sile
     assert reassign_resp.status_code == 200, reassign_resp.text
     assert len(await _notifs_for(db_session, assignee2["id"], event_key="task_assigned")) == 1
 
-    # 4. Move and delete do NOT create any notifications
-    total_before = len(await _all_notifs(db_session))
+    # 4. Move and delete do NOT create task_assigned, but notify team via task_updated
+    a1_assigned_before = len(await _notifs_for(db_session, assignee1["id"], event_key="task_assigned"))
+    a2_assigned_before = len(await _notifs_for(db_session, assignee2["id"], event_key="task_assigned"))
     move_resp = await client.patch(
         f"/api/v1/organizations/{org['id']}/tasks/{task_id}/move",
         json={"status": "in_progress"},
@@ -356,7 +358,11 @@ async def test_task_assigned_create_reassign_no_self_notify_and_move_delete_sile
         headers=owner["headers"],
     )
     assert del_resp.status_code == 204, del_resp.text
-    assert len(await _all_notifs(db_session)) == total_before
+    assert len(await _notifs_for(db_session, assignee1["id"], event_key="task_assigned")) == a1_assigned_before
+    assert len(await _notifs_for(db_session, assignee2["id"], event_key="task_assigned")) == a2_assigned_before
+    assert await _notifs_for(db_session, owner["id"], event_key="task_updated") == []
+    assert len(await _notifs_for(db_session, assignee1["id"], event_key="task_updated")) >= 2
+    assert len(await _notifs_for(db_session, assignee2["id"], event_key="task_updated")) >= 2
 
 
 @pytest.mark.asyncio
@@ -447,6 +453,187 @@ async def test_milestone_updated_create_and_update_excludes_actor(
     assert len(await _notifs_for(db_session, owner["id"], event_key="milestone_updated")) == 1
     assert len(await _notifs_for(db_session, admin_member["id"], event_key="milestone_updated")) == 1
     assert len(await _notifs_for(db_session, ms_assignee["id"], event_key="milestone_updated")) == 2
+
+
+@pytest.mark.asyncio
+async def test_task_and_milestone_team_notifications_exclude_actor_and_viewer_and_queue_email(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.tests.conftest import TestSessionFactory
+
+    monkeypatch.setattr(notification_worker, "async_session_factory", TestSessionFactory)
+
+    owner = await _signup_verified(client, db_session, "team-owner@example.com")
+    admin_member = await _signup_verified(client, db_session, "team-admin@example.com")
+    member = await _signup_verified(client, db_session, "team-member@example.com")
+    viewer = await _signup_verified(client, db_session, "team-viewer@example.com")
+    org = await _create_org(client, owner, name="TeamNotifyCo")
+
+    await _invite_and_accept(client, owner, admin_member, org["id"], role="admin")
+    await _invite_and_accept(client, owner, member, org["id"], role="member")
+    await _invite_and_accept(client, owner, viewer, org["id"], role="viewer")
+
+    email_service.clear_sent_emails()
+
+    # 1. Create task (unassigned) -> notifies admin + member, excludes owner (actor) and viewer
+    create_resp = await client.post(
+        f"/api/v1/organizations/{org['id']}/tasks",
+        json={"title": "Build onboarding"},
+        headers=owner["headers"],
+    )
+    assert create_resp.status_code == 201, create_resp.text
+    task_id = create_resp.json()["id"]
+
+    assert await _notifs_for(db_session, owner["id"], event_key="task_updated") == []
+    assert await _notifs_for(db_session, viewer["id"], event_key="task_updated") == []
+    assert len(await _notifs_for(db_session, admin_member["id"], event_key="task_updated")) == 1
+    assert len(await _notifs_for(db_session, member["id"], event_key="task_updated")) == 1
+
+    # Verify email outbox was flushed by BackgroundTasks and actually delivered emails
+    sent_recipients = {m["to"] for m in email_service.SENT_EMAILS}
+    assert sent_recipients == {"team-admin@example.com", "team-member@example.com"}
+    assert all(
+        m["subject"] == "[TeamNotifyCo] Task updated: Build onboarding"
+        for m in email_service.SENT_EMAILS
+    )
+    assert all("/startup/tasks" in m["body"] for m in email_service.SENT_EMAILS)
+
+    # 2. No-op update does NOT send duplicate notification
+    noop_resp = await client.patch(
+        f"/api/v1/organizations/{org['id']}/tasks/{task_id}",
+        json={"title": "Build onboarding"},
+        headers=owner["headers"],
+    )
+    assert noop_resp.status_code == 200, noop_resp.text
+    assert len(await _notifs_for(db_session, member["id"], event_key="task_updated")) == 1
+
+    # 3. Real update, move, and delete by admin_member -> notifies owner + member, excludes admin_member + viewer
+    upd_resp = await client.patch(
+        f"/api/v1/organizations/{org['id']}/tasks/{task_id}",
+        json={"priority": "high"},
+        headers=admin_member["headers"],
+    )
+    assert upd_resp.status_code == 200, upd_resp.text
+    move_resp = await client.patch(
+        f"/api/v1/organizations/{org['id']}/tasks/{task_id}/move",
+        json={"status": "done"},
+        headers=admin_member["headers"],
+    )
+    assert move_resp.status_code == 200, move_resp.text
+    del_resp = await client.delete(
+        f"/api/v1/organizations/{org['id']}/tasks/{task_id}",
+        headers=admin_member["headers"],
+    )
+    assert del_resp.status_code == 204, del_resp.text
+
+    assert len(await _notifs_for(db_session, owner["id"], event_key="task_updated")) == 3
+    assert len(await _notifs_for(db_session, member["id"], event_key="task_updated")) == 4
+    assert len(await _notifs_for(db_session, admin_member["id"], event_key="task_updated")) == 1
+    assert await _notifs_for(db_session, viewer["id"], event_key="task_updated") == []
+
+    # 4. Milestone create, name-only update, and delete -> notifies non-viewer team, excludes actor & viewer
+    ms_create = await client.post(
+        f"/api/v1/organizations/{org['id']}/milestones",
+        json={
+            "name": "Beta Launch",
+            "target_date": (date.today() + timedelta(days=14)).isoformat(),
+        },
+        headers=owner["headers"],
+    )
+    assert ms_create.status_code == 201, ms_create.text
+    ms_id = ms_create.json()["id"]
+
+    ms_upd = await client.patch(
+        f"/api/v1/organizations/{org['id']}/milestones/{ms_id}",
+        json={"name": "Public Beta Launch"},
+        headers=owner["headers"],
+    )
+    assert ms_upd.status_code == 200, ms_upd.text
+
+    ms_del = await client.delete(
+        f"/api/v1/organizations/{org['id']}/milestones/{ms_id}",
+        headers=owner["headers"],
+    )
+    assert ms_del.status_code == 204, ms_del.text
+
+    assert await _notifs_for(db_session, owner["id"], event_key="milestone_updated") == []
+    assert await _notifs_for(db_session, viewer["id"], event_key="milestone_updated") == []
+    assert len(await _notifs_for(db_session, admin_member["id"], event_key="milestone_updated")) == 3
+    assert len(await _notifs_for(db_session, member["id"], event_key="milestone_updated")) == 3
+
+
+@pytest.mark.asyncio
+async def test_task_and_milestone_actions_succeed_when_notify_fails(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.services import milestone_service, task_service
+
+    owner = await _signup_verified(client, db_session, "resilient-owner@example.com")
+    member = await _signup_verified(client, db_session, "resilient-member@example.com")
+    org = await _create_org(client, owner, name="ResilientCo")
+    await _invite_and_accept(client, owner, member, org["id"], role="member")
+
+    async def _boom(*args, **kwargs):  # noqa: ANN002, ANN003
+        raise RuntimeError("Notification subsystem unavailable")
+
+    monkeypatch.setattr(task_service, "notify", _boom)
+    monkeypatch.setattr(milestone_service, "notify", _boom)
+
+    t_create = await client.post(
+        f"/api/v1/organizations/{org['id']}/tasks",
+        json={"title": "Resilient task"},
+        headers=owner["headers"],
+    )
+    assert t_create.status_code == 201, t_create.text
+    tid = t_create.json()["id"]
+
+    t_upd = await client.patch(
+        f"/api/v1/organizations/{org['id']}/tasks/{tid}",
+        json={"priority": "urgent"},
+        headers=owner["headers"],
+    )
+    assert t_upd.status_code == 200, t_upd.text
+
+    t_move = await client.patch(
+        f"/api/v1/organizations/{org['id']}/tasks/{tid}/move",
+        json={"status": "in_progress"},
+        headers=owner["headers"],
+    )
+    assert t_move.status_code == 200, t_move.text
+
+    t_del = await client.delete(
+        f"/api/v1/organizations/{org['id']}/tasks/{tid}",
+        headers=owner["headers"],
+    )
+    assert t_del.status_code == 204, t_del.text
+
+    m_create = await client.post(
+        f"/api/v1/organizations/{org['id']}/milestones",
+        json={
+            "name": "Resilient milestone",
+            "target_date": (date.today() + timedelta(days=10)).isoformat(),
+        },
+        headers=owner["headers"],
+    )
+    assert m_create.status_code == 201, m_create.text
+    mid = m_create.json()["id"]
+
+    m_upd = await client.patch(
+        f"/api/v1/organizations/{org['id']}/milestones/{mid}",
+        json={"name": "Resilient milestone v2"},
+        headers=owner["headers"],
+    )
+    assert m_upd.status_code == 200, m_upd.text
+
+    m_del = await client.delete(
+        f"/api/v1/organizations/{org['id']}/milestones/{mid}",
+        headers=owner["headers"],
+    )
+    assert m_del.status_code == 204, m_del.text
 
 
 # ---------------------------------------------------------------------------

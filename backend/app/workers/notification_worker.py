@@ -209,6 +209,15 @@ async def process_pending_jobs(db: AsyncSession, limit: int = 20) -> int:
     return len(jobs)
 
 
+async def flush_email_outbox(limit: int = 50) -> None:
+    """Process queued email outbox jobs in a short-lived FastAPI BackgroundTask."""
+    try:
+        async with async_session_factory() as db:
+            await process_pending_jobs(db, limit=limit)
+    except Exception:
+        logger.exception("notification_worker: background outbox flush failed")
+
+
 async def main(poll_interval_seconds: float = 2.0, batch_size: int = 20) -> None:
     """Continuously poll and process background email jobs."""
     logger.info("notification_worker: starting loop (worker=%s)", _worker_id())

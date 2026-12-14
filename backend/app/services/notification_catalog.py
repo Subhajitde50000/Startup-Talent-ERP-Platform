@@ -333,6 +333,17 @@ EVENT_CATALOG: dict[str, EventDefinition] = dict(
             email_body_template="{actor_name} assigned the task \"{task_title}\" to you in {org_name}.",
         ),
         _e(
+            "task_updated",
+            "tasks_workspace",
+            default_role=UserRole.startup,
+            icon="CheckSquare",
+            action_label="View task",
+            title_template="Task updated: {task_title}",
+            detail_template="{actor_name} updated \"{task_title}\" in {org_name}.",
+            email_subject_template="[{org_name}] Task updated: {task_title}",
+            email_body_template="{actor_name} updated the task \"{task_title}\" in {org_name}.",
+        ),
+        _e(
             "task_due_soon",
             "tasks_workspace",
             default_role=UserRole.startup,

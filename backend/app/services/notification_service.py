@@ -98,6 +98,7 @@ async def _resolve_recipients(
     user_ids: list[uuid.UUID] | tuple[uuid.UUID, ...] | set[uuid.UUID] | None,
     org_id: uuid.UUID | None,
     org_roles: list[OrgRole | str] | tuple[OrgRole | str, ...] | set[OrgRole | str] | None,
+    exclude_user_ids: list[uuid.UUID] | tuple[uuid.UUID, ...] | set[uuid.UUID] | None = None,
 ) -> list[User]:
     if not user_ids and org_id is None:
         return []
@@ -108,6 +109,8 @@ async def _resolve_recipients(
     )
     if user_ids:
         stmt = stmt.where(User.id.in_(list(user_ids)))
+    if exclude_user_ids:
+        stmt = stmt.where(User.id.notin_(list(exclude_user_ids)))
     if org_id is not None:
         stmt = stmt.join(OrganizationMember, OrganizationMember.user_id == User.id).where(
             OrganizationMember.org_id == org_id,
@@ -169,6 +172,7 @@ async def notify(
     user_ids: list[uuid.UUID] | tuple[uuid.UUID, ...] | set[uuid.UUID] | None = None,
     org_id: uuid.UUID | None = None,
     org_roles: list[OrgRole | str] | tuple[OrgRole | str, ...] | set[OrgRole | str] | None = None,
+    exclude_user_ids: list[uuid.UUID] | tuple[uuid.UUID, ...] | set[uuid.UUID] | None = None,
     role: UserRole | str | None = None,
     context: dict[str, Any] | None = None,
     action_url: str | None = None,
@@ -191,7 +195,11 @@ async def notify(
         resolved_role = event.default_role
 
     recipients = await _resolve_recipients(
-        db, user_ids=user_ids, org_id=org_id, org_roles=org_roles
+        db,
+        user_ids=user_ids,
+        org_id=org_id,
+        org_roles=org_roles,
+        exclude_user_ids=exclude_user_ids,
     )
     if not recipients:
         return []

@@ -17,6 +17,7 @@ Object-level rules (BUILD_PLAN Step 5 security):
   tasks exist — deliberately not built here.
 """
 
+import logging
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -28,7 +29,7 @@ from sqlalchemy.orm import InstrumentedAttribute
 
 from app.core.exceptions import not_found
 from app.models.milestone import Milestone, MilestoneStatus
-from app.models.organization import MemberStatus, OrganizationMember, OrgRole
+from app.models.organization import OrgRole
 from app.models.user import User, UserRole
 from app.schemas.milestone import (
     MilestoneCreate,
@@ -38,9 +39,12 @@ from app.schemas.milestone import (
 )
 from app.services import organization_service
 from app.services.notification_service import notify
+from app.workers.notification_worker import flush_email_outbox
 
 # Viewer role is deliberately excluded from writes (plan permission table).
 _WRITE_ROLES = frozenset({OrgRole.owner, OrgRole.admin, OrgRole.member})
+_TEAM_NOTIFY_ROLES = (OrgRole.owner, OrgRole.admin, OrgRole.member)
+logger = logging.getLogger("forma.milestones")
 
 # Whitelisted sort keys -> columns (the router narrows with Literal too;
 # the dict keeps the service safe if called from elsewhere).
@@ -83,28 +87,47 @@ def _read(row: Milestone) -> MilestoneRead:
     return MilestoneRead.model_validate(row, from_attributes=True)
 
 
-async def _milestone_recipient_ids(
+async def _safe_notify_milestone(
     db: AsyncSession,
+    *,
     org_id: uuid.UUID,
-    owner_id: uuid.UUID | None,
+    org_name: str,
     actor_id: uuid.UUID,
-) -> set[uuid.UUID]:
-    """Return active org owners/admins plus milestone owner_id, excluding actor_id."""
-    rows = (
-        await db.execute(
-            select(OrganizationMember.user_id).where(
-                OrganizationMember.org_id == org_id,
-                OrganizationMember.status == MemberStatus.active,
-                OrganizationMember.deleted_at.is_(None),
-                OrganizationMember.role.in_([OrgRole.owner, OrgRole.admin]),
-            )
+    milestone_id: uuid.UUID,
+    milestone_name: str,
+    status: Any,
+    dedupe_key: str,
+    background_tasks: BackgroundTasks | None = None,
+) -> None:
+    """Notify startup team members (excluding actor) after commit without breaking on error."""
+    try:
+        await notify(
+            db,
+            "milestone_updated",
+            org_id=org_id,
+            org_roles=_TEAM_NOTIFY_ROLES,
+            exclude_user_ids={actor_id},
+            role=UserRole.startup,
+            context={
+                "milestone_name": milestone_name,
+                "org_name": org_name,
+                "status": getattr(status, "value", str(status)),
+            },
+            action_url="/startup/milestones",
+            entity_type="milestone",
+            entity_id=str(milestone_id),
+            dedupe_key=dedupe_key,
         )
-    ).scalars().all()
-    recipients = set(rows)
-    if owner_id is not None:
-        recipients.add(owner_id)
-    recipients.discard(actor_id)
-    return recipients
+        await db.commit()
+        if background_tasks is not None:
+            background_tasks.add_task(flush_email_outbox)
+    except Exception:
+        await db.rollback()
+        logger.exception(
+            "Failed to dispatch milestone_updated notification for milestone=%s org=%s",
+            milestone_id,
+            org_id,
+        )
 
 
 async def create_milestone(
@@ -126,31 +149,27 @@ async def create_milestone(
         await _require_active_member(db, org.id, owner_id)
     row = Milestone(org_id=org.id, **data, owner_id=owner_id)
     db.add(row)
-    await db.flush()
-
-    recipient_ids = await _milestone_recipient_ids(db, org.id, row.owner_id, user.id)
-    if recipient_ids:
-        await notify(
-            db,
-            "milestone_updated",
-            user_ids=recipient_ids,
-            org_id=org.id,
-            role=UserRole.startup,
-            context={
-                "milestone_name": row.name,
-                "org_name": org.name,
-                "status": getattr(row.status, "value", str(row.status)),
-            },
-            action_url="/startup/milestones",
-            entity_type="milestone",
-            entity_id=str(row.id),
-            dedupe_key=f"milestone_updated:{row.id}:created",
-        )
+    org_id_val = org.id
+    org_name = org.name
+    actor_id = user.id
 
     await db.commit()
     await db.refresh(row)
+    result = _read(row)
 
-    return _read(row)
+    await _safe_notify_milestone(
+        db,
+        org_id=org_id_val,
+        org_name=org_name,
+        actor_id=actor_id,
+        milestone_id=result.id,
+        milestone_name=result.name,
+        status=result.status,
+        dedupe_key=f"milestone_updated:{result.id}:created",
+        background_tasks=background_tasks,
+    )
+
+    return result
 
 
 async def list_milestones(
@@ -224,47 +243,37 @@ async def update_milestone(
         db, org.id, user, roles=set(_WRITE_ROLES)
     )
     row = await _get_milestone(db, org.id, milestone_id)
-    old_status = row.status
-    old_owner_id = row.owner_id
-    old_target_date = row.target_date
-    old_progress = row.progress
     data = payload.model_dump(exclude_unset=True)
     if "owner_id" in data and data["owner_id"] is not None:
         await _require_active_member(db, org.id, data["owner_id"])
+    changed = any(getattr(row, field) != value for field, value in data.items())
     for field, value in data.items():
         setattr(row, field, value)
 
-    if (
-        row.status != old_status
-        or row.owner_id != old_owner_id
-        or row.target_date != old_target_date
-        or row.progress != old_progress
-    ):
-        recipient_ids = await _milestone_recipient_ids(db, org.id, row.owner_id, user.id)
-        if recipient_ids:
-            await notify(
-                db,
-                "milestone_updated",
-                user_ids=recipient_ids,
-                org_id=org.id,
-                role=UserRole.startup,
-                context={
-                    "milestone_name": row.name,
-                    "org_name": org.name,
-                    "status": getattr(row.status, "value", str(row.status)),
-                },
-                action_url="/startup/milestones",
-                entity_type="milestone",
-                entity_id=str(row.id),
-                dedupe_key=f"milestone_updated:{row.id}:{uuid.uuid4()}",
-            )
+    org_id_val = org.id
+    org_name = org.name
+    actor_id = user.id
 
     await db.commit()
     # Same post-commit refresh reason as the profile service (onupdate
     # expires updated_at; never lazy-load outside a greenlet).
     await db.refresh(row)
+    result = _read(row)
 
-    return _read(row)
+    if changed:
+        await _safe_notify_milestone(
+            db,
+            org_id=org_id_val,
+            org_name=org_name,
+            actor_id=actor_id,
+            milestone_id=result.id,
+            milestone_name=result.name,
+            status=result.status,
+            dedupe_key=f"milestone_updated:{result.id}:update:{uuid.uuid4()}",
+            background_tasks=background_tasks,
+        )
+
+    return result
 
 
 async def delete_milestone(
@@ -280,5 +289,24 @@ async def delete_milestone(
         db, org.id, user, roles=set(_WRITE_ROLES)
     )
     row = await _get_milestone(db, org.id, milestone_id)
+    org_id_val = org.id
+    org_name = org.name
+    actor_id = user.id
+    ms_id = row.id
+    ms_name = row.name
+    ms_status = row.status
+
     row.deleted_at = datetime.now(UTC)
     await db.commit()
+
+    await _safe_notify_milestone(
+        db,
+        org_id=org_id_val,
+        org_name=org_name,
+        actor_id=actor_id,
+        milestone_id=ms_id,
+        milestone_name=ms_name,
+        status=ms_status,
+        dedupe_key=f"milestone_updated:{ms_id}:deleted",
+        background_tasks=background_tasks,
+    )
