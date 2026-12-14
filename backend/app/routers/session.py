@@ -113,10 +113,11 @@ async def get_session(
 )
 async def confirm_session(
     session_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> SessionRead:
-    return await session_service.confirm(db, user, session_id)
+    return await session_service.confirm(db, user, session_id, background_tasks=background_tasks)
 
 
 @router.post(
@@ -145,10 +146,13 @@ async def reschedule_session(
 async def cancel_session(
     session_id: uuid.UUID,
     payload: SessionCancel,
+    background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> SessionRead:
-    return await session_service.cancel(db, user, session_id, payload.reason)
+    return await session_service.cancel(
+        db, user, session_id, payload.reason, background_tasks=background_tasks
+    )
 
 
 @router.post(
@@ -177,7 +181,10 @@ async def complete_session(
 async def no_show_session(
     session_id: uuid.UUID,
     payload: SessionNoShow,
+    background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> SessionRead:
-    return await session_service.no_show(db, user, session_id, payload.note)
+    return await session_service.no_show(
+        db, user, session_id, payload.note, background_tasks=background_tasks
+    )

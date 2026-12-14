@@ -374,6 +374,46 @@ async def _sync_mentorship_times(db: AsyncSession, mentorship: Mentorship) -> No
     mentorship.last_session_at = last_at
 
 
+def _format_utc(dt: datetime) -> str:
+    dt_utc = dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+    return dt_utc.astimezone(UTC).strftime("%d %b %Y, %H:%M UTC")
+
+
+async def _notify_startup_session_event(
+    db: AsyncSession,
+    *,
+    event_key: str,
+    mentorship: Mentorship,
+    session_row: MentoringSession,
+    actor: User,
+    context: dict[str, str],
+    dedupe_key: str,
+) -> bool:
+    """Notify all active startup team members for a mentor session action without failing the action."""
+    try:
+        async with db.begin_nested():
+            notifs = await notify(
+                db,
+                event_key,
+                org_id=mentorship.startup_org_id,
+                exclude_user_ids=[actor.id],
+                role=UserRole.startup,
+                context=context,
+                action_url=f"/startup/sessions/{session_row.id}",
+                entity_type="session",
+                entity_id=str(session_row.id),
+                dedupe_key=dedupe_key,
+            )
+            return bool(notifs)
+    except Exception:
+        logger.exception(
+            "Failed to send %s notification for session=%s",
+            event_key,
+            session_row.id,
+        )
+        return False
+
+
 # ------------------------------------------------------------------- create
 
 
@@ -482,28 +522,15 @@ async def schedule(
 
     should_flush_email = False
     if side == "mentor":
-        start_utc = start if start.tzinfo is not None else start.replace(tzinfo=UTC)
-        scheduled_label = start_utc.astimezone(UTC).strftime("%d %b %Y, %H:%M UTC")
-        try:
-            async with db.begin_nested():
-                notifs = await notify(
-                    db,
-                    "session_scheduled",
-                    org_id=mentorship.startup_org_id,
-                    exclude_user_ids=[user.id],
-                    role=UserRole.startup,
-                    context={"scheduled_at": scheduled_label},
-                    action_url=f"/startup/sessions/{row.id}",
-                    entity_type="session",
-                    entity_id=str(row.id),
-                    dedupe_key=f"session_scheduled:{row.id}",
-                )
-                should_flush_email = bool(notifs)
-        except Exception:
-            logger.exception(
-                "Failed to send session_scheduled notification for session=%s",
-                row.id,
-            )
+        should_flush_email = await _notify_startup_session_event(
+            db,
+            event_key="session_scheduled",
+            mentorship=mentorship,
+            session_row=row,
+            actor=user,
+            context={"scheduled_at": _format_utc(start)},
+            dedupe_key=f"session_scheduled:{row.id}",
+        )
 
     await db.commit()
     if background_tasks is not None and should_flush_email:
@@ -616,14 +643,38 @@ async def get_one(db: AsyncSession, user: User, session_id: uuid.UUID) -> Sessio
 # --------------------------------------------------------------- transitions
 
 
-async def confirm(db: AsyncSession, user: User, session_id: uuid.UUID) -> SessionRead:
+async def confirm(
+    db: AsyncSession,
+    user: User,
+    session_id: uuid.UUID,
+    *,
+    background_tasks: BackgroundTasks | None = None,
+) -> SessionRead:
     await _enforce_write_limit(user)
     row, mentorship = await _get_session(db, user, session_id)
-    await _can_write(db, mentorship, user)
+    side = await _can_write(db, mentorship, user)
     if row.status not in (SessionStatus.scheduled.value, SessionStatus.proposed.value):
         raise conflict(f"Cannot confirm a session that is '{row.status}'.", code="INVALID_STATE")
     row.status = SessionStatus.confirmed
+
+    should_flush_email = False
+    if side == "mentor":
+        should_flush_email = await _notify_startup_session_event(
+            db,
+            event_key="session_confirmed",
+            mentorship=mentorship,
+            session_row=row,
+            actor=user,
+            context={
+                "mentor_name": user.display_name or user.primary_email,
+                "scheduled_at": _format_utc(row.scheduled_at),
+            },
+            dedupe_key=f"session_confirmed:{row.id}",
+        )
+
     await db.commit()
+    if background_tasks is not None and should_flush_email:
+        background_tasks.add_task(flush_email_outbox)
     await db.refresh(row)
     return await _as_read(db, row, mentorship, user)
 
@@ -709,16 +760,38 @@ async def reschedule(
     return await _as_read(db, row, mentorship, user)
 
 
-async def cancel(db: AsyncSession, user: User, session_id: uuid.UUID, reason: str) -> SessionRead:
+async def cancel(
+    db: AsyncSession,
+    user: User,
+    session_id: uuid.UUID,
+    reason: str,
+    *,
+    background_tasks: BackgroundTasks | None = None,
+) -> SessionRead:
     await _enforce_write_limit(user)
     row, mentorship = await _get_session(db, user, session_id)
-    await _can_write(db, mentorship, user)
+    side = await _can_write(db, mentorship, user)
     if row.status not in {s.value for s in EDITABLE}:
         raise conflict(f"Cannot cancel a session that is '{row.status}'.", code="INVALID_STATE")
     row.status = SessionStatus.cancelled
     row.cancelled_reason = reason
     await _sync_mentorship_times(db, mentorship)
+
+    should_flush_email = False
+    if side == "mentor":
+        should_flush_email = await _notify_startup_session_event(
+            db,
+            event_key="session_cancelled",
+            mentorship=mentorship,
+            session_row=row,
+            actor=user,
+            context={},
+            dedupe_key=f"session_cancelled:{row.id}",
+        )
+
     await db.commit()
+    if background_tasks is not None and should_flush_email:
+        background_tasks.add_task(flush_email_outbox)
     await db.refresh(row)
     return await _as_read(db, row, mentorship, user)
 
@@ -752,7 +825,12 @@ async def complete(
 
 
 async def no_show(
-    db: AsyncSession, user: User, session_id: uuid.UUID, note: str | None
+    db: AsyncSession,
+    user: User,
+    session_id: uuid.UUID,
+    note: str | None,
+    *,
+    background_tasks: BackgroundTasks | None = None,
 ) -> SessionRead:
     """Mentor-only, and only once the start time has actually passed."""
     await _enforce_write_limit(user)
@@ -774,7 +852,23 @@ async def no_show(
     if note:
         row.summary = note
     await _sync_mentorship_times(db, mentorship)
+
+    should_flush_email = await _notify_startup_session_event(
+        db,
+        event_key="session_no_show",
+        mentorship=mentorship,
+        session_row=row,
+        actor=user,
+        context={
+            "mentor_name": user.display_name or user.primary_email,
+            "scheduled_at": _format_utc(row.scheduled_at),
+        },
+        dedupe_key=f"session_no_show:{row.id}",
+    )
+
     await db.commit()
+    if background_tasks is not None and should_flush_email:
+        background_tasks.add_task(flush_email_outbox)
     await db.refresh(row)
     return await _as_read(db, row, mentorship, user)
 
