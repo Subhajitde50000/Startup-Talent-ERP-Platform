@@ -331,6 +331,7 @@ def _as_meeting_read(
         agenda=meeting.agenda,
         status=meeting.status.value,
         location=meeting.location,
+        room_name=meeting.room_name,
         organizer_org_id=meeting.organizer_org_id,
         created_by=meeting.created_by,
         created_at=meeting.created_at,
@@ -751,6 +752,7 @@ async def create_meeting(
         agenda=payload.agenda,
         status=MeetingStatus.proposed,
         location=payload.location,
+        room_name=f"meeting-{uuid.uuid4().hex[:12]}",
         organizer_org_id=org.id,
         created_by=user.id,
     )

@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   AppShell,
   Avatar,
@@ -26,6 +27,7 @@ import {
   formatDate,
   formatInstant,
   formatMoney,
+  getSessionJoinDestination,
 } from '@/lib/mentorship-labels';
 import { MentorSessionsSkeleton } from './loading';
 
@@ -292,24 +294,18 @@ function MentorSessionsContent() {
     }
   };
 
+  const router = useRouter();
   const handleJoin = async (session) => {
-    if (session.status === 'completed') {
-      notify('Session completed. Review the summary below.', 'info');
+    const dest = getSessionJoinDestination(session);
+    if ('error' in dest) {
+      notify(dest.error, dest.variant);
       return;
     }
-    if (session.status !== 'confirmed') {
-      notify('This session must be confirmed before joining.', 'warn');
+    if ('internalPath' in dest) {
+      router.push(dest.internalPath);
       return;
     }
-    if (!session.can_join) {
-      notify('The meeting room opens 10 minutes before the start time.', 'info');
-      return;
-    }
-    if (session.meeting_url) {
-      window.open(session.meeting_url, '_blank', 'noopener,noreferrer');
-      return;
-    }
-    notify('No meeting link was added to this session.', 'warn');
+    window.open(dest.externalUrl, '_blank', 'noopener,noreferrer');
   };
 
   const exportCsv = () => {

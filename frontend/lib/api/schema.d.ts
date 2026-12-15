@@ -21658,6 +21658,8 @@ export interface components {
             status: string;
             /** Location */
             location: string | null;
+            /** Room Name */
+            room_name: string;
             /**
              * Organizer Org Id
              * Format: uuid
@@ -27260,6 +27262,8 @@ export interface components {
             duration_min: number;
             /** Meeting Url */
             meeting_url: string | null;
+            /** Room Name */
+            room_name: string;
             /** Summary */
             summary: string | null;
             /** Action Items */

@@ -721,6 +721,7 @@ async def test_scheduled_session_cannot_be_joined_until_confirmed(client: AsyncC
     )
     assert created.status_code == 201, created.text
     sid = created.json()["id"]
+    assert created.json()["room_name"].startswith("session-")
     # While only scheduled, neither side can join
     assert created.json()["status"] == "scheduled"
     assert created.json()["can_join"] is False

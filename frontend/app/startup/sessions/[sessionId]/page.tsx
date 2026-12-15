@@ -1,7 +1,7 @@
 'use client';
 
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { api, ApiError } from '@/lib/api/client';
 import SessionReview from '@/components/session-review';
@@ -9,6 +9,7 @@ import {
   MENTORSHIP_STATUS_LABEL,
   SESSION_STATUS_LABEL,
   formatInstant,
+  getSessionJoinDestination,
 } from '@/lib/mentorship-labels';
 import {
   AppShell,
@@ -38,6 +39,7 @@ interface SessionDetail {
   status: string;
   can_join?: boolean;
   meeting_url?: string | null;
+  room_name?: string | null;
   cancelled_reason?: string | null;
   summary?: string | null;
   action_items: string[];
@@ -69,6 +71,7 @@ export default function StartupSessionDetailPage() {
 
 function StartupSessionDetailContent() {
   const params = useParams();
+  const router = useRouter();
   const sessionId = typeof params?.sessionId === 'string' ? params.sessionId : undefined;
   const { toast } = useToast();
 
@@ -272,15 +275,18 @@ function StartupSessionDetailContent() {
                 <Button
                   variant="primary"
                   onClick={() => {
-                    if (!session.can_join) {
-                      toast({ title: 'Join opens 10 minutes before the session.' });
+                    const dest = getSessionJoinDestination(session);
+                    if ('error' in dest && dest.error) {
+                      toast({ title: dest.error, variant: dest.variant });
                       return;
                     }
-                    if (!session.meeting_url) {
-                      toast({ title: 'No meeting link was added to this session.' });
+                    if ('internalPath' in dest && dest.internalPath) {
+                      router.push(dest.internalPath);
                       return;
                     }
-                    window.open(session.meeting_url, '_blank', 'noopener,noreferrer');
+                    if ('externalUrl' in dest && dest.externalUrl) {
+                      window.open(dest.externalUrl, '_blank', 'noopener,noreferrer');
+                    }
                   }}
                 >
                   <Icon name="openElsewhere" size={14} />

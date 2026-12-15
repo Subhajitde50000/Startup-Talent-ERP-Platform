@@ -2,10 +2,10 @@
 
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { api, ApiError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
-import { formatInstant, SESSION_STATUS_LABEL } from '@/lib/mentorship-labels';
+import { formatInstant, getSessionJoinDestination, SESSION_STATUS_LABEL } from '@/lib/mentorship-labels';
 import {
   AppShell,
   Avatar,
@@ -33,6 +33,7 @@ type SessionItem = {
   duration_min: number;
   can_join?: boolean;
   meeting_url?: string | null;
+  room_name?: string | null;
   summary?: string | null;
 };
 
@@ -68,6 +69,7 @@ function isUpcomingSession(s: SessionItem): boolean {
 
 function SessionsContent() {
   const { user } = useAuth() as { user: { display_name?: string; avatar_url?: string } | null };
+  const router = useRouter();
   const searchParams = useSearchParams();
   const mentorshipFilterId = searchParams.get('mentorship_id');
   const { toast } = useToast();
@@ -161,19 +163,18 @@ function SessionsContent() {
   };
 
   const handleJoin = (s: SessionItem) => {
-    if (s.status !== 'confirmed') {
-      toast({ title: 'This session must be accepted before joining.', variant: 'warn' });
+    const dest = getSessionJoinDestination(s);
+    if ('error' in dest && dest.error) {
+      toast({ title: dest.error, variant: dest.variant });
       return;
     }
-    if (!s.can_join) {
-      toast({ title: 'Join opens 10 minutes before the session.', variant: 'warn' });
+    if ('internalPath' in dest && dest.internalPath) {
+      router.push(dest.internalPath);
       return;
     }
-    if (!s.meeting_url) {
-      toast({ title: 'No meeting link was added to this session.', variant: 'warn' });
-      return;
+    if ('externalUrl' in dest && dest.externalUrl) {
+      window.open(dest.externalUrl, '_blank', 'noopener,noreferrer');
     }
-    window.open(s.meeting_url, '_blank', 'noopener,noreferrer');
   };
 
   const openReschedule = (s: SessionItem) => {

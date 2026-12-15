@@ -144,6 +144,7 @@ class SessionRead(BaseModel):
     scheduled_at: datetime
     duration_min: int
     meeting_url: str | None
+    room_name: str
     summary: str | None
     action_items: list[str]
     fee_amount: Decimal | None

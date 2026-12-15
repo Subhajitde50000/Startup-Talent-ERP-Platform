@@ -610,17 +610,28 @@ function MeetingsContent() {
                             >
                               Prepare
                             </Button>
-                            <Button
-                              variant="dark"
-                              onClick={() =>
-                                toast({
-                                  title: m.status === 'confirmed' ? 'Join opens 10 minutes before start.' : 'Meeting details opened.',
-                                })
-                              }
-                              style={{ minHeight: 36, padding: '0 14px', fontSize: 13 }}
-                            >
-                              {m.status === 'confirmed' ? 'Join' : 'Details'}
-                            </Button>
+                            {m.room_name && (
+                              <>
+                                <Button
+                                  variant="ghost"
+                                  onClick={async () => {
+                                    const url = `${window.location.origin}/room/${encodeURIComponent(m.room_name)}`;
+                                    await navigator.clipboard.writeText(url);
+                                    toast({ title: 'Meeting link copied.' });
+                                  }}
+                                  style={{ minHeight: 36, padding: '0 14px', fontSize: 13 }}
+                                >
+                                  Copy link
+                                </Button>
+                                <Link
+                                  href={`/room/${encodeURIComponent(m.room_name)}`}
+                                  className="fm-btn fm-btn--dark"
+                                  style={{ minHeight: 36, padding: '0 14px', fontSize: 13 }}
+                                >
+                                  Join
+                                </Link>
+                              </>
+                            )}
                           </div>
                         </div>
                       ))}

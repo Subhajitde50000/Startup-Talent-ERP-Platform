@@ -124,3 +124,30 @@ export function formatMoney(amount, currency = 'INR') {
     return `${currency} ${value}`;
   }
 }
+
+/**
+ * Resolve how a user joins a mentoring session.
+ * @param {any} session
+ * @returns {{ error: string, variant: 'warn' } | { internalPath: string } | { externalUrl: string }}
+ */
+export function getSessionJoinDestination(session) {
+  if (!session) {
+    return { error: 'Session details are unavailable.', variant: 'warn' };
+  }
+  if (session.status === 'completed') {
+    return { error: 'Session completed. Review the summary below.', variant: 'warn' };
+  }
+  if (session.status !== 'confirmed') {
+    return { error: 'This session must be confirmed before joining.', variant: 'warn' };
+  }
+  if (!session.can_join) {
+    return { error: 'Join opens 10 minutes before the session.', variant: 'warn' };
+  }
+  if (session.meeting_url) {
+    return { externalUrl: session.meeting_url };
+  }
+  if (session.room_name) {
+    return { internalPath: `/room/${encodeURIComponent(session.room_name)}` };
+  }
+  return { error: 'No meeting room is available for this session.', variant: 'warn' };
+}

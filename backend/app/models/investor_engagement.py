@@ -252,6 +252,12 @@ class InvestorMeeting(Base):
         server_default="proposed",
     )
     location: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    room_name: Mapped[str] = mapped_column(
+        String(120),
+        nullable=False,
+        unique=True,
+        default=lambda: f"meeting-{uuid.uuid4().hex[:12]}",
+    )
     organizer_org_id: Mapped[uuid.UUID] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("organizations.id", ondelete="CASCADE"),

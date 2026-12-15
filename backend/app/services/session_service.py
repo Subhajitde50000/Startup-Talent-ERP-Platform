@@ -324,6 +324,7 @@ async def _as_read(
         scheduled_at=row.scheduled_at,
         duration_min=row.duration_min,
         meeting_url=row.meeting_url,
+        room_name=row.room_name,
         summary=row.summary,
         action_items=list(row.action_items or []),
         fee_amount=row.fee_amount,
@@ -499,6 +500,7 @@ async def schedule(
         scheduled_at=start,
         duration_min=payload.duration_min,
         meeting_url=payload.meeting_url,
+        room_name=f"session-{uuid.uuid4().hex[:12]}",
         fee_amount=fee_amount,
         currency=currency,
     )
