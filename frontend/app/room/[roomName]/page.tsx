@@ -1,13 +1,14 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { DisconnectReason } from "livekit-client";
 import { LiveKitRoom, VideoConference } from "@livekit/components-react";
 import "@livekit/components-styles";
 
 export default function RoomPage() {
   const params = useParams<{ roomName: string }>();
+  const router = useRouter();
   const rawRoomName = params?.roomName ?? "";
   const roomName = decodeURIComponent(
     Array.isArray(rawRoomName) ? rawRoomName[0] : rawRoomName
@@ -218,6 +219,27 @@ export default function RoomPage() {
           }}
         >
           {isJoining ? "Joining..." : "Join Room"}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (typeof window !== "undefined" && window.history.length > 1) {
+              router.back();
+            } else {
+              router.push("/startup/sessions");
+            }
+          }}
+          className="fm-btn fm-btn--ghost"
+          style={{
+            width: "100%",
+            minHeight: 42,
+            justifyContent: "center",
+            fontSize: 14,
+            fontWeight: 600,
+          }}
+        >
+          Back to Sessions
         </button>
       </form>
     </main>
