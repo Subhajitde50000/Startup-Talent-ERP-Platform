@@ -235,7 +235,7 @@ export default function MentorsOverviewPage() {
                         borderColor: 'rgba(246, 241, 231, 0.28)',
                       }}
                     >
-                      <Icon name="events" size={16} />
+                      <Icon name="calendar" size={16} />
                       All sessions
                     </Link>
                   </div>

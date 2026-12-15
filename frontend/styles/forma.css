@@ -134,6 +134,11 @@
 .fm-btn--sm      { min-height: 32px; padding: 0 14px; font-size: 13px;
                    color: var(--fm-green); background: transparent; border-color: #CFE0D6; }
 .fm-btn--icon    { width: var(--fm-tap); padding: 0; }
+.fm-app a.fm-btn--primary { color: #fff; }
+.fm-app a.fm-btn--dark    { color: var(--fm-cream); }
+.fm-app a.fm-btn--light   { color: var(--fm-green-deep); }
+.fm-app a.fm-btn--ghost   { color: var(--fm-ink); }
+.fm-app a.fm-btn--sm      { color: var(--fm-green); }
 .fm-link { color: var(--fm-green); font-weight: 600; }
 .fm-link:hover { text-decoration: underline; }
 
