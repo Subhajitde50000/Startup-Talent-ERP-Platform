@@ -207,7 +207,7 @@ function InvestorStartupProfileContent() {
       await api.engagement.createRequest({
         startup_org_id: startup.org_id,
         kind: introKind,
-        ask: introAsk.trim() || undefined,
+        ask: introAsk.trim() || 'Introduction request',
         message: introMessage.trim(),
       });
       setIntroPending(true);
@@ -846,8 +846,8 @@ function InvestorStartupProfileContent() {
                 onChange={(e) => setIntroKind(e.target.value)}
               >
                 <option value="intro">Founder introduction</option>
-                <option value="data_room">Data room access + intro</option>
-                <option value="pitch_call">30-minute pitch call</option>
+                <option value="meeting">30-minute pitch call</option>
+                <option value="information">Information / data room request</option>
               </select>
             </label>
 
