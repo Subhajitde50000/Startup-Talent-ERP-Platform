@@ -824,3 +824,554 @@ async def test_public_folder_and_public_documents_visibility_and_hide(client, wo
     assert (
         await client.get(f"/api/v1/public/data-room-documents/{doc_id}/content")
     ).status_code == 404
+
+
+async def test_data_room_access_request_notifies_all_active_startup_team_members(
+    client, workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi import BackgroundTasks
+
+    from app.models.notification import Notification
+    from app.services import email_service
+    from app.workers.notification_worker import flush_email_outbox, process_pending_jobs
+
+    scheduled_tasks: list[object] = []
+    real_add_task = BackgroundTasks.add_task
+
+    def _spy_add_task(self, func, *args, **kwargs):
+        scheduled_tasks.append(func)
+        return real_add_task(self, func, *args, **kwargs)
+
+    monkeypatch.setattr(BackgroundTasks, "add_task", _spy_add_task)
+
+    w = workspace
+    member = await _signup_verified(client, "dr-m@test.dev", role="startup")
+    await _invite_member(client, w["owner"], member, w["org"], "member")
+    viewer = await _signup_verified(client, "dr-v@test.dev", role="startup")
+    await _invite_member(client, w["owner"], viewer, w["org"], "viewer")
+
+    owner_id = (await client.get("/api/v1/users/me", headers=w["owner"]["headers"])).json()["id"]
+    member_id = (await client.get("/api/v1/users/me", headers=member["headers"])).json()["id"]
+    viewer_id = (await client.get("/api/v1/users/me", headers=viewer["headers"])).json()["id"]
+
+    inv = await _signup_verified(client, "dr-inv@test.dev", role="investor")
+    await _create_org(client, inv, name="DR Investor Firm", type_="investor_firm")
+    inv_id = (await client.get("/api/v1/users/me", headers=inv["headers"])).json()["id"]
+
+    async with TestSessionFactory() as session:
+        await process_pending_jobs(session, limit=50)
+    email_service.clear_sent_emails()
+    scheduled_tasks.clear()
+
+    res = await client.post(
+        INVESTOR_REQUESTS,
+        headers=inv["headers"],
+        json={"startup_org_id": w["org"]["id"], "message": "Requesting access to your room."},
+    )
+    assert res.status_code == 201, res.text
+    req_id = res.json()["id"]
+    assert flush_email_outbox in scheduled_tasks
+
+    # Idempotent repeat call while pending must not send duplicate notifications.
+    res2 = await client.post(
+        INVESTOR_REQUESTS,
+        headers=inv["headers"],
+        json={"startup_org_id": w["org"]["id"], "message": "Requesting access again."},
+    )
+    assert res2.status_code == 201
+    assert res2.json()["id"] == req_id
+
+    async with TestSessionFactory() as session:
+        notifs = (
+            await session.execute(
+                select(Notification).where(
+                    Notification.event_key == "data_room_access_requested",
+                    Notification.entity_id == req_id,
+                )
+            )
+        ).scalars().all()
+
+        assert {str(n.user_id) for n in notifs} == {owner_id, member_id, viewer_id}
+        assert all(str(n.user_id) != inv_id for n in notifs)
+        for n in notifs:
+            assert n.action_url == "/startup/data-room/requests"
+            assert n.title == "Data room access requested"
+            assert w["org"]["name"] in (n.detail or "")
+            assert n.dedupe_key == f"data_room_access_requested:{req_id}:{n.user_id}"
+
+        processed = await process_pending_jobs(session, limit=20)
+        assert processed == 3
+
+    expected_subj = f"[{w['org']['name']}] Data room access request"
+    dr_emails = [m for m in email_service.SENT_EMAILS if m["subject"] == expected_subj]
+    assert {m["to"] for m in dr_emails} == {
+        w["owner"]["email"],
+        "dr-m@test.dev",
+        "dr-v@test.dev",
+    }
+    for mail in dr_emails:
+        assert "/startup/data-room/requests" in mail["body"]
+
+
+async def test_data_room_access_request_succeeds_even_if_notify_fails(
+    client, workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services import data_room_access_service
+
+    inv = await _signup_verified(client, "dr-inv-res@test.dev", role="investor")
+    await _create_org(client, inv, name="DR Resilient Firm", type_="investor_firm")
+
+    async def _boom(*args, **kwargs):
+        raise RuntimeError("simulated notification failure")
+
+    monkeypatch.setattr(data_room_access_service, "notify", _boom)
+
+    res = await client.post(
+        INVESTOR_REQUESTS,
+        headers=inv["headers"],
+        json={"startup_org_id": workspace["org"]["id"], "message": "Please review."},
+    )
+    assert res.status_code == 201, res.text
+
+
+async def test_data_room_access_decision_notifies_investor_approve_and_deny(
+    client, workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi import BackgroundTasks
+
+    from app.models.notification import Notification
+    from app.services import email_service
+    from app.workers.notification_worker import flush_email_outbox, process_pending_jobs
+
+    scheduled_tasks: list[object] = []
+    real_add_task = BackgroundTasks.add_task
+
+    def _spy_add_task(self, func, *args, **kwargs):
+        scheduled_tasks.append(func)
+        return real_add_task(self, func, *args, **kwargs)
+
+    monkeypatch.setattr(BackgroundTasks, "add_task", _spy_add_task)
+
+    w = workspace
+    inv1 = await _signup_verified(client, "dr-dec-inv1@test.dev", role="investor")
+    await _create_org(client, inv1, name="DR Firm 1", type_="investor_firm")
+    inv1_id = (await client.get("/api/v1/users/me", headers=inv1["headers"])).json()["id"]
+
+    inv2 = await _signup_verified(client, "dr-dec-inv2@test.dev", role="investor")
+    await _create_org(client, inv2, name="DR Firm 2", type_="investor_firm")
+    inv2_id = (await client.get("/api/v1/users/me", headers=inv2["headers"])).json()["id"]
+
+    r1 = await client.post(
+        INVESTOR_REQUESTS,
+        headers=inv1["headers"],
+        json={"startup_org_id": w["org"]["id"], "message": "Request 1"},
+    )
+    assert r1.status_code == 201, r1.text
+    r1_id = r1.json()["id"]
+
+    r2 = await client.post(
+        INVESTOR_REQUESTS,
+        headers=inv2["headers"],
+        json={"startup_org_id": w["org"]["id"], "message": "Request 2"},
+    )
+    assert r2.status_code == 201, r2.text
+    r2_id = r2.json()["id"]
+
+    async with TestSessionFactory() as session:
+        await process_pending_jobs(session, limit=50)
+    email_service.clear_sent_emails()
+    scheduled_tasks.clear()
+
+    # 1) Approve with scope
+    app_res = await client.post(
+        w["base"] + f"/access-requests/{r1_id}/decisions",
+        headers=w["owner"]["headers"],
+        json={"action": "approve", "scope": [w["folder"]["id"]]},
+    )
+    assert app_res.status_code == 200, app_res.text
+    assert app_res.json()["status"] == "approved"
+    assert flush_email_outbox in scheduled_tasks
+
+    # Duplicate approve (409) sends nothing
+    dup = await client.post(
+        w["base"] + f"/access-requests/{r1_id}/decisions",
+        headers=w["owner"]["headers"],
+        json={"action": "approve", "scope": [w["folder"]["id"]]},
+    )
+    assert dup.status_code == 409
+
+    # 2) Deny
+    scheduled_tasks.clear()
+    den_res = await client.post(
+        w["base"] + f"/access-requests/{r2_id}/decisions",
+        headers=w["owner"]["headers"],
+        json={"action": "deny"},
+    )
+    assert den_res.status_code == 200, den_res.text
+    assert den_res.json()["status"] == "denied"
+    assert flush_email_outbox in scheduled_tasks
+
+    async with TestSessionFactory() as session:
+        rows = (
+            await session.execute(
+                select(Notification).where(
+                    Notification.event_key.in_(
+                        ["data_room_access_approved", "data_room_access_declined"]
+                    )
+                )
+            )
+        ).scalars().all()
+
+        assert len(rows) == 2
+        by_event = {r.event_key: r for r in rows}
+
+        n_app = by_event["data_room_access_approved"]
+        assert str(n_app.user_id) == inv1_id
+        assert n_app.entity_id == r1_id
+        assert n_app.action_url == "/investor/data-rooms"
+        assert n_app.title == "Data room access approved"
+        assert w["org"]["name"] in (n_app.detail or "")
+        assert n_app.dedupe_key == f"data_room_access_approved:{r1_id}"
+
+        n_den = by_event["data_room_access_declined"]
+        assert str(n_den.user_id) == inv2_id
+        assert n_den.entity_id == r2_id
+        assert n_den.action_url == "/investor/data-rooms"
+        assert n_den.title == "Data room access declined"
+        assert w["org"]["name"] in (n_den.detail or "")
+        assert n_den.dedupe_key == f"data_room_access_declined:{r2_id}"
+
+        processed = await process_pending_jobs(session, limit=20)
+        assert processed == 2
+
+    assert {m["to"] for m in email_service.SENT_EMAILS} == {
+        "dr-dec-inv1@test.dev",
+        "dr-dec-inv2@test.dev",
+    }
+    for mail in email_service.SENT_EMAILS:
+        assert "/investor/data-rooms" in mail["body"]
+
+
+async def test_data_room_access_decision_succeeds_even_if_notify_fails(
+    client, workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services import data_room_access_service
+
+    w = workspace
+    inv = await _signup_verified(client, "dr-dec-res@test.dev", role="investor")
+    await _create_org(client, inv, name="DR Dec Resilient", type_="investor_firm")
+
+    req = await client.post(
+        INVESTOR_REQUESTS,
+        headers=inv["headers"],
+        json={"startup_org_id": w["org"]["id"], "message": "Requesting access."},
+    )
+    assert req.status_code == 201, req.text
+    rid = req.json()["id"]
+
+    real_notify = data_room_access_service.notify
+
+    async def _flaky_notify(db, event_key, **kwargs):
+        if event_key == "data_room_access_approved":
+            raise RuntimeError("simulated notification failure")
+        return await real_notify(db, event_key, **kwargs)
+
+    monkeypatch.setattr(data_room_access_service, "notify", _flaky_notify)
+
+    decided = await client.post(
+        w["base"] + f"/access-requests/{rid}/decisions",
+        headers=w["owner"]["headers"],
+        json={"action": "approve", "scope": [w["folder"]["id"]]},
+    )
+    assert decided.status_code == 200, decided.text
+    assert decided.json()["status"] == "approved"
+
+
+async def test_data_room_nda_accepted_notifies_all_active_startup_team_members(
+    client, workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi import BackgroundTasks
+
+    from app.models.notification import Notification
+    from app.services import email_service
+    from app.workers.notification_worker import flush_email_outbox, process_pending_jobs
+
+    scheduled_tasks: list[object] = []
+    real_add_task = BackgroundTasks.add_task
+
+    def _spy_add_task(self, func, *args, **kwargs):
+        scheduled_tasks.append(func)
+        return real_add_task(self, func, *args, **kwargs)
+
+    monkeypatch.setattr(BackgroundTasks, "add_task", _spy_add_task)
+
+    w = workspace
+    nda_file = await uploaded(
+        client, w["owner"], w["storage"], org=w["org"], kind="legal", name="nda.pdf"
+    )
+    assert (
+        await client.put(
+            w["base"],
+            headers=w["owner"]["headers"],
+            json={"nda_required": True, "nda_file_id": nda_file},
+        )
+    ).status_code == 200
+
+    member = await _signup_verified(client, "nda-m@test.dev", role="startup")
+    await _invite_member(client, w["owner"], member, w["org"], "member")
+    viewer = await _signup_verified(client, "nda-v@test.dev", role="startup")
+    await _invite_member(client, w["owner"], viewer, w["org"], "viewer")
+
+    owner_id = (await client.get("/api/v1/users/me", headers=w["owner"]["headers"])).json()["id"]
+    member_id = (await client.get("/api/v1/users/me", headers=member["headers"])).json()["id"]
+    viewer_id = (await client.get("/api/v1/users/me", headers=viewer["headers"])).json()["id"]
+
+    inv = await _signup_verified(client, "nda-inv@test.dev", role="investor")
+    await _create_org(client, inv, name="NDA Investor Firm", type_="investor_firm")
+    inv_id = (await client.get("/api/v1/users/me", headers=inv["headers"])).json()["id"]
+
+    req = await client.post(
+        INVESTOR_REQUESTS,
+        headers=inv["headers"],
+        json={"startup_org_id": w["org"]["id"], "message": "Requesting access."},
+    )
+    assert req.status_code == 201, req.text
+    rid = req.json()["id"]
+
+    grant = await approve(client, w, {"request": {"id": rid}})
+    async with TestSessionFactory() as session:
+        await process_pending_jobs(session, limit=50)
+    email_service.clear_sent_emails()
+    scheduled_tasks.clear()
+
+    nda_body = {
+        "nda_file_id": nda_file,
+        "nda_checksum": grant["nda_checksum"],
+        "legal_name": "Nda Investor",
+        "agreed": True,
+        "purpose_agreed": True,
+    }
+    ack = await client.post(
+        INVESTOR_REQUESTS + f"/{rid}/nda-acceptances",
+        headers=inv["headers"],
+        json=nda_body,
+    )
+    assert ack.status_code == 200, ack.text
+    assert ack.json()["nda_signed_at"] is not None
+    assert flush_email_outbox in scheduled_tasks
+
+    # Idempotent repeat call & mismatched legal_name (409) must not duplicate.
+    assert (
+        await client.post(
+            INVESTOR_REQUESTS + f"/{rid}/nda-acceptances",
+            headers=inv["headers"],
+            json=nda_body,
+        )
+    ).status_code == 200
+    assert (
+        await client.post(
+            INVESTOR_REQUESTS + f"/{rid}/nda-acceptances",
+            headers=inv["headers"],
+            json={**nda_body, "legal_name": "Different Name"},
+        )
+    ).status_code == 409
+
+    async with TestSessionFactory() as session:
+        notifs = (
+            await session.execute(
+                select(Notification).where(
+                    Notification.event_key == "data_room_nda_accepted",
+                    Notification.entity_id == rid,
+                )
+            )
+        ).scalars().all()
+
+        assert {str(n.user_id) for n in notifs} == {owner_id, member_id, viewer_id}
+        assert all(str(n.user_id) != inv_id for n in notifs)
+        for n in notifs:
+            assert n.action_url == "/startup/data-room/requests"
+            assert n.title == "Data room NDA acknowledged"
+            assert w["org"]["name"] in (n.detail or "")
+            assert n.dedupe_key == f"data_room_nda_accepted:{rid}:{n.user_id}"
+
+        processed = await process_pending_jobs(session, limit=20)
+        assert processed == 3
+
+    expected_subj = f"[{w['org']['name']}] Data room NDA acknowledged"
+    nda_emails = [m for m in email_service.SENT_EMAILS if m["subject"] == expected_subj]
+    assert {m["to"] for m in nda_emails} == {
+        w["owner"]["email"],
+        "nda-m@test.dev",
+        "nda-v@test.dev",
+    }
+    for mail in nda_emails:
+        assert "/startup/data-room/requests" in mail["body"]
+
+
+async def test_data_room_nda_accepted_succeeds_even_if_notify_fails(
+    client, workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services import data_room_access_service
+
+    w = workspace
+    nda_file = await uploaded(
+        client, w["owner"], w["storage"], org=w["org"], kind="legal", name="nda-res.pdf"
+    )
+    assert (
+        await client.put(
+            w["base"],
+            headers=w["owner"]["headers"],
+            json={"nda_required": True, "nda_file_id": nda_file},
+        )
+    ).status_code == 200
+
+    inv = await _signup_verified(client, "nda-inv-res@test.dev", role="investor")
+    await _create_org(client, inv, name="NDA Resilient", type_="investor_firm")
+    req = await client.post(
+        INVESTOR_REQUESTS,
+        headers=inv["headers"],
+        json={"startup_org_id": w["org"]["id"], "message": "Requesting access."},
+    )
+    assert req.status_code == 201, req.text
+    rid = req.json()["id"]
+    grant = await approve(client, w, {"request": {"id": rid}})
+
+    real_notify = data_room_access_service.notify
+
+    async def _flaky_notify(db, event_key, **kwargs):
+        if event_key == "data_room_nda_accepted":
+            raise RuntimeError("simulated notification failure")
+        return await real_notify(db, event_key, **kwargs)
+
+    monkeypatch.setattr(data_room_access_service, "notify", _flaky_notify)
+
+    ack = await client.post(
+        INVESTOR_REQUESTS + f"/{rid}/nda-acceptances",
+        headers=inv["headers"],
+        json={
+            "nda_file_id": nda_file,
+            "nda_checksum": grant["nda_checksum"],
+            "legal_name": "Nda Resilient",
+            "agreed": True,
+            "purpose_agreed": True,
+        },
+    )
+    assert ack.status_code == 200, ack.text
+    assert ack.json()["nda_signed_at"] is not None
+
+
+async def test_data_room_access_revoke_notifies_investor(
+    client, workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi import BackgroundTasks
+
+    from app.models.notification import Notification
+    from app.services import email_service
+    from app.workers.notification_worker import flush_email_outbox, process_pending_jobs
+
+    scheduled_tasks: list[object] = []
+    real_add_task = BackgroundTasks.add_task
+
+    def _spy_add_task(self, func, *args, **kwargs):
+        scheduled_tasks.append(func)
+        return real_add_task(self, func, *args, **kwargs)
+
+    monkeypatch.setattr(BackgroundTasks, "add_task", _spy_add_task)
+
+    w = workspace
+    inv = await _signup_verified(client, "dr-rev-inv@test.dev", role="investor")
+    await _create_org(client, inv, name="DR Revoke Firm", type_="investor_firm")
+    inv_id = (await client.get("/api/v1/users/me", headers=inv["headers"])).json()["id"]
+
+    req = await client.post(
+        INVESTOR_REQUESTS,
+        headers=inv["headers"],
+        json={"startup_org_id": w["org"]["id"], "message": "Requesting access."},
+    )
+    assert req.status_code == 201, req.text
+    rid = req.json()["id"]
+    await approve(client, w, {"request": {"id": rid}})
+
+    async with TestSessionFactory() as session:
+        await process_pending_jobs(session, limit=50)
+    email_service.clear_sent_emails()
+    scheduled_tasks.clear()
+
+    rev = await client.post(
+        w["base"] + f"/access-requests/{rid}/decisions",
+        headers=w["owner"]["headers"],
+        json={"action": "revoke"},
+    )
+    assert rev.status_code == 200, rev.text
+    assert rev.json()["status"] == "revoked"
+    assert flush_email_outbox in scheduled_tasks
+
+    # Duplicate revoke (409) sends nothing
+    dup = await client.post(
+        w["base"] + f"/access-requests/{rid}/decisions",
+        headers=w["owner"]["headers"],
+        json={"action": "revoke"},
+    )
+    assert dup.status_code == 409
+
+    async with TestSessionFactory() as session:
+        rows = (
+            await session.execute(
+                select(Notification).where(
+                    Notification.event_key == "data_room_access_revoked",
+                    Notification.entity_id == rid,
+                )
+            )
+        ).scalars().all()
+
+        assert len(rows) == 1
+        n = rows[0]
+        assert str(n.user_id) == inv_id
+        assert n.action_url == "/investor/data-rooms"
+        assert n.title == "Data room access revoked"
+        assert w["org"]["name"] in (n.detail or "")
+        assert n.dedupe_key == f"data_room_access_revoked:{rid}"
+
+        processed = await process_pending_jobs(session, limit=20)
+        assert processed == 1
+
+    assert len(email_service.SENT_EMAILS) == 1
+    mail = email_service.SENT_EMAILS[0]
+    assert mail["to"] == "dr-rev-inv@test.dev"
+    assert mail["subject"] == f"[{w['org']['name']}] Data room access revoked"
+    assert "/investor/data-rooms" in mail["body"]
+
+
+async def test_data_room_access_revoke_succeeds_even_if_notify_fails(
+    client, workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services import data_room_access_service
+
+    w = workspace
+    inv = await _signup_verified(client, "dr-rev-res@test.dev", role="investor")
+    await _create_org(client, inv, name="DR Rev Resilient", type_="investor_firm")
+    req = await client.post(
+        INVESTOR_REQUESTS,
+        headers=inv["headers"],
+        json={"startup_org_id": w["org"]["id"], "message": "Requesting access."},
+    )
+    assert req.status_code == 201, req.text
+    rid = req.json()["id"]
+    await approve(client, w, {"request": {"id": rid}})
+
+    real_notify = data_room_access_service.notify
+
+    async def _flaky_notify(db, event_key, **kwargs):
+        if event_key == "data_room_access_revoked":
+            raise RuntimeError("simulated notification failure")
+        return await real_notify(db, event_key, **kwargs)
+
+    monkeypatch.setattr(data_room_access_service, "notify", _flaky_notify)
+
+    rev = await client.post(
+        w["base"] + f"/access-requests/{rid}/decisions",
+        headers=w["owner"]["headers"],
+        json={"action": "revoke"},
+    )
+    assert rev.status_code == 200, rev.text
+    assert rev.json()["status"] == "revoked"

@@ -7,9 +7,11 @@ No reusable investor signed URLs are issued.
 
 import hashlib
 import ipaddress
+import logging
 import uuid
 from datetime import timedelta
 
+from fastapi import BackgroundTasks
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -29,7 +31,11 @@ from app.services import activity_service, organization_service
 from app.services import data_room_service as core
 from app.services.file_service import enforce_limit
 from app.services.investor_deal_service import _investor_org_or_404
+from app.services.notification_service import notify
 from app.services.storage_service import Storage, StorageInvalid, StorageMissing
+from app.workers.notification_worker import flush_email_outbox
+
+logger = logging.getLogger(__name__)
 
 
 def access_audit(
@@ -95,8 +101,55 @@ async def expire(db: AsyncSession, room: DataRoom) -> None:
     await db.flush()
 
 
+async def _notify_access_event(
+    db: AsyncSession,
+    *,
+    event_key: str,
+    room: DataRoom,
+    request_id: uuid.UUID,
+    actor: User,
+    user_ids: list[uuid.UUID] | None = None,
+    org_id: uuid.UUID | None = None,
+    role: UserRole,
+    action_url: str,
+    extra_context: dict[str, str] | None = None,
+) -> bool:
+    """Send a data-room access notification inside a savepoint so failures never abort the action."""
+    try:
+        async with db.begin_nested():
+            org_name = (
+                await db.execute(select(Organization.name).where(Organization.id == room.org_id))
+            ).scalar_one_or_none()
+            context = {"org_name": org_name or "your startup", **(extra_context or {})}
+            notifs = await notify(
+                db,
+                event_key,
+                user_ids=user_ids,
+                org_id=org_id,
+                exclude_user_ids=[actor.id],
+                role=role,
+                context=context,
+                action_url=action_url,
+                entity_type="data_room_access_request",
+                entity_id=str(request_id),
+                dedupe_key=f"{event_key}:{request_id}",
+            )
+            return bool(notifs)
+    except Exception:
+        logger.exception(
+            "Failed to send %s notification for request=%s",
+            event_key,
+            request_id,
+        )
+        return False
+
+
 async def create_request(
-    db: AsyncSession, user: User, payload: AccessCreate
+    db: AsyncSession,
+    user: User,
+    payload: AccessCreate,
+    *,
+    background_tasks: BackgroundTasks | None = None,
 ) -> DataRoomAccessRequest:
     org = await investor(db, user, write=True)
     await enforce_limit(
@@ -113,6 +166,7 @@ async def create_request(
             )
         )
     ).scalar_one_or_none()
+    should_flush_email = False
     if row is None:
         row = DataRoomAccessRequest(
             data_room_id=room.id,
@@ -125,7 +179,20 @@ async def create_request(
         db.add(row)
         await db.flush()
         access_audit(db, room, user, row, "requested")
+        should_flush_email = await _notify_access_event(
+            db,
+            event_key="data_room_access_requested",
+            room=room,
+            request_id=row.id,
+            actor=user,
+            org_id=room.org_id,
+            role=UserRole.startup,
+            action_url="/startup/data-room/requests",
+        )
+
     await db.commit()
+    if background_tasks is not None and should_flush_email:
+        background_tasks.add_task(flush_email_outbox)
     return row
 
 
@@ -182,7 +249,13 @@ async def own_request(
 
 
 async def decide(
-    db: AsyncSession, user: User, org_id: uuid.UUID, request_id: uuid.UUID, payload: AccessDecision
+    db: AsyncSession,
+    user: User,
+    org_id: uuid.UUID,
+    request_id: uuid.UUID,
+    payload: AccessDecision,
+    *,
+    background_tasks: BackgroundTasks | None = None,
 ) -> DataRoomAccessRequest:
     await core.startup_access(db, user, org_id, manage=True)
     await core.write_limit(user, org_id)
@@ -227,7 +300,28 @@ async def decide(
             row.nda_file_id, row.nda_checksum = file.id, file.checksum_sha256
     row.status, row.decided_by, row.decided_at = target, user.id, core.now()
     access_audit(db, room, user, row, target)
+
+    decision_event = {
+        "approve": "data_room_access_approved",
+        "deny": "data_room_access_declined",
+        "revoke": "data_room_access_revoked",
+    }.get(payload.action)
+    should_flush_email = False
+    if decision_event is not None:
+        should_flush_email = await _notify_access_event(
+            db,
+            event_key=decision_event,
+            room=room,
+            request_id=row.id,
+            actor=user,
+            user_ids=[row.requester_id],
+            role=UserRole.investor,
+            action_url="/investor/data-rooms",
+        )
+
     await db.commit()
+    if background_tasks is not None and should_flush_email:
+        background_tasks.add_task(flush_email_outbox)
     return row
 
 
@@ -265,7 +359,12 @@ async def require_effective(
 
 
 async def accept_nda(
-    db: AsyncSession, user: User, request_id: uuid.UUID, payload: NDAAcceptance
+    db: AsyncSession,
+    user: User,
+    request_id: uuid.UUID,
+    payload: NDAAcceptance,
+    *,
+    background_tasks: BackgroundTasks | None = None,
 ) -> DataRoomAccessRequest:
     await enforce_limit(f"data_room_nda:{user.id}", get_settings().DATA_ROOM_NDA_LIMIT, 300)
     room, row = await own_request(db, user, request_id, write=True, active=True)
@@ -293,7 +392,20 @@ async def accept_nda(
         entity_type="data_room_access_request",
         entity_id=row.id,
     )
+    should_flush_email = await _notify_access_event(
+        db,
+        event_key="data_room_nda_accepted",
+        room=room,
+        request_id=row.id,
+        actor=user,
+        org_id=room.org_id,
+        role=UserRole.startup,
+        action_url="/startup/data-room/requests",
+        extra_context={"investor_name": user.display_name or user.primary_email},
+    )
     await db.commit()
+    if background_tasks is not None and should_flush_email:
+        background_tasks.add_task(flush_email_outbox)
     return row
 
 
