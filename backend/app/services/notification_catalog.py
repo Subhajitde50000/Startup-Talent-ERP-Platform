@@ -629,6 +629,18 @@ EVENT_CATALOG: dict[str, EventDefinition] = dict(
         ),
         # --- Investor & Startup Fundraising ---
         _e(
+            "investor_intro_requested",
+            "investor_pipeline",
+            default_role=UserRole.startup,
+            is_urgent=True,
+            icon="UserPlus",
+            action_label="Review request",
+            title_template="New investor introduction request",
+            detail_template="{investor_org_name} requested an introduction with {startup_name}.",
+            email_subject_template="[{startup_name}] New investor introduction request from {investor_org_name}",
+            email_body_template="{investor_org_name} has requested an introduction with {startup_name} on Forma. Sign in to review and respond.",
+        ),
+        _e(
             "data_room_access_requested",
             "investor_pipeline",
             default_role=UserRole.startup,

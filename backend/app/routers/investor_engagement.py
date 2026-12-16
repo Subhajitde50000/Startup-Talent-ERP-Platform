@@ -12,7 +12,7 @@ startup respond, meeting status — never free-form status updates.
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_user
@@ -67,10 +67,13 @@ async def list_requests(
 )
 async def create_request(
     payload: EngagementRequestCreate,
+    background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> EngagementRequestRead:
-    return await engagement_service.create_request(db, user, payload)
+    return await engagement_service.create_request(
+        db, user, payload, background_tasks=background_tasks
+    )
 
 
 @router.get(

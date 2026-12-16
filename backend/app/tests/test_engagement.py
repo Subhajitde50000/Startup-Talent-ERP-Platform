@@ -12,6 +12,7 @@ import re
 import uuid
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -590,3 +591,138 @@ async def test_engagement_no_investor_org_404(client: AsyncClient) -> None:
     user = await _signup_verified(client, "eg-noorg@test.dev", role="startup")
     resp = await client.get("/api/v1/investors/requests", headers=user["headers"])
     assert resp.status_code == 404
+
+
+async def test_investor_intro_request_notifies_all_active_startup_team_members(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi import BackgroundTasks
+
+    from app.models.notification import Notification
+    from app.services import email_service
+    from app.tests.conftest import TestSessionFactory
+    from app.workers.notification_worker import flush_email_outbox, process_pending_jobs
+
+    scheduled_tasks: list[object] = []
+    real_add_task = BackgroundTasks.add_task
+
+    def _spy_add_task(self, func, *args, **kwargs):
+        scheduled_tasks.append(func)
+        return real_add_task(self, func, *args, **kwargs)
+
+    monkeypatch.setattr(BackgroundTasks, "add_task", _spy_add_task)
+
+    firm = await _make_investor_firm(client, suffix="intro1")
+    startup = await _make_startup(client, suffix="intro1")
+    org_id = startup["org"]["id"]
+
+    async def _join_startup(email: str, role: str) -> dict:
+        inv = await client.post(
+            f"/api/v1/organizations/{org_id}/invites",
+            json={"email": email, "role": role},
+            headers=startup["founder"]["headers"],
+        )
+        assert inv.status_code == 201, inv.text
+        u = await _signup_verified(client, email, role="startup")
+        acc = await client.post(
+            f"/api/v1/invites/{inv.json()['token']}/accept", headers=u["headers"]
+        )
+        assert acc.status_code == 200, acc.text
+        u["id"] = (await client.get("/api/v1/users/me", headers=u["headers"])).json()["id"]
+        return u
+
+    startup_owner_id = (
+        await client.get("/api/v1/users/me", headers=startup["founder"]["headers"])
+    ).json()["id"]
+    member = await _join_startup("eg-intro-m@test.dev", "member")
+    viewer = await _join_startup("eg-intro-v@test.dev", "viewer")
+    investor_owner_id = (
+        await client.get("/api/v1/users/me", headers=firm["owner"]["headers"])
+    ).json()["id"]
+
+    async with TestSessionFactory() as session:
+        await process_pending_jobs(session, limit=50)
+    email_service.clear_sent_emails()
+    scheduled_tasks.clear()
+
+    resp = await _create_request(
+        client, firm["owner"]["headers"], org_id, kind="intro"
+    )
+    assert resp.status_code == 201, resp.text
+    req_id = resp.json()["id"]
+    assert flush_email_outbox in scheduled_tasks
+
+    async with TestSessionFactory() as session:
+        notifs = (
+            await session.execute(
+                select(Notification).where(
+                    Notification.event_key == "investor_intro_requested",
+                    Notification.entity_id == req_id,
+                )
+            )
+        ).scalars().all()
+
+        assert {str(n.user_id) for n in notifs} == {
+            startup_owner_id,
+            member["id"],
+            viewer["id"],
+        }
+        assert all(str(n.user_id) != investor_owner_id for n in notifs)
+        for n in notifs:
+            assert n.action_url == "/startup/investors/pipeline"
+            assert n.title == "New investor introduction request"
+            assert firm["org"]["name"] in (n.detail or "")
+            assert startup["org"]["name"] in (n.detail or "")
+            assert n.dedupe_key == f"investor_intro_requested:{req_id}:{n.user_id}"
+
+        processed = await process_pending_jobs(session, limit=20)
+        assert processed == 3
+
+    expected_subj = (
+        f"[{startup['org']['name']}] New investor introduction request from {firm['org']['name']}"
+    )
+    intro_emails = [m for m in email_service.SENT_EMAILS if m["subject"] == expected_subj]
+    assert {m["to"] for m in intro_emails} == {
+        startup["founder"]["email"],
+        member["email"],
+        viewer["email"],
+    }
+    for mail in intro_emails:
+        assert "/startup/investors/pipeline" in mail["body"]
+
+    # Duplicate intro request (409) and non-intro kind ('meeting') do not send investor_intro_requested.
+    dup = await _create_request(client, firm["owner"]["headers"], org_id, kind="intro")
+    assert dup.status_code == 409
+    meeting_req = await _create_request(
+        client, firm["owner"]["headers"], org_id, kind="meeting"
+    )
+    assert meeting_req.status_code == 201, meeting_req.text
+
+    async with TestSessionFactory() as session:
+        all_intro = (
+            await session.execute(
+                select(Notification).where(
+                    Notification.event_key == "investor_intro_requested",
+                )
+            )
+        ).scalars().all()
+        assert len(all_intro) == 3
+
+
+async def test_investor_intro_request_succeeds_even_if_notify_fails(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services import engagement_service
+
+    firm = await _make_investor_firm(client, suffix="introres")
+    startup = await _make_startup(client, suffix="introres")
+
+    async def _boom(*args, **kwargs):
+        raise RuntimeError("simulated notification failure")
+
+    monkeypatch.setattr(engagement_service, "notify", _boom)
+
+    resp = await _create_request(
+        client, firm["owner"]["headers"], startup["org"]["id"], kind="intro"
+    )
+    assert resp.status_code == 201, resp.text

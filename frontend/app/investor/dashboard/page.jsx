@@ -35,6 +35,7 @@ function InvestorDashboardContent() {
   const [drawer, setDrawer] = useState(null);
   const [modal, setModal] = useState('');
   const [message, setMessage] = useState('');
+  const [sendingIntro, setSendingIntro] = useState(false);
 
   const notify = useCallback(
     (title, variant = 'success') => {
@@ -511,14 +512,38 @@ function InvestorDashboardContent() {
                   </Button>
                   <Button
                     variant="primary"
-                    onClick={() => {
-                      if (message.length < 20) {
+                    loading={sendingIntro}
+                    disabled={sendingIntro}
+                    onClick={async () => {
+                      const trimmed = message.trim();
+                      if (!drawer?.org_id) {
+                        notify('Select a startup first.', 'warn');
+                        return;
+                      }
+                      if (trimmed.length < 20) {
                         notify('Please write a slightly longer note for the founder.', 'warn');
                         return;
                       }
-                      notify('Intro request sent! The startup will review and respond.');
-                      setModal('');
-                      setMessage('');
+                      setSendingIntro(true);
+                      try {
+                        await api.engagement.createRequest({
+                          startup_org_id: drawer.org_id,
+                          kind: 'intro',
+                          ask: 'Introduction request',
+                          message: trimmed,
+                        });
+                        notify('Intro request sent! The startup will review and respond.');
+                        setModal('');
+                        setMessage('');
+                        load();
+                      } catch (err) {
+                        notify(
+                          err?.message || 'Could not send introduction request.',
+                          'warn',
+                        );
+                      } finally {
+                        setSendingIntro(false);
+                      }
                     }}
                   >
                     Send intro request

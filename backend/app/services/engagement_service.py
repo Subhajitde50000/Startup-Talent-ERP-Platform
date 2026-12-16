@@ -32,9 +32,11 @@ Every mutation writes an ``activity_events`` row in the SAME
 transaction (the 5i/9e pattern).
 """
 
+import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 
+from fastapi import BackgroundTasks
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -57,7 +59,7 @@ from app.models.organization import (
     OrgRole,
     OrgType,
 )
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.schemas.investor_engagement import (
     EngagementRequestCreate,
     EngagementRequestRead,
@@ -68,6 +70,10 @@ from app.schemas.investor_engagement import (
     MeetingUpdate,
 )
 from app.services import activity_service, organization_service, rate_limiter
+from app.services.notification_service import notify
+from app.workers.notification_worker import flush_email_outbox
+
+logger = logging.getLogger(__name__)
 
 WRITE_ROLES = {OrgRole.owner, OrgRole.admin, OrgRole.member}
 
@@ -454,7 +460,11 @@ async def get_request(
 
 
 async def create_request(
-    db: AsyncSession, user: User, payload: EngagementRequestCreate
+    db: AsyncSession,
+    user: User,
+    payload: EngagementRequestCreate,
+    *,
+    background_tasks: BackgroundTasks | None = None,
 ) -> EngagementRequestRead:
     await _enforce_request_daily_limit(user)
     org = await _investor_org_or_404(db, user)
@@ -496,7 +506,36 @@ async def create_request(
         entity_id=request.id,
         data={"kind": request.kind.value, "startup_org_id": str(startup.id)},
     )
+
+    should_flush_email = False
+    if request.kind == RequestKind.intro:
+        try:
+            async with db.begin_nested():
+                notifs = await notify(
+                    db,
+                    "investor_intro_requested",
+                    org_id=startup.id,
+                    exclude_user_ids=[user.id],
+                    role=UserRole.startup,
+                    context={
+                        "investor_org_name": org.name,
+                        "startup_name": startup.name,
+                    },
+                    action_url="/startup/investors/pipeline",
+                    entity_type="engagement_request",
+                    entity_id=str(request.id),
+                    dedupe_key=f"investor_intro_requested:{request.id}",
+                )
+                should_flush_email = bool(notifs)
+        except Exception:
+            logger.exception(
+                "Failed to send investor_intro_requested notification for request=%s",
+                request.id,
+            )
+
     await db.commit()
+    if background_tasks is not None and should_flush_email:
+        background_tasks.add_task(flush_email_outbox)
     await db.refresh(request)
     names = {startup.id: (startup.name, startup.slug)}
     return _as_request_read(request, names)
