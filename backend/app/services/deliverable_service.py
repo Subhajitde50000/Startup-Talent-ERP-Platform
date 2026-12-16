@@ -16,10 +16,12 @@ Authorization in one place per operation:
 scheduler (8e plan D-5).
 """
 
+import logging
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
 
+from fastapi import BackgroundTasks
 from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -38,9 +40,9 @@ from app.models.deliverable import (
     MentorDeliverable,
 )
 from app.models.mentorship import Mentorship
-from app.models.organization import OrganizationMember
+from app.models.organization import Organization, OrganizationMember
 from app.models.readiness import ReadinessCriterion
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.schemas.deliverable import (
     DeliverableCreate,
     DeliverableOwner,
@@ -48,6 +50,10 @@ from app.schemas.deliverable import (
     DeliverableUpdate,
 )
 from app.services import activity_service, rate_limiter
+from app.services.notification_service import notify
+from app.workers.notification_worker import flush_email_outbox
+
+logger = logging.getLogger(__name__)
 
 # status -> statuses it may move to, per actor class.
 _ASSIGNEE_TRANSITIONS: dict[DeliverableStatus, frozenset[DeliverableStatus]] = {
@@ -333,6 +339,45 @@ async def _as_read(
     return (await _decorate(db, [row], mentorship, user))[0]
 
 
+async def _notify_deliverable_event(
+    db: AsyncSession,
+    *,
+    event_key: str,
+    deliverable_id: uuid.UUID,
+    user_ids: list[uuid.UUID] | None = None,
+    org_id: uuid.UUID | None = None,
+    exclude_user_ids: list[uuid.UUID] | None = None,
+    role: UserRole,
+    context: dict[str, str],
+    action_url: str,
+    dedupe_key: str,
+) -> bool:
+    """Send a deliverable notification inside a savepoint so failures never abort the action."""
+    try:
+        async with db.begin_nested():
+            notifs = await notify(
+                db,
+                event_key,
+                user_ids=user_ids,
+                org_id=org_id,
+                exclude_user_ids=exclude_user_ids,
+                role=role,
+                context=context,
+                action_url=action_url,
+                entity_type="deliverable",
+                entity_id=str(deliverable_id),
+                dedupe_key=dedupe_key,
+            )
+            return bool(notifs)
+    except Exception:
+        logger.exception(
+            "Failed to send %s notification for deliverable=%s",
+            event_key,
+            deliverable_id,
+        )
+        return False
+
+
 # ------------------------------------------------------------------ create
 
 
@@ -341,6 +386,8 @@ async def create(
     user: User,
     mentorship_id: uuid.UUID,
     payload: DeliverableCreate,
+    *,
+    background_tasks: BackgroundTasks | None = None,
 ) -> DeliverableRead:
     """Mentor on the row only."""
     await _enforce_write_limit(user)
@@ -391,7 +438,25 @@ async def create(
         entity_type="deliverable",
         entity_id=row.id,
     )
+
+    should_flush_email = await _notify_deliverable_event(
+        db,
+        event_key="deliverable_created",
+        deliverable_id=row.id,
+        org_id=mentorship.startup_org_id,
+        exclude_user_ids=[user.id],
+        role=UserRole.startup,
+        context={
+            "mentor_name": user.display_name or user.primary_email,
+            "deliverable_title": row.title,
+        },
+        action_url=f"/startup/mentors/{mentorship.id}",
+        dedupe_key=f"deliverable_created:{row.id}",
+    )
+
     await db.commit()
+    if background_tasks is not None and should_flush_email:
+        background_tasks.add_task(flush_email_outbox)
     await db.refresh(row)
     return await _as_read(db, row, mentorship, user)
 
@@ -467,7 +532,12 @@ async def get_one(
 
 
 async def update(
-    db: AsyncSession, user: User, deliverable_id: uuid.UUID, payload: DeliverableUpdate
+    db: AsyncSession,
+    user: User,
+    deliverable_id: uuid.UUID,
+    payload: DeliverableUpdate,
+    *,
+    background_tasks: BackgroundTasks | None = None,
 ) -> DeliverableRead:
     """Mentor edits anything; the assignee may only submit progress.
 
@@ -506,13 +576,58 @@ async def update(
     if "owner_id" in fields and fields["owner_id"] is not None:
         await _owner_applies(db, mentorship.startup_org_id, fields["owner_id"])
 
+    target_status: DeliverableStatus | None = None
     if "status" in fields and fields["status"] is not None:
-        await _apply_status(db, row, DeliverableStatus(fields.pop("status")), is_mentor, user)
+        target_status = DeliverableStatus(fields.pop("status"))
+        await _apply_status(db, row, target_status, is_mentor, user)
 
     for key, value in fields.items():
         setattr(row, key, value)
 
+    should_flush_email = False
+    if target_status == DeliverableStatus.submitted and not is_mentor:
+        org_name = (
+            await db.execute(
+                select(Organization.name).where(Organization.id == mentorship.startup_org_id)
+            )
+        ).scalar_one_or_none()
+        submitted_stamp = (row.submitted_at or datetime.now(UTC)).isoformat()
+        should_flush_email = await _notify_deliverable_event(
+            db,
+            event_key="deliverable_submitted",
+            deliverable_id=row.id,
+            user_ids=[mentorship.mentor_id],
+            exclude_user_ids=[user.id],
+            role=UserRole.mentor,
+            context={"org_name": org_name or "A startup"},
+            action_url="/mentor/deliverables",
+            dedupe_key=f"deliverable_submitted:{row.id}:{submitted_stamp}",
+        )
+    elif target_status in REVIEW_STATUSES and is_mentor:
+        review_event = (
+            "deliverable_accepted"
+            if target_status == DeliverableStatus.accepted
+            else "deliverable_changes_requested"
+        )
+        reviewed_stamp = (row.reviewed_at or datetime.now(UTC)).isoformat()
+        should_flush_email = await _notify_deliverable_event(
+            db,
+            event_key=review_event,
+            deliverable_id=row.id,
+            org_id=mentorship.startup_org_id,
+            exclude_user_ids=[user.id],
+            role=UserRole.startup,
+            context={
+                "mentor_name": user.display_name or user.primary_email,
+                "deliverable_title": row.title,
+            },
+            action_url=f"/startup/mentors/{mentorship.id}",
+            dedupe_key=f"{review_event}:{row.id}:{reviewed_stamp}",
+        )
+
     await db.commit()
+    if background_tasks is not None and should_flush_email:
+        background_tasks.add_task(flush_email_outbox)
     await db.refresh(row)
     return await _as_read(db, row, mentorship, user)
 
