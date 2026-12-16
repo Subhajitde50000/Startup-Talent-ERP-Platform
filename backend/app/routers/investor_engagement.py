@@ -243,6 +243,7 @@ async def respond_to_request(
     org_id: uuid.UUID,
     request_id: uuid.UUID,
     payload: EngagementRequestRespond,
+    background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> EngagementRequestStartupRead:
@@ -255,6 +256,7 @@ async def respond_to_request(
         decision=payload.decision,
         response_note=payload.response_note,
         decline_reason=payload.decline_reason,
+        background_tasks=background_tasks,
     )
 
 

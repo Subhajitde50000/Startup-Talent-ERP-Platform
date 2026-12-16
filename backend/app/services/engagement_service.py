@@ -509,29 +509,20 @@ async def create_request(
 
     should_flush_email = False
     if request.kind == RequestKind.intro:
-        try:
-            async with db.begin_nested():
-                notifs = await notify(
-                    db,
-                    "investor_intro_requested",
-                    org_id=startup.id,
-                    exclude_user_ids=[user.id],
-                    role=UserRole.startup,
-                    context={
-                        "investor_org_name": org.name,
-                        "startup_name": startup.name,
-                    },
-                    action_url="/startup/investors/pipeline",
-                    entity_type="engagement_request",
-                    entity_id=str(request.id),
-                    dedupe_key=f"investor_intro_requested:{request.id}",
-                )
-                should_flush_email = bool(notifs)
-        except Exception:
-            logger.exception(
-                "Failed to send investor_intro_requested notification for request=%s",
-                request.id,
-            )
+        should_flush_email = await _notify_engagement_event(
+            db,
+            event_key="investor_intro_requested",
+            request_id=request.id,
+            org_id=startup.id,
+            exclude_user_ids=[user.id],
+            role=UserRole.startup,
+            context={
+                "investor_org_name": org.name,
+                "startup_name": startup.name,
+            },
+            action_url="/startup/investors/pipeline",
+            dedupe_key=f"investor_intro_requested:{request.id}",
+        )
 
     await db.commit()
     if background_tasks is not None and should_flush_email:
@@ -674,6 +665,45 @@ async def get_startup_request(
     return _as_startup_request_read(request, names)
 
 
+async def _notify_engagement_event(
+    db: AsyncSession,
+    *,
+    event_key: str,
+    request_id: uuid.UUID,
+    user_ids: list[uuid.UUID] | None = None,
+    org_id: uuid.UUID | None = None,
+    exclude_user_ids: list[uuid.UUID] | None = None,
+    role: UserRole,
+    context: dict[str, str],
+    action_url: str,
+    dedupe_key: str,
+) -> bool:
+    """Send an engagement request notification inside a savepoint so failures never abort the action."""
+    try:
+        async with db.begin_nested():
+            notifs = await notify(
+                db,
+                event_key,
+                user_ids=user_ids,
+                org_id=org_id,
+                exclude_user_ids=exclude_user_ids,
+                role=role,
+                context=context,
+                action_url=action_url,
+                entity_type="engagement_request",
+                entity_id=str(request_id),
+                dedupe_key=dedupe_key,
+            )
+            return bool(notifs)
+    except Exception:
+        logger.exception(
+            "Failed to send %s notification for request=%s",
+            event_key,
+            request_id,
+        )
+        return False
+
+
 async def respond_to_request(
     db: AsyncSession,
     org: Organization,
@@ -683,6 +713,7 @@ async def respond_to_request(
     decision: str,
     response_note: str | None = None,
     decline_reason: str | None = None,
+    background_tasks: BackgroundTasks | None = None,
 ) -> EngagementRequestStartupRead:
     await _enforce_engagement_write_limit(user)
     await organization_service.require_membership(
@@ -713,7 +744,30 @@ async def respond_to_request(
         entity_type="engagement_request",
         entity_id=request.id,
     )
+
+    should_flush_email = False
+    recipient_id = request.owner_id or request.created_by
+    if request.kind == RequestKind.intro and recipient_id is not None:
+        resp_event = (
+            "investor_intro_accepted"
+            if target == RequestStatus.accepted
+            else "investor_intro_declined"
+        )
+        should_flush_email = await _notify_engagement_event(
+            db,
+            event_key=resp_event,
+            request_id=request.id,
+            user_ids=[recipient_id],
+            exclude_user_ids=[user.id],
+            role=UserRole.investor,
+            context={"startup_name": org.name},
+            action_url="/investor/requests",
+            dedupe_key=f"{resp_event}:{request.id}",
+        )
+
     await db.commit()
+    if background_tasks is not None and should_flush_email:
+        background_tasks.add_task(flush_email_outbox)
     await db.refresh(request)
     names = await _org_name_map(db, {request.investor_org_id})
     return _as_startup_request_read(request, names)

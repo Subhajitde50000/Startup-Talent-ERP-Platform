@@ -726,3 +726,158 @@ async def test_investor_intro_request_succeeds_even_if_notify_fails(
         client, firm["owner"]["headers"], startup["org"]["id"], kind="intro"
     )
     assert resp.status_code == 201, resp.text
+
+
+async def test_startup_respond_to_intro_notifies_investor_accept_and_decline(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi import BackgroundTasks
+
+    from app.models.notification import Notification
+    from app.services import email_service
+    from app.tests.conftest import TestSessionFactory
+    from app.workers.notification_worker import flush_email_outbox, process_pending_jobs
+
+    scheduled_tasks: list[object] = []
+    real_add_task = BackgroundTasks.add_task
+
+    def _spy_add_task(self, func, *args, **kwargs):
+        scheduled_tasks.append(func)
+        return real_add_task(self, func, *args, **kwargs)
+
+    monkeypatch.setattr(BackgroundTasks, "add_task", _spy_add_task)
+
+    firm = await _make_investor_firm(client, suffix="resp1")
+    s_acc = await _make_startup(client, suffix="respacc")
+    s_dec = await _make_startup(client, suffix="respdec")
+
+    inv_id = (await client.get("/api/v1/users/me", headers=firm["owner"]["headers"])).json()["id"]
+
+    r1 = await _create_request(client, firm["owner"]["headers"], s_acc["org"]["id"], kind="intro")
+    assert r1.status_code == 201, r1.text
+    r1_id = r1.json()["id"]
+
+    r2 = await _create_request(client, firm["owner"]["headers"], s_dec["org"]["id"], kind="intro")
+    assert r2.status_code == 201, r2.text
+    r2_id = r2.json()["id"]
+
+    r_meet = await _create_request(
+        client, firm["owner"]["headers"], s_acc["org"]["id"], kind="meeting"
+    )
+    assert r_meet.status_code == 201, r_meet.text
+    r_meet_id = r_meet.json()["id"]
+
+    async with TestSessionFactory() as session:
+        await process_pending_jobs(session, limit=50)
+    email_service.clear_sent_emails()
+    scheduled_tasks.clear()
+
+    # 1) Startup accepts intro request
+    acc = await client.post(
+        f"/api/v1/organizations/{s_acc['org']['id']}/investor-requests/{r1_id}/respond",
+        json={"decision": "accept", "response_note": "Happy to chat next week."},
+        headers=s_acc["founder"]["headers"],
+    )
+    assert acc.status_code == 200, acc.text
+    assert flush_email_outbox in scheduled_tasks
+
+    # Duplicate respond (409) sends nothing
+    dup = await client.post(
+        f"/api/v1/organizations/{s_acc['org']['id']}/investor-requests/{r1_id}/respond",
+        json={"decision": "accept"},
+        headers=s_acc["founder"]["headers"],
+    )
+    assert dup.status_code == 409
+
+    # 2) Startup declines intro request
+    scheduled_tasks.clear()
+    dec = await client.post(
+        f"/api/v1/organizations/{s_dec['org']['id']}/investor-requests/{r2_id}/respond",
+        json={"decision": "decline", "decline_reason": "Raising later"},
+        headers=s_dec["founder"]["headers"],
+    )
+    assert dec.status_code == 200, dec.text
+    assert flush_email_outbox in scheduled_tasks
+
+    # 3) Non-intro (meeting) accept must not send investor_intro_accepted
+    meet_acc = await client.post(
+        f"/api/v1/organizations/{s_acc['org']['id']}/investor-requests/{r_meet_id}/respond",
+        json={"decision": "accept"},
+        headers=s_acc["founder"]["headers"],
+    )
+    assert meet_acc.status_code == 200, meet_acc.text
+
+    async with TestSessionFactory() as session:
+        rows = (
+            await session.execute(
+                select(Notification).where(
+                    Notification.event_key.in_(
+                        ["investor_intro_accepted", "investor_intro_declined"]
+                    )
+                )
+            )
+        ).scalars().all()
+
+        assert len(rows) == 2
+        by_event = {r.event_key: r for r in rows}
+
+        acc_n = by_event["investor_intro_accepted"]
+        assert str(acc_n.user_id) == inv_id
+        assert acc_n.entity_id == r1_id
+        assert acc_n.action_url == "/investor/requests"
+        assert acc_n.title == "Introduction request accepted"
+        assert s_acc["org"]["name"] in (acc_n.detail or "")
+        assert acc_n.dedupe_key == f"investor_intro_accepted:{r1_id}"
+
+        dec_n = by_event["investor_intro_declined"]
+        assert str(dec_n.user_id) == inv_id
+        assert dec_n.entity_id == r2_id
+        assert dec_n.action_url == "/investor/requests"
+        assert dec_n.title == "Introduction request declined"
+        assert s_dec["org"]["name"] in (dec_n.detail or "")
+        assert "Raising later" not in (dec_n.detail or "")
+        assert dec_n.dedupe_key == f"investor_intro_declined:{r2_id}"
+
+        processed = await process_pending_jobs(session, limit=20)
+        assert processed == 2
+
+    assert {m["to"] for m in email_service.SENT_EMAILS} == {firm["owner"]["email"]}
+    subjects = {m["subject"] for m in email_service.SENT_EMAILS}
+    assert subjects == {
+        f"[{s_acc['org']['name']}] Your introduction request was accepted",
+        f"[{s_dec['org']['name']}] Update on your introduction request",
+    }
+    for mail in email_service.SENT_EMAILS:
+        assert "/investor/requests" in mail["body"]
+
+
+async def test_startup_respond_to_intro_succeeds_even_if_notify_fails(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services import engagement_service
+
+    firm = await _make_investor_firm(client, suffix="respres")
+    startup = await _make_startup(client, suffix="respres")
+
+    r = await _create_request(
+        client, firm["owner"]["headers"], startup["org"]["id"], kind="intro"
+    )
+    assert r.status_code == 201, r.text
+    rid = r.json()["id"]
+
+    real_notify = engagement_service.notify
+
+    async def _flaky_notify(db, event_key, **kwargs):
+        if event_key == "investor_intro_accepted":
+            raise RuntimeError("simulated notification failure")
+        return await real_notify(db, event_key, **kwargs)
+
+    monkeypatch.setattr(engagement_service, "notify", _flaky_notify)
+
+    acc = await client.post(
+        f"/api/v1/organizations/{startup['org']['id']}/investor-requests/{rid}/respond",
+        json={"decision": "accept"},
+        headers=startup["founder"]["headers"],
+    )
+    assert acc.status_code == 200, acc.text
+    assert acc.json()["status"] == "accepted"
