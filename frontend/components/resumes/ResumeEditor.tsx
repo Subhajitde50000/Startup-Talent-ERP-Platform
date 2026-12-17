@@ -91,6 +91,26 @@ export function ResumeEditor({
     setSaving(true);
     setSaveError(null);
     try {
+      const cleanedContent: EngineResumeContent = {
+        ...content,
+        mode,
+        target_role: targetRole.trim() || null,
+        target_company: targetCompany.trim() || null,
+        job_description: jobDescription.trim() || null,
+        experience: content.experience.map((exp) => ({
+          ...exp,
+          highlights: (exp.highlights || []).map((s) => s.trim()).filter(Boolean),
+        })),
+        projects: content.projects.map((proj) => ({
+          ...proj,
+          highlights: (proj.highlights || []).map((s) => s.trim()).filter(Boolean),
+          tech_stack: (proj.tech_stack || []).map((s) => s.trim()).filter(Boolean),
+        })),
+        skills: content.skills.map((grp) => ({
+          ...grp,
+          items: (grp.items || []).map((s) => s.trim()).filter(Boolean),
+        })),
+      };
       const updated = await resumesApi.update(initialResume.id, {
         title: title.trim(),
         mode,
@@ -98,18 +118,14 @@ export function ResumeEditor({
         target_role: targetRole.trim() || null,
         target_company: targetCompany.trim() || null,
         job_description: jobDescription.trim() || null,
-        content: {
-          ...content,
-          mode,
-          target_role: targetRole.trim() || null,
-          target_company: targetCompany.trim() || null,
-          job_description: jobDescription.trim() || null,
-        },
+        content: cleanedContent,
       });
-      setContent(updated.content);
+      if (!silent) {
+        setContent(updated.content);
+        toast({ title: 'Resume saved.' });
+      }
       setDirty(false);
       setPreviewRevision((r) => r + 1);
-      if (!silent) toast({ title: 'Resume saved.' });
     } catch (err) {
       setSaveError(errorLabel(err));
     } finally {
@@ -608,7 +624,7 @@ export function ResumeEditor({
                       value={(exp.highlights || []).join('\n')}
                       onChange={(e) =>
                         setExperience(idx, {
-                          highlights: e.target.value.split('\n').map((s) => s.trim()).filter(Boolean),
+                          highlights: e.target.value.split('\n'),
                         })
                       }
                     />
@@ -817,10 +833,10 @@ export function ResumeEditor({
                       <label style={labelStyle}>Tech Stack (comma-separated)</label>
                       <input
                         style={inputStyle}
-                        value={(proj.tech_stack || []).join(', ')}
+                        value={(proj.tech_stack || []).join(',')}
                         onChange={(e) =>
                           setProject(idx, {
-                            tech_stack: e.target.value.split(',').map((s) => s.trim()).filter(Boolean),
+                            tech_stack: e.target.value.split(','),
                           })
                         }
                       />
@@ -834,7 +850,7 @@ export function ResumeEditor({
                       value={(proj.highlights || []).join('\n')}
                       onChange={(e) =>
                         setProject(idx, {
-                          highlights: e.target.value.split('\n').map((s) => s.trim()).filter(Boolean),
+                          highlights: e.target.value.split('\n'),
                         })
                       }
                     />
@@ -896,10 +912,10 @@ export function ResumeEditor({
                     <label style={labelStyle}>Skills (comma-separated)</label>
                     <input
                       style={inputStyle}
-                      value={(grp.items || []).join(', ')}
+                      value={(grp.items || []).join(',')}
                       onChange={(e) =>
                         setSkillGroup(idx, {
-                          items: e.target.value.split(',').map((s) => s.trim()).filter(Boolean),
+                          items: e.target.value.split(','),
                         })
                       }
                     />
