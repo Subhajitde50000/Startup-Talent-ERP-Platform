@@ -455,9 +455,13 @@ function ShortlistContent() {
                             <Link
                               href={`/investor/startups/${e.startup_slug}`}
                               className="fm-btn fm-btn--primary fm-btn--sm"
-                              style={{ marginLeft: 'auto', color: '#fff' }}
+                              style={{
+                                marginLeft: 'auto',
+                                backgroundColor: 'var(--fm-green)',
+                                color: '#fff',
+                              }}
                             >
-                              <Icon name="message" size={14} />
+                              <Icon name="offers" size={14} />
                               Request intro
                             </Link>
                           </div>
@@ -499,9 +503,10 @@ function ShortlistContent() {
                           <Link
                             href={`/investor/startups/${featuredEntry.startup_slug}`}
                             className="fm-btn fm-btn--light fm-btn--sm"
+                            style={{ backgroundColor: 'var(--fm-cream)', color: 'var(--fm-green-deep)' }}
                           >
+                            <Icon name="startupProfile" size={14} />
                             Review profile
-                            <Icon name="next" size={14} />
                           </Link>
                         </div>
                       </>

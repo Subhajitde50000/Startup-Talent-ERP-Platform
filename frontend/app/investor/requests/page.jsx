@@ -108,7 +108,7 @@ function RequestsContent() {
             <Link
               href="/investor/discover"
               className="fm-btn fm-btn--primary"
-              style={{ color: '#fff' }}
+              style={{ backgroundColor: 'var(--fm-green)', color: '#fff' }}
             >
               <Icon name="search" size={16} />
               Discover startups
@@ -328,7 +328,7 @@ function RequestsContent() {
                                             <Link
                                               href="/investor/messages"
                                               className="fm-btn fm-btn--primary fm-btn--sm"
-                                              style={{ color: '#fff' }}
+                                              style={{ backgroundColor: 'var(--fm-green)', color: '#fff' }}
                                             >
                                               <Icon name="message" size={16} />
                                               Open conversation
@@ -378,9 +378,13 @@ function RequestsContent() {
                                   Once a founder accepts an intro request, your direct conversation opens automatically in Messages.
                                 </p>
                                 <div style={{ marginTop: 4 }}>
-                                  <Link href="/investor/discover" className="fm-btn fm-btn--light fm-btn--sm">
+                                  <Link
+                                    href="/investor/discover"
+                                    className="fm-btn fm-btn--light fm-btn--sm"
+                                    style={{ backgroundColor: 'var(--fm-cream)', color: 'var(--fm-green-deep)' }}
+                                  >
+                                    <Icon name="search" size={16} />
                                     Discover startups
-                                    <Icon name="next" size={16} />
                                   </Link>
                                 </div>
                               </div>
