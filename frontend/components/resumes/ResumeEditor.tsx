@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/index';
 import { errorLabel } from '@/components/career-data';
 import {
+  aiErrorMessage,
   resumesApi,
   type CertificationItem,
   type EducationItem,
@@ -26,6 +27,8 @@ import {
   type SkillGroup,
   type TemplateInfo,
 } from '@/lib/api/resumes';
+import { AtsPanel } from '@/components/resumes/AtsPanel';
+import { MissingFieldsBanner } from '@/components/resumes/MissingFieldsBanner';
 import { ResumePreview } from '@/components/resumes/ResumePreview';
 import { TemplatePicker } from '@/components/resumes/TemplatePicker';
 
@@ -72,6 +75,8 @@ export function ResumeEditor({
   const [sharing, setSharing] = useState(false);
   const [defaultBusy, setDefaultBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [aiBusyKey, setAiBusyKey] = useState<string | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
 
   const updateContact = (patch: Partial<EngineResumeContent['contact']>) => {
     setDirty(true);
@@ -290,6 +295,14 @@ export function ResumeEditor({
         </Banner>
       )}
 
+      {aiError && (
+        <Banner>
+          <strong>AI unavailable:</strong> {aiError}
+        </Banner>
+      )}
+
+      <MissingFieldsBanner resumeId={initialResume.id} revision={previewRevision} />
+
       <div className="fm-row" style={{ gap: 16, alignItems: 'flex-start' }}>
         {/* Left column: Editor Sections */}
         <div style={{ flex: '1.2 1 460px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -473,9 +486,34 @@ export function ResumeEditor({
 
           {/* Summary */}
           <Card>
-            <h2 className="fm-display" style={{ margin: '0 0 10px', fontSize: 16, fontWeight: 700 }}>
-              Professional Summary
-            </h2>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <h2 className="fm-display" style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
+                Professional Summary
+              </h2>
+              <Button
+                variant="ghost"
+                className="fm-btn--sm"
+                loading={aiBusyKey === 'summary'}
+                disabled={aiBusyKey !== null}
+                onClick={async () => {
+                  setAiBusyKey('summary');
+                  setAiError(null);
+                  try {
+                    const res = await resumesApi.aiWriteSummary(initialResume.id, targetRole || null);
+                    setDirty(true);
+                    setContent((prev) => ({ ...prev, summary: res.summary }));
+                    toast({ title: 'AI summary generated.' });
+                  } catch (err) {
+                    setAiError(aiErrorMessage(err));
+                  } finally {
+                    setAiBusyKey(null);
+                  }
+                }}
+              >
+                <Icon name="readiness" size={14} />
+                Write Summary with AI
+              </Button>
+            </div>
             <textarea
               rows={4}
               style={{ ...inputStyle, resize: 'vertical' }}
@@ -573,7 +611,37 @@ export function ResumeEditor({
                       }
                     />
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <Button
+                      variant="ghost"
+                      className="fm-btn--sm"
+                      loading={aiBusyKey === `exp-${idx}`}
+                      disabled={aiBusyKey !== null || !(exp.highlights && exp.highlights[0])}
+                      onClick={async () => {
+                        const first = exp.highlights?.[0];
+                        if (!first) return;
+                        setAiBusyKey(`exp-${idx}`);
+                        setAiError(null);
+                        try {
+                          const res = await resumesApi.aiRewriteBullet(
+                            initialResume.id,
+                            first,
+                            `${exp.position} at ${exp.company}`
+                          );
+                          setExperience(idx, {
+                            highlights: [res.bullet, ...exp.highlights.slice(1)],
+                          });
+                          toast({ title: 'First bullet rewritten with AI.' });
+                        } catch (err) {
+                          setAiError(aiErrorMessage(err));
+                        } finally {
+                          setAiBusyKey(null);
+                        }
+                      }}
+                    >
+                      <Icon name="readiness" size={14} />
+                      Rewrite 1st Bullet with AI
+                    </Button>
                     <Button
                       variant="ghost"
                       className="fm-btn--sm"
@@ -1010,8 +1078,20 @@ export function ResumeEditor({
           )}
         </div>
 
-        {/* Right column: Debounced Live PDF Preview */}
-        <div style={{ flex: '1 1 420px', minWidth: 0, position: 'sticky', top: 20 }}>
+        {/* Right column: ATS & Tailoring + Debounced Live PDF Preview */}
+        <div style={{ flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16, position: 'sticky', top: 20 }}>
+          <AtsPanel
+            resumeId={initialResume.id}
+            mode={mode}
+            targetRole={targetRole}
+            targetCompany={targetCompany}
+            jobDescription={jobDescription}
+            initialReport={initialResume.ats_report}
+            onApplyTailoredSummary={(summary) => {
+              setDirty(true);
+              setContent((prev) => ({ ...prev, summary }));
+            }}
+          />
           <ResumePreview
             resumeId={initialResume.id}
             template={template}

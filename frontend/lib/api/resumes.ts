@@ -202,6 +202,29 @@ export interface ResumeShareRead {
   share_path: string;
 }
 
+export interface TailorResult {
+  tailored_summary: string;
+  bullet_suggestions: string[];
+  missing_metrics_questions: string[];
+  raw_response: string;
+}
+
+export interface ExportedFileRead {
+  id: string;
+  file_name: string;
+  mime_type: string;
+  byte_size: number;
+  upload_status: string;
+  scan_status: string;
+}
+
+export function aiErrorMessage(err: unknown): string {
+  if (err instanceof ApiError && err.code === 'AI_NOT_CONFIGURED') {
+    return 'AI writing is not configured on this server (missing GROQ_API_KEY). You can still edit all fields manually.';
+  }
+  return err instanceof Error ? err.message : 'AI request failed.';
+}
+
 async function fetchPdfWithRefresh(
   path: string,
   signal?: AbortSignal
@@ -334,4 +357,43 @@ export const resumesApi = {
       auth: false,
       signal,
     }),
+
+  checkAts: (resumeId: string, jobDescription?: string | null) =>
+    apiRequest<AtsReport>(`/resumes/${resumeId}/ats`, {
+      method: 'POST',
+      body: { job_description: jobDescription ?? null },
+    }),
+
+  aiRewriteBullet: (resumeId: string, bullet: string, context?: string | null) =>
+    apiRequest<{ bullet: string }>(`/resumes/${resumeId}/ai/rewrite-bullet`, {
+      method: 'POST',
+      body: { bullet, context: context ?? null },
+    }),
+
+  aiWriteSummary: (resumeId: string, targetRole?: string | null) =>
+    apiRequest<{ summary: string }>(`/resumes/${resumeId}/ai/summary`, {
+      method: 'POST',
+      body: { target_role: targetRole ?? null },
+    }),
+
+  aiTailor: (
+    resumeId: string,
+    body: {
+      job_description?: string | null;
+      target_role?: string | null;
+      target_company?: string | null;
+    }
+  ) =>
+    apiRequest<TailorResult>(`/resumes/${resumeId}/ai/tailor`, {
+      method: 'POST',
+      body,
+    }),
+
+  exportFile: (resumeId: string, template?: string) => {
+    const qs = template ? `?template=${encodeURIComponent(template)}` : '';
+    return apiRequest<ExportedFileRead>(`/resumes/${resumeId}/export-file${qs}`, {
+      method: 'POST',
+      body: {},
+    });
+  },
 };

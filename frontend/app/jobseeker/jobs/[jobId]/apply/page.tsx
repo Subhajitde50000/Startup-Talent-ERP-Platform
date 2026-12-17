@@ -25,6 +25,7 @@ import {
   errorLabel,
 } from '@/components/career-data';
 import { ApiError, type UserMeRead } from '@/lib/api/client';
+import { resumesApi, type ResumeSummary } from '@/lib/api/resumes';
 import { useAuth } from '@/lib/auth-context';
 import { ApplySkeletonContent } from './loading';
 
@@ -44,6 +45,7 @@ interface PersonalFileItem {
 
 type SelectedResumeState =
   | null
+  | { type: 'built'; resume: ResumeSummary }
   | { type: 'file'; file: PersonalFileItem };
 
 async function uploadAndPollResumeFile(
@@ -94,6 +96,9 @@ function JobApplyContent() {
 
   const files = useCareerResource(`personal-resumes:${fileOffset}`, (signal) =>
     api.files.listPersonal({ kind: 'resume', limit: 20, offset: fileOffset }, signal)
+  );
+  const builtResumes = useCareerResource('apply-built-resumes', (signal) =>
+    resumesApi.list({ sort: 'updated_at_desc', limit: 50 }, signal)
   );
 
   const [selectedResume, setSelectedResume] = useState<SelectedResumeState>(null);
@@ -212,6 +217,9 @@ function JobApplyContent() {
       let resumeFileId: string | null = null;
       if (selectedResume?.type === 'file') {
         resumeFileId = selectedResume.file.id;
+      } else if (selectedResume?.type === 'built') {
+        const exported = await resumesApi.exportFile(selectedResume.resume.id);
+        resumeFileId = exported.id;
       }
 
       const result = await api.careers.submit(rawId, {
@@ -270,6 +278,7 @@ function JobApplyContent() {
     }
   };
 
+  const builtItems = builtResumes.data?.items || [];
   const fileItems = (files.data?.items || []) as PersonalFileItem[];
   const filesPage = files.data;
 
@@ -458,19 +467,98 @@ function JobApplyContent() {
                         }}
                       >
                         <span>
-                          Selected: <strong>{selectedResume.file.file_name}</strong>
+                          Selected:{' '}
+                          <strong>
+                            {selectedResume.type === 'built'
+                              ? selectedResume.resume.title
+                              : selectedResume.file.file_name}
+                          </strong>
                         </span>
-                        <Button
-                          variant="ghost"
-                          className="fm-btn--sm"
-                          disabled={previewBusyId === selectedResume.file.id}
-                          onClick={() => handlePreviewFile(selectedResume.file.id)}
-                        >
-                          <Icon name="openElsewhere" size={14} />
-                          Preview
-                        </Button>
+                        {selectedResume.type === 'file' && (
+                          <Button
+                            variant="ghost"
+                            className="fm-btn--sm"
+                            disabled={previewBusyId === selectedResume.file.id}
+                            onClick={() => handlePreviewFile(selectedResume.file.id)}
+                          >
+                            <Icon name="openElsewhere" size={14} />
+                            Preview
+                          </Button>
+                        )}
                       </div>
                     )}
+
+                    {/* Built Resumes */}
+                    <div style={{ borderTop: '1px solid var(--fm-border)', paddingTop: 16 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
+                        <h3 style={{ margin: 0, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--fm-muted)' }}>
+                          Built Resumes (RenderCV)
+                        </h3>
+                        <Link href="/jobseeker/resumes" className="fm-btn fm-btn--ghost fm-btn--sm">
+                          Manage Resumes
+                          <Icon name="next" size={14} />
+                        </Link>
+                      </div>
+                      {builtResumes.loading ? (
+                        <SkeletonRow />
+                      ) : builtResumes.error ? (
+                        <Banner
+                          action={
+                            <Button variant="ghost" className="fm-btn--sm" onClick={builtResumes.reload}>
+                              Retry
+                            </Button>
+                          }
+                        >
+                          {errorLabel(builtResumes.error)}
+                        </Banner>
+                      ) : builtItems.length === 0 ? (
+                        <p style={{ margin: 0, fontSize: 13, color: 'var(--fm-muted)' }}>
+                          No built resumes yet. Create one in Resumes or upload a PDF/DOCX below.
+                        </p>
+                      ) : (
+                        <div className="fm-row" style={{ gap: 10 }}>
+                          {builtItems.map((res) => {
+                            const isSelected =
+                              selectedResume?.type === 'built' && selectedResume.resume.id === res.id;
+                            return (
+                              <label
+                                key={res.id}
+                                style={{
+                                  flex: '1 1 260px',
+                                  minWidth: 0,
+                                  display: 'flex',
+                                  alignItems: 'flex-start',
+                                  gap: 8,
+                                  borderRadius: 'var(--fm-r-sm)',
+                                  border: `1px solid ${isSelected ? 'var(--fm-green)' : 'var(--fm-border)'}`,
+                                  background: isSelected ? 'var(--fm-bg)' : 'var(--fm-surface)',
+                                  padding: 12,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                <input
+                                  type="radio"
+                                  name="resume"
+                                  checked={isSelected}
+                                  onChange={() => setSelectedResume({ type: 'built', resume: res })}
+                                  style={{ marginTop: 3 }}
+                                />
+                                <div style={{ minWidth: 0 }}>
+                                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--fm-ink)' }} className="truncate">
+                                    {res.title}
+                                  </div>
+                                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                                    <Badge variant="neutral">{res.template}</Badge>
+                                    {res.is_default && <Badge variant="soft">Primary</Badge>}
+                                    {res.ats_score != null && <Badge variant="soft">ATS {res.ats_score}%</Badge>}
+                                  </div>
+                                </div>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
 
                     {/* Uploaded Resume Files */}
                     <div style={{ borderTop: '1px solid var(--fm-border)', paddingTop: 16 }}>
@@ -900,7 +988,11 @@ function JobApplyContent() {
                       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12, borderBottom: '1px solid var(--fm-border)', paddingBottom: 8 }}>
                         <span style={{ color: 'var(--fm-muted)', flexShrink: 0 }}>Selected Resume</span>
                         <strong style={{ color: 'var(--fm-ink)', minWidth: 0, textAlign: 'right', overflowWrap: 'anywhere' }}>
-                          {selectedResume ? selectedResume.file.file_name : 'No resume attached'}
+                          {selectedResume
+                            ? selectedResume.type === 'built'
+                              ? selectedResume.resume.title
+                              : selectedResume.file.file_name
+                            : 'No resume attached'}
                         </strong>
                       </div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12, borderBottom: '1px solid var(--fm-border)', paddingBottom: 8 }}>
