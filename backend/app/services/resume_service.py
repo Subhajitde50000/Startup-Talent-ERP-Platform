@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from langchain_groq import ChatGroq
+from rendercv.exception import RenderCVUserValidationError
 from resume_engine import (
     AIWriter,
     AtsReport,
@@ -64,8 +65,19 @@ def _validate_template(template: str) -> str:
     return template
 
 
+def _strip_blank_strings(value: Any) -> Any:
+    if isinstance(value, str):
+        cleaned = value.strip()
+        return cleaned or None
+    if isinstance(value, list):
+        return [_strip_blank_strings(item) for item in value]
+    if isinstance(value, dict):
+        return {k: _strip_blank_strings(v) for k, v in value.items()}
+    return value
+
+
 def _build_engine_resume(resume: Resume) -> EngineResume:
-    data: dict[str, Any] = dict(resume.content or {})
+    data: dict[str, Any] = _strip_blank_strings(dict(resume.content or {}))
     data["mode"] = resume.mode
     if resume.target_role and not data.get("target_role"):
         data["target_role"] = resume.target_role
@@ -76,6 +88,21 @@ def _build_engine_resume(resume: Resume) -> EngineResume:
     return EngineResume.model_validate(data)
 
 
+def _raise_rendercv_validation(exc: RenderCVUserValidationError) -> None:
+    details = [
+        {"loc": ["content", *(str(p) for p in err.schema_location)], "msg": err.message}
+        for err in exc.validation_errors
+    ]
+    summary = "; ".join(
+        f"{'.'.join(str(p) for p in err.schema_location)}: {err.message}"
+        for err in exc.validation_errors[:3]
+    )
+    raise validation_error(
+        summary or "Resume content failed PDF validation.",
+        details=details,
+    ) from None
+
+
 def _sync_content_metadata(
     content: EngineResume,
     *,
@@ -84,7 +111,7 @@ def _sync_content_metadata(
     target_company: str | None,
     job_description: str | None,
 ) -> dict[str, Any]:
-    payload = content.model_dump(mode="json")
+    payload = _strip_blank_strings(content.model_dump(mode="json"))
     payload["mode"] = mode
     payload["target_role"] = target_role
     payload["target_company"] = target_company
@@ -352,7 +379,10 @@ async def render_resume_pdf(
     resume = await get_owned_resume(db, user, resume_id)
     chosen_template = _validate_template(template or resume.template)
     engine_resume = _build_engine_resume(resume)
-    pdf_bytes = await asyncio.to_thread(render_pdf, engine_resume, template=chosen_template)
+    try:
+        pdf_bytes = await asyncio.to_thread(render_pdf, engine_resume, template=chosen_template)
+    except RenderCVUserValidationError as exc:
+        _raise_rendercv_validation(exc)
     slug = re.sub(r"[^a-z0-9]+", "-", resume.title.lower()).strip("-")[:64] or "resume"
     return pdf_bytes, f"{slug}.pdf"
 
@@ -366,7 +396,10 @@ async def run_ats_check(
     resume = await get_owned_resume(db, user, resume_id)
     engine_resume = _build_engine_resume(resume)
     effective_jd = job_description if job_description is not None else resume.job_description
-    report = await asyncio.to_thread(check_ats, engine_resume, job_description=effective_jd)
+    try:
+        report = await asyncio.to_thread(check_ats, engine_resume, job_description=effective_jd)
+    except RenderCVUserValidationError as exc:
+        _raise_rendercv_validation(exc)
     resume.ats_score = report.score
     resume.ats_report = report.model_dump(mode="json")
     resume.updated_at = datetime.now(UTC)

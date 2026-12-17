@@ -210,6 +210,47 @@ async def test_resume_crud_search_filter_sort_default_share_delete(
 @pytest.mark.asyncio
 async def test_resume_validation_errors(client: AsyncClient) -> None:
     seeker = await _signup_verified(client, "seeker_val@example.com")
+    # Blank-string dates normalize to None and render cleanly (no 500)
+    blank_dates_content = _sample_content()
+    blank_dates_content["experience"].append(
+        {
+            "company": "Startup",
+            "position": "Intern",
+            "start_date": "",
+            "end_date": "",
+            "location": "",
+            "highlights": [],
+        }
+    )
+    blank_res = await client.post(
+        "/api/v1/resumes",
+        headers=seeker["headers"],
+        json={"title": "Blank Dates", "template": "classic", "content": blank_dates_content},
+    )
+    assert blank_res.status_code == 201
+    blank_pdf = await client.post(
+        f"/api/v1/resumes/{blank_res.json()['id']}/render-pdf",
+        headers=seeker["headers"],
+    )
+    assert blank_pdf.status_code == 200
+    assert blank_pdf.content.startswith(b"%PDF-")
+
+    # Invalid phone for RenderCV returns clean 422 VALIDATION_ERROR instead of 500
+    bad_phone_content = _sample_content()
+    bad_phone_content["contact"]["phone"] = "07063727974"
+    bad_phone_res = await client.post(
+        "/api/v1/resumes",
+        headers=seeker["headers"],
+        json={"title": "Bad Phone", "template": "classic", "content": bad_phone_content},
+    )
+    assert bad_phone_res.status_code == 201
+    bad_phone_pdf = await client.post(
+        f"/api/v1/resumes/{bad_phone_res.json()['id']}/render-pdf",
+        headers=seeker["headers"],
+    )
+    assert bad_phone_pdf.status_code == 422
+    assert bad_phone_pdf.json()["error"]["code"] == "VALIDATION_ERROR"
+
     # Unknown template
     bad_tpl = await client.post(
         "/api/v1/resumes",

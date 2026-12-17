@@ -446,6 +446,7 @@ export function ResumeEditor({
                 <input
                   style={inputStyle}
                   value={content.contact.phone || ''}
+                  placeholder="+91 98765 43210"
                   onChange={(e) => updateContact({ phone: e.target.value || null })}
                 />
               </div>
@@ -541,7 +542,7 @@ export function ResumeEditor({
                     ...prev,
                     experience: [
                       ...prev.experience,
-                      { company: 'Company', position: 'Role', start_date: '', end_date: '', location: '', highlights: [] },
+                      { company: 'Company', position: 'Role', start_date: null, end_date: null, location: null, highlights: [] },
                     ],
                   }));
                 }}
@@ -677,7 +678,7 @@ export function ResumeEditor({
                     ...prev,
                     education: [
                       ...prev.education,
-                      { institution: 'University', degree: '', area: '', end_date: '', grade: '', highlights: [] },
+                      { institution: 'University', degree: 'B.Tech', area: 'Computer Science', end_date: null, grade: null, highlights: [] },
                     ],
                   }));
                 }}
@@ -718,10 +719,11 @@ export function ResumeEditor({
                       />
                     </div>
                     <div style={{ flex: '1 1 160px' }}>
-                      <label style={labelStyle}>Field / Area</label>
+                      <label style={labelStyle}>Field / Area *</label>
                       <input
                         style={inputStyle}
                         value={edu.area || ''}
+                        placeholder="e.g. Computer Science"
                         onChange={(e) => setEducation(idx, { area: e.target.value || null })}
                       />
                     </div>
@@ -778,7 +780,7 @@ export function ResumeEditor({
                     ...prev,
                     projects: [
                       ...prev.projects,
-                      { name: 'Project', role: '', summary: '', highlights: [], tech_stack: [] },
+                      { name: 'Project', role: null, summary: null, highlights: [], tech_stack: [] },
                     ],
                   }));
                 }}
@@ -934,7 +936,7 @@ export function ResumeEditor({
                       setDirty(true);
                       setContent((prev) => ({
                         ...prev,
-                        certifications: [...prev.certifications, { name: 'Certification', issuer: '', date: '' }],
+                        certifications: [...prev.certifications, { name: 'Certification', issuer: null, date: null }],
                       }));
                     }}
                   >
