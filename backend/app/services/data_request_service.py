@@ -50,7 +50,6 @@ from app.models.profile import (
     DataRequestStatus,
     DataRequestType,
 )
-from app.models.resume import Resume
 from app.models.saved_job import SavedJob
 from app.models.support import SupportTicket
 from app.models.user import AccountStatus, User
@@ -157,11 +156,7 @@ async def inventory(db: AsyncSession, user_id: uuid.UUID) -> RecordInventory:
         ),
         ("saved_jobs", "Saved jobs", await _count(SavedJob, SavedJob.user_id == user_id)),
         ("job_alerts", "Job alerts", await _count(JobAlert, JobAlert.user_id == user_id)),
-        (
-            "resumes",
-            "Resumes",
-            await _count(Resume, Resume.user_id == user_id, Resume.deleted_at.is_(None)),
-        ),
+        ("resumes", "Resumes", 0),
         (
             "practice",
             "Interview practice sessions",

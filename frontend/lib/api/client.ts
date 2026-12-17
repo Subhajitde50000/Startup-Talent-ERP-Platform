@@ -23,35 +23,6 @@ export type UserUpdate = components["schemas"]["UserUpdate"];
 export type TalentReadinessRead =
   components["schemas"]["app__schemas__profile__ReadinessRead"];
 
-// --- Resume builder, ATS scan, tailoring, and public sharing ----------------
-export type ResumeStatus = components["schemas"]["ResumeRead"]["status"];
-export type ResumeSource = components["schemas"]["ResumeRead"]["source"];
-export type ResumeSort =
-  | "updated_at_desc"
-  | "updated_at_asc"
-  | "created_at_desc"
-  | "title_asc";
-export type ResumeExperienceInput = components["schemas"]["ResumeExperienceInput"];
-export type ResumeExperienceRead = components["schemas"]["ResumeExperienceRead"];
-export type ResumeEducationInput = components["schemas"]["ResumeEducationInput"];
-export type ResumeEducationRead = components["schemas"]["ResumeEducationRead"];
-export type ResumeSkillInput = components["schemas"]["ResumeSkillInput"];
-export type ResumeSkillRead = components["schemas"]["ResumeSkillRead"];
-export type ResumeProfilePrefill = components["schemas"]["ProfilePrefillRead"];
-export type ResumeListItem = components["schemas"]["ResumeSummaryRead"];
-export type ResumeRead = components["schemas"]["ResumeRead"];
-export type PublicResumeRead = components["schemas"]["PublicResumeRead"];
-export type ResumePage = components["schemas"]["ResumePage"];
-export type ResumeCreate = components["schemas"]["ResumeCreate"];
-export type ResumeUpdate = components["schemas"]["ResumeUpdate"];
-export type ResumeShareRead = components["schemas"]["ResumeShareRead"];
-export type AtsRunMode = components["schemas"]["AtsRunRead"]["mode"];
-export type AtsRunType = components["schemas"]["AtsRunRead"]["run_type"];
-export type AtsRunCreate = components["schemas"]["AtsRunCreate"];
-export type TailorRequest = components["schemas"]["TailorRequest"];
-export type AtsSuggestionItem = components["schemas"]["AtsSuggestion"];
-export type AtsRunRead = components["schemas"]["AtsRunRead"];
-export type AtsRunPage = components["schemas"]["AtsRunListRead"];
 export type DeleteRequestRead = components["schemas"]["DeleteRequestRead"];
 export type SkillRead = components["schemas"]["SkillRead"];
 export type RegisterRequest = components["schemas"]["RegisterRequest"];
@@ -4677,90 +4648,6 @@ export const api = {
       apiRequest<ActivityStats>(`/organizations/${orgId}/investor-hub/activity/stats`, {
         method: "GET",
         signal,
-      }),
-  },
-
-  // --- Resume builder, ATS scan, tailoring, and public sharing --------------
-  resumes: {
-    profilePrefill: (signal?: AbortSignal) =>
-      apiRequest<ResumeProfilePrefill>("/resumes/profile-prefill", {
-        method: "GET",
-        signal,
-      }),
-
-    list: (
-      query: {
-        search?: string;
-        status?: ResumeStatus;
-        sort?: ResumeSort;
-        limit?: number;
-        offset?: number;
-      } = {},
-      signal?: AbortSignal,
-    ) =>
-      apiRequest<ResumePage>("/resumes", {
-        method: "GET",
-        query,
-        signal,
-      }),
-
-    get: (resumeId: string, signal?: AbortSignal) =>
-      apiRequest<ResumeRead>(`/resumes/${resumeId}`, {
-        method: "GET",
-        signal,
-      }),
-
-    create: (body: ResumeCreate) =>
-      apiRequest<ResumeRead>("/resumes", {
-        method: "POST",
-        body,
-      }),
-
-    update: (resumeId: string, body: ResumeUpdate) =>
-      apiRequest<ResumeRead>(`/resumes/${resumeId}`, {
-        method: "PATCH",
-        body,
-      }),
-
-    remove: (resumeId: string) =>
-      apiRequest<void>(`/resumes/${resumeId}`, {
-        method: "DELETE",
-      }),
-
-    share: (resumeId: string) =>
-      apiRequest<ResumeShareRead>(`/resumes/${resumeId}/share`, {
-        method: "POST",
-        body: {},
-      }),
-
-    getPublic: (shareToken: string, signal?: AbortSignal) =>
-      apiRequest<PublicResumeRead>(`/public/resumes/${shareToken}`, {
-        method: "GET",
-        auth: false,
-        signal,
-      }),
-
-    createAtsRun: (resumeId: string, body: AtsRunCreate) =>
-      apiRequest<AtsRunRead>(`/resumes/${resumeId}/ats-runs`, {
-        method: "POST",
-        body,
-      }),
-
-    listAtsRuns: (
-      resumeId: string,
-      query: { limit?: number; offset?: number } = {},
-      signal?: AbortSignal,
-    ) =>
-      apiRequest<AtsRunPage>(`/resumes/${resumeId}/ats-runs`, {
-        method: "GET",
-        query,
-        signal,
-      }),
-
-    tailor: (resumeId: string, body: TailorRequest) =>
-      apiRequest<AtsRunRead>(`/resumes/${resumeId}/tailor`, {
-        method: "POST",
-        body,
       }),
   },
 

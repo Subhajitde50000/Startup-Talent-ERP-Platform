@@ -86,7 +86,6 @@ class TalentProfile(Base):
     )
     resume_id: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("resumes.id", ondelete="SET NULL", name="talent_profiles_resume_fk"),
         nullable=True,
     )
     is_searchable: Mapped[bool] = mapped_column(

@@ -48,9 +48,7 @@ from app.models.ai_quality import (
 )
 from app.models.ai_usage import AiUsageEvent
 from app.models.audit import AuditAction, AuditTargetType
-from app.models.job import Job
 from app.models.practice import PracticeSession, PracticeTranscriptTurn
-from app.models.resume import Resume, ResumeAtsRun
 from app.schemas.admin import AdminReasonRequest
 from app.schemas.ai_quality import (
     AiModelCreate,
@@ -403,18 +401,10 @@ async def _subject_score(
                 ["subject_id"], "Only a completed practice session can be reviewed."
             )
         return session.score
-    run = await db.get(ResumeAtsRun, subject_id)
-    if run is None:
-        raise cs._field_error(["subject_id"], "No resume run has this id.")
-    if run.run_type != "tailor":
-        raise cs._field_error(
-            ["subject_id"],
-            "Only AI tailoring runs can be reviewed; the ATS check is rule-based.",
-        )
-    resume = await db.get(Resume, run.resume_id)
-    if resume is None or resume.deleted_at is not None:
-        raise cs._field_error(["subject_id"], "The user deleted this resume.")
-    return run.score
+    raise cs._field_error(
+        ["subject_id"],
+        "Resume tailoring reviews are unavailable while the resume builder is being replaced.",
+    )
 
 
 async def open_review(
@@ -597,21 +587,7 @@ async def _practice_output(db: AsyncSession, subject_id: uuid.UUID) -> AiPractic
 
 
 async def _tailor_output(db: AsyncSession, subject_id: uuid.UUID) -> AiTailorOutput:
-    run = await db.get(ResumeAtsRun, subject_id)
-    resume = await db.get(Resume, run.resume_id) if run is not None else None
-    if run is None or resume is None or resume.deleted_at is not None:
-        raise not_found(_GONE)
-    job_title = (
-        await db.scalar(select(Job.title).where(Job.id == run.job_id)) if run.job_id else None
-    )
-    return AiTailorOutput(
-        job_title=job_title,
-        resume_target_role=resume.target_role,
-        matched_keywords=list(run.matched_keywords or []),
-        missing_keywords=list(run.missing_keywords or []),
-        suggestions=list(run.suggestions or []),
-        created_at=ms._aware(run.created_at),
-    )
+    raise not_found(_GONE)
 
 
 async def review_subject(

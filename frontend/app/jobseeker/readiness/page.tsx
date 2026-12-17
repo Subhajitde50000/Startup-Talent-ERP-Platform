@@ -214,8 +214,6 @@ function ReadinessContent() {
               label="Resume Score"
               value={scores.resume_score > 0 ? `${scores.resume_score}%` : null}
               icon="documents"
-              actionLabel={scores.resume_score > 0 ? 'Optimize in Studio' : 'Upload resume'}
-              actionHref="/jobseeker/resumes"
             />
             <StatCard
               className="fm-stat-flex"
@@ -257,8 +255,6 @@ function ReadinessContent() {
                     <ChecklistRow
                       label={`Resume & ATS Score (${scores.resume_score}%)`}
                       done={scores.resume_score >= 75}
-                      actionLabel="Open Resumes"
-                      actionHref="/jobseeker/resumes"
                     />
                     <div style={{ marginTop: 6 }}>
                       <ProgressBar value={scores.resume_score} label="Resume score" />
