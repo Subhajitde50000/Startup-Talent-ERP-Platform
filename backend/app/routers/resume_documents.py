@@ -144,6 +144,36 @@ async def download_combined_pdf(
     )
 
 
+@router.put(
+    "/{document_id}",
+    response_model=ResumeDocumentRead,
+    summary="Replace an existing supporting document file in-place",
+)
+async def replace_resume_document(
+    resume_id: uuid.UUID,
+    document_id: uuid.UUID,
+    db: DB,
+    user: Actor,
+    file: Annotated[UploadFile, File()],
+    label: Annotated[str | None, Form(max_length=160)] = None,
+) -> ResumeDocumentRead:
+    settings = get_settings()
+    await _enforce_rate(
+        "write", user.id, settings.RESUME_WRITE_LIMIT, settings.RESUME_WRITE_WINDOW_SECONDS
+    )
+    raw_bytes = await file.read(resume_document_service.MAX_FILE_BYTES + 1)
+    return await resume_document_service.replace_document(
+        db,
+        user,
+        resume_id,
+        document_id,
+        raw_bytes=raw_bytes,
+        file_name=file.filename,
+        content_type=file.content_type,
+        label=label,
+    )
+
+
 @router.delete(
     "/{document_id}",
     status_code=204,

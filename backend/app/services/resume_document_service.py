@@ -238,6 +238,44 @@ async def list_documents(
     return [_to_read(d) for d in _sort_documents(rows, resume)]
 
 
+async def _store_validated_file(
+    db: AsyncSession,
+    user: User,
+    raw_bytes: bytes,
+    file_name: str | None,
+    content_type: str | None,
+) -> File:
+    mime, ext, normalized_bytes = await asyncio.to_thread(
+        _detect_and_validate_bytes, raw_bytes, file_name, content_type
+    )
+    safe_name = _sanitize_filename(file_name, ext)
+
+    file_id = uuid.uuid4()
+    storage_key = f"personal/{user.id}/resume-docs/{file_id}{ext}"
+    await get_storage().put(storage_key, normalized_bytes, mime)
+
+    now = datetime.now(UTC)
+    file_row = File(
+        id=file_id,
+        owner_org_id=None,
+        uploaded_by=user.id,
+        kind=FileKind.document.value if mime == "application/pdf" else FileKind.image.value,
+        file_name=safe_name,
+        storage_key=storage_key,
+        mime_type=mime,
+        byte_size=len(normalized_bytes),
+        checksum_sha256=hashlib.sha256(normalized_bytes).hexdigest(),
+        scan_status=ScanStatus.clean.value,
+        upload_status=UploadStatus.ready.value,
+        scanned_at=now,
+        upload_expires_at=now + timedelta(minutes=5),
+        confirmed_at=now,
+    )
+    db.add(file_row)
+    await db.flush()
+    return file_row
+
+
 async def upload_document(
     db: AsyncSession,
     user: User,
@@ -279,34 +317,7 @@ async def upload_document(
     if entry_count >= MAX_DOCS_PER_ENTRY:
         raise validation_error(f"Maximum {MAX_DOCS_PER_ENTRY} documents allowed per entry.")
 
-    mime, ext, normalized_bytes = await asyncio.to_thread(
-        _detect_and_validate_bytes, raw_bytes, file_name, content_type
-    )
-    safe_name = _sanitize_filename(file_name, ext)
-
-    file_id = uuid.uuid4()
-    storage_key = f"personal/{user.id}/resume-docs/{file_id}{ext}"
-    await get_storage().put(storage_key, normalized_bytes, mime)
-
-    now = datetime.now(UTC)
-    file_row = File(
-        id=file_id,
-        owner_org_id=None,
-        uploaded_by=user.id,
-        kind=FileKind.document.value if mime == "application/pdf" else FileKind.image.value,
-        file_name=safe_name,
-        storage_key=storage_key,
-        mime_type=mime,
-        byte_size=len(normalized_bytes),
-        checksum_sha256=hashlib.sha256(normalized_bytes).hexdigest(),
-        scan_status=ScanStatus.clean.value,
-        upload_status=UploadStatus.ready.value,
-        scanned_at=now,
-        upload_expires_at=now + timedelta(minutes=5),
-        confirmed_at=now,
-    )
-    db.add(file_row)
-    await db.flush()
+    file_row = await _store_validated_file(db, user, raw_bytes, file_name, content_type)
 
     doc = ResumeDocument(
         resume_id=resume.id,
@@ -318,6 +329,43 @@ async def upload_document(
         sort_order=entry_count,
     )
     db.add(doc)
+    await db.commit()
+    await db.refresh(doc)
+    return _to_read(doc)
+
+
+async def replace_document(
+    db: AsyncSession,
+    user: User,
+    resume_id: uuid.UUID,
+    document_id: uuid.UUID,
+    *,
+    raw_bytes: bytes,
+    file_name: str | None,
+    content_type: str | None,
+    label: str | None = None,
+) -> ResumeDocumentRead:
+    await resume_service.get_owned_resume(db, user, resume_id)
+    doc = (
+        await db.execute(
+            select(ResumeDocument).where(
+                ResumeDocument.id == document_id,
+                ResumeDocument.resume_id == resume_id,
+                ResumeDocument.deleted_at.is_(None),
+            )
+        )
+    ).scalar_one_or_none()
+    if doc is None:
+        raise not_found("Document not found.")
+
+    new_file = await _store_validated_file(db, user, raw_bytes, file_name, content_type)
+    old_file_id = doc.file_id
+    now = datetime.now(UTC)
+    doc.file_id = new_file.id
+    if label is not None:
+        doc.label = label.strip()[:160] if label.strip() else None
+    doc.updated_at = now
+    await db.execute(update(File).where(File.id == old_file_id).values(deleted_at=now))
     await db.commit()
     await db.refresh(doc)
     return _to_read(doc)

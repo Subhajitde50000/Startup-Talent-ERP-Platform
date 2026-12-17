@@ -54,6 +54,59 @@ async function refreshAccessTokenIfNeeded(): Promise<string | null> {
   return tokens.access_token;
 }
 
+function sendDocumentMultipart(
+  method: 'POST' | 'PUT',
+  url: string,
+  form: FormData,
+  onProgress?: (percent: number) => void
+): Promise<ResumeDocumentItem> {
+  const runAttempt = (token: string | null, canRetry: boolean): Promise<ResumeDocumentItem> =>
+    new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open(method, url);
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && onProgress) {
+          onProgress(Math.round((ev.loaded / ev.total) * 100));
+        }
+      };
+
+      xhr.onload = async () => {
+        if (xhr.status === 401 && canRetry) {
+          const next = await refreshAccessTokenIfNeeded();
+          if (next) {
+            runAttempt(next, false).then(resolve, reject);
+            return;
+          }
+        }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            resolve(JSON.parse(xhr.responseText) as ResumeDocumentItem);
+          } catch {
+            reject(new Error('Invalid upload response.'));
+          }
+          return;
+        }
+        let message = `Upload failed (${xhr.status})`;
+        let code = 'UPLOAD_ERROR';
+        try {
+          const parsed = JSON.parse(xhr.responseText);
+          if (parsed?.error?.message) message = parsed.error.message;
+          if (parsed?.error?.code) code = parsed.error.code;
+        } catch {
+          // ignore non-JSON error
+        }
+        reject(new ApiError(xhr.status, { code, message }));
+      };
+
+      xhr.onerror = () => reject(new Error('Network error while uploading document.'));
+      xhr.send(form);
+    });
+
+  return runAttempt(getAccessToken(), true);
+}
+
 export const resumeDocumentsApi = {
   list: (resumeId: string, signal?: AbortSignal) =>
     apiRequest<ResumeDocumentListRead>(`/resumes/${resumeId}/documents`, {
@@ -71,57 +124,39 @@ export const resumeDocumentsApi = {
       onProgress?: (percent: number) => void;
     }
   ): Promise<ResumeDocumentItem> => {
-    const runAttempt = (token: string | null, canRetry: boolean): Promise<ResumeDocumentItem> =>
-      new Promise((resolve, reject) => {
-        const form = new FormData();
-        form.append('section', params.section);
-        if (params.entryId) form.append('entry_id', params.entryId);
-        if (params.label?.trim()) form.append('label', params.label.trim());
-        form.append('file', params.file);
+    const form = new FormData();
+    form.append('section', params.section);
+    if (params.entryId) form.append('entry_id', params.entryId);
+    if (params.label?.trim()) form.append('label', params.label.trim());
+    form.append('file', params.file);
+    return sendDocumentMultipart(
+      'POST',
+      `${API_BASE}/resumes/${resumeId}/documents`,
+      form,
+      params.onProgress
+    );
+  },
 
-        const xhr = new XMLHttpRequest();
-        xhr.open('POST', `${API_BASE}/resumes/${resumeId}/documents`);
-        if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-
-        xhr.upload.onprogress = (ev) => {
-          if (ev.lengthComputable && params.onProgress) {
-            params.onProgress(Math.round((ev.loaded / ev.total) * 100));
-          }
-        };
-
-        xhr.onload = async () => {
-          if (xhr.status === 401 && canRetry) {
-            const next = await refreshAccessTokenIfNeeded();
-            if (next) {
-              runAttempt(next, false).then(resolve, reject);
-              return;
-            }
-          }
-          if (xhr.status >= 200 && xhr.status < 300) {
-            try {
-              resolve(JSON.parse(xhr.responseText) as ResumeDocumentItem);
-            } catch {
-              reject(new Error('Invalid upload response.'));
-            }
-            return;
-          }
-          let message = `Upload failed (${xhr.status})`;
-          let code = 'UPLOAD_ERROR';
-          try {
-            const parsed = JSON.parse(xhr.responseText);
-            if (parsed?.error?.message) message = parsed.error.message;
-            if (parsed?.error?.code) code = parsed.error.code;
-          } catch {
-            // ignore non-JSON error
-          }
-          reject(new ApiError(xhr.status, { code, message }));
-        };
-
-        xhr.onerror = () => reject(new Error('Network error while uploading document.'));
-        xhr.send(form);
-      });
-
-    return runAttempt(getAccessToken(), true);
+  replace: (
+    resumeId: string,
+    documentId: string,
+    params: {
+      file: File;
+      label?: string | null;
+      onProgress?: (percent: number) => void;
+    }
+  ): Promise<ResumeDocumentItem> => {
+    const form = new FormData();
+    if (params.label !== undefined && params.label !== null) {
+      form.append('label', params.label.trim());
+    }
+    form.append('file', params.file);
+    return sendDocumentMultipart(
+      'PUT',
+      `${API_BASE}/resumes/${resumeId}/documents/${documentId}`,
+      form,
+      params.onProgress
+    );
   },
 
   remove: (resumeId: string, documentId: string) =>

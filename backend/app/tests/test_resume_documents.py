@@ -273,6 +273,17 @@ async def test_document_limits_per_resume_entry_delete_reorder_combined_pdf_and_
     after_list = (await client.get(url, headers=seeker["headers"])).json()["items"]
     assert all(i["id"] != d_cert["id"] for i in after_list)
 
+    # Replace a document in-place (preserves sort_order and updates file)
+    rep = await client.put(
+        f"{url}/{d_exp2['id']}",
+        headers=seeker["headers"],
+        files={"file": ("relieving_v2.pdf", _make_pdf_bytes(pages=1), "application/pdf")},
+    )
+    assert rep.status_code == 200, rep.text
+    assert rep.json()["id"] == d_exp2["id"]
+    assert rep.json()["file_name"] == "relieving_v2.pdf"
+    assert rep.json()["sort_order"] == 0
+
     # Delete a single document
     del_resp = await client.delete(f"{url}/{d_skill['id']}", headers=seeker["headers"])
     assert del_resp.status_code == 204

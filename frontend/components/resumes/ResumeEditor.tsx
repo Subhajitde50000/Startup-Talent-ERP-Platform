@@ -29,6 +29,7 @@ import {
   type TemplateInfo,
 } from '@/lib/api/resumes';
 import { AtsPanel } from '@/components/resumes/AtsPanel';
+import { CombinedDocumentsModal } from '@/components/resumes/CombinedDocumentsModal';
 import { MissingFieldsBanner } from '@/components/resumes/MissingFieldsBanner';
 import { ResumeDocumentsArea } from '@/components/resumes/ResumeDocumentsArea';
 import { ResumePreview } from '@/components/resumes/ResumePreview';
@@ -87,6 +88,8 @@ export function ResumeEditor({
   const [documents, setDocuments] = useState<ResumeDocumentItem[]>([]);
   const [docsLoading, setDocsLoading] = useState(true);
   const [downloadingDocs, setDownloadingDocs] = useState(false);
+  const [docsMenuOpen, setDocsMenuOpen] = useState(false);
+  const [combinedModalOpen, setCombinedModalOpen] = useState(false);
   const [pendingEntryRemove, setPendingEntryRemove] = useState<{
     section: 'experience' | 'education' | 'projects' | 'certifications';
     index: number;
@@ -409,21 +412,89 @@ export function ResumeEditor({
                 Share
               </Button>
             )}
-            <Button
-              variant="ghost"
-              className="fm-btn--sm"
-              loading={downloadingDocs}
-              disabled={documents.length === 0 || downloadingDocs}
-              title={
-                documents.length === 0
-                  ? 'Upload at least one supporting document to download combined PDF'
-                  : 'Download all supporting documents as one ordered PDF'
-              }
-              onClick={() => void handleDownloadAllDocs()}
-            >
-              <Icon name="download" size={14} />
-              Download all documents (PDF) ({documents.length})
-            </Button>
+            <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+              <Button
+                variant="ghost"
+                className="fm-btn--sm"
+                loading={downloadingDocs}
+                disabled={documents.length === 0 || downloadingDocs}
+                title={
+                  documents.length === 0
+                    ? 'Upload at least one supporting document to download combined PDF'
+                    : 'Download all supporting documents as one ordered PDF'
+                }
+                onClick={() => void handleDownloadAllDocs()}
+                style={{ borderTopRightRadius: 0, borderBottomRightRadius: 0 }}
+              >
+                <Icon name="download" size={14} />
+                Download all documents (PDF) ({documents.length})
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                className="fm-btn--sm"
+                aria-label="Manage combined documents"
+                aria-expanded={docsMenuOpen}
+                onClick={() => setDocsMenuOpen((o) => !o)}
+                style={{
+                  borderTopLeftRadius: 0,
+                  borderBottomLeftRadius: 0,
+                  borderLeft: '1px solid var(--fm-border)',
+                  paddingLeft: 8,
+                  paddingRight: 8,
+                }}
+              >
+                ▾
+              </Button>
+              {docsMenuOpen && (
+                <div
+                  role="menu"
+                  style={{
+                    position: 'absolute',
+                    top: 'calc(100% + 6px)',
+                    right: 0,
+                    zIndex: 30,
+                    minWidth: 230,
+                    padding: 6,
+                    borderRadius: 'var(--fm-r-sm)',
+                    border: '1px solid var(--fm-border)',
+                    background: 'var(--fm-surface)',
+                    boxShadow: '0 8px 24px rgba(0,0,0,0.12)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                  }}
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="fm-btn fm-btn--ghost fm-btn--sm"
+                    style={{ justifyContent: 'flex-start', width: '100%' }}
+                    onClick={() => {
+                      setDocsMenuOpen(false);
+                      setCombinedModalOpen(true);
+                    }}
+                  >
+                    <Icon name="openElsewhere" size={14} />
+                    Preview, Replace &amp; Rearrange ({documents.length})
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="fm-btn fm-btn--ghost fm-btn--sm"
+                    disabled={documents.length === 0 || downloadingDocs}
+                    style={{ justifyContent: 'flex-start', width: '100%' }}
+                    onClick={() => {
+                      setDocsMenuOpen(false);
+                      void handleDownloadAllDocs();
+                    }}
+                  >
+                    <Icon name="download" size={14} />
+                    Download Combined PDF
+                  </button>
+                </div>
+              )}
+            </div>
             <Button
               variant="primary"
               className="fm-btn--sm"
@@ -813,15 +884,6 @@ export function ResumeEditor({
                 </div>
               ))}
             </div>
-            <ResumeDocumentsArea
-              resumeId={initialResume.id}
-              section="skills"
-              entryId={null}
-              saved
-              documents={docsFor('skills', null)}
-              loading={docsLoading}
-              onDocumentsChange={setDocuments}
-            />
           </Card>
 
           {/* Education */}
@@ -1345,6 +1407,17 @@ export function ResumeEditor({
           Save the resume after removing to confirm deleting the entry and its attachments.
         </p>
       </Modal>
+
+      <CombinedDocumentsModal
+        open={combinedModalOpen}
+        onOpenChange={setCombinedModalOpen}
+        resumeId={initialResume.id}
+        title={title}
+        documents={documents}
+        onDocumentsChange={setDocuments}
+        onDownload={() => void handleDownloadAllDocs()}
+        downloading={downloadingDocs}
+      />
     </div>
   );
 }
