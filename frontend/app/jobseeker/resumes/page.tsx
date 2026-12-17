@@ -253,6 +253,7 @@ function ResumesHubContent() {
                 resumeId={item.id}
                 template={item.template}
                 title={item.title}
+                openOnClick
               />
               
               <div>
