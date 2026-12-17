@@ -231,12 +231,17 @@ function ResumesHubContent() {
           />
         </Card>
       ) : (
-        <div className="fm-row" style={{ gap: 16 }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))',
+            gap: 16,
+          }}
+        >
           {items.map((item) => (
             <Card
               key={item.id}
               style={{
-                flex: '1 1 360px',
                 minWidth: 0,
                 display: 'flex',
                 flexDirection: 'column',
