@@ -103,15 +103,27 @@ def _raise_rendercv_validation(exc: RenderCVUserValidationError) -> None:
     ) from None
 
 
+def _ensure_entry_ids(payload: dict[str, Any]) -> dict[str, Any]:
+    for section in ("experience", "education", "projects", "certifications"):
+        items = payload.get(section)
+        if isinstance(items, list):
+            for item in items:
+                if isinstance(item, dict) and not item.get("entry_id"):
+                    item["entry_id"] = str(uuid.uuid4())
+    return payload
+
+
 def _sync_content_metadata(
-    content: EngineResume,
+    content: EngineResume | dict[str, Any],
     *,
     mode: str,
     target_role: str | None,
     target_company: str | None,
     job_description: str | None,
 ) -> dict[str, Any]:
-    payload = _strip_blank_strings(content.model_dump(mode="json"))
+    raw = content if isinstance(content, dict) else content.model_dump(mode="json")
+    payload = _strip_blank_strings(dict(raw))
+    _ensure_entry_ids(payload)
     payload["mode"] = mode
     payload["target_role"] = target_role
     payload["target_company"] = target_company
@@ -300,14 +312,24 @@ async def update_resume(
     for field, value in updates.items():
         setattr(resume, field, value)
 
-    engine_content = payload.content if payload.content is not None else _build_engine_resume(resume)
-    resume.content = _sync_content_metadata(
-        engine_content,
+    old_content = dict(resume.content or {})
+    raw_content: EngineResume | dict[str, Any] = (
+        payload.content if payload.content is not None else old_content
+    )
+    new_content = _sync_content_metadata(
+        raw_content,
         mode=resume.mode,
         target_role=resume.target_role,
         target_company=resume.target_company,
         job_description=resume.job_description,
     )
+    resume.content = new_content
+    if payload.content is not None:
+        from app.services import resume_document_service
+
+        await resume_document_service.soft_delete_for_removed_entries(
+            db, resume.id, old_content, new_content
+        )
     if "is_default" in updates:
         await _sync_talent_profile_default(
             db, user.id, resume.id if resume.is_default else None
@@ -327,6 +349,9 @@ async def delete_resume(db: AsyncSession, user: User, resume_id: uuid.UUID) -> N
     resume.share_token = None
     if was_default:
         await _sync_talent_profile_default(db, user.id, None)
+    from app.services import resume_document_service
+
+    await resume_document_service.soft_delete_for_resume(db, resume.id)
     await db.commit()
 
 

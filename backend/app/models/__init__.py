@@ -63,6 +63,7 @@ from app.models.platform_config import AdminPreferences, FeatureFlag, PlatformLi
 from app.models.policy import PolicyBlocklist, PolicyRule, TrustPolicy
 from app.models.practice import PracticeDrill, PracticeSession, PracticeTranscriptTurn
 from app.models.resume import Resume
+from app.models.resume_document import ResumeDocument
 from app.models.saved_job import SavedJob
 from app.models.support import (
     HelpArticle,
@@ -167,6 +168,7 @@ __all__ = [
     "UserRoleRow",
     "AiUsageEvent",
     "Resume",
+    "ResumeDocument",
     "PracticeDrill",
     "PracticeSession",
     "PracticeTranscriptTurn",

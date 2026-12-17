@@ -100,6 +100,7 @@ from app.routers import (
     public,
     readiness,
     reports,
+    resume_documents,
     resumes,
     saved_jobs,
     scorecards,
@@ -288,6 +289,7 @@ def create_app() -> FastAPI:
     # Resume builder (resume-engine backed).
     app.include_router(resumes.router, prefix=settings.API_V1_PREFIX)
     app.include_router(resumes.public_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(resume_documents.router, prefix=settings.API_V1_PREFIX)
     # Step 7p/7q: job-seeker practice interviews and scoring.
     app.include_router(practice.router, prefix=settings.API_V1_PREFIX)
     app.include_router(tasks.router, prefix=settings.API_V1_PREFIX)

@@ -8,6 +8,7 @@ import {
   Button,
   Card,
   Icon,
+  Modal,
   PageHeader,
   Switch,
   useToast,
@@ -29,8 +30,14 @@ import {
 } from '@/lib/api/resumes';
 import { AtsPanel } from '@/components/resumes/AtsPanel';
 import { MissingFieldsBanner } from '@/components/resumes/MissingFieldsBanner';
+import { ResumeDocumentsArea } from '@/components/resumes/ResumeDocumentsArea';
 import { ResumePreview } from '@/components/resumes/ResumePreview';
 import { TemplatePicker } from '@/components/resumes/TemplatePicker';
+import {
+  resumeDocumentsApi,
+  type ResumeDocumentItem,
+  type ResumeDocumentSection,
+} from '@/lib/api/resume-documents';
 
 const inputStyle: React.CSSProperties = {
   width: '100%',
@@ -77,6 +84,95 @@ export function ResumeEditor({
   const [dirty, setDirty] = useState(false);
   const [aiBusyKey, setAiBusyKey] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [documents, setDocuments] = useState<ResumeDocumentItem[]>([]);
+  const [docsLoading, setDocsLoading] = useState(true);
+  const [downloadingDocs, setDownloadingDocs] = useState(false);
+  const [pendingEntryRemove, setPendingEntryRemove] = useState<{
+    section: 'experience' | 'education' | 'projects' | 'certifications';
+    index: number;
+    entryId?: string | null;
+    docCount: number;
+  } | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setDocsLoading(true);
+    resumeDocumentsApi
+      .list(initialResume.id, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setDocuments(res.items || []);
+        }
+      })
+      .catch(() => {
+        // non-blocking; individual sections handle errors
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setDocsLoading(false);
+      });
+    return () => controller.abort();
+  }, [initialResume.id]);
+
+  const docsFor = (section: ResumeDocumentSection, entryId?: string | null) =>
+    documents.filter((d) =>
+      section === 'skills'
+        ? d.section === 'skills'
+        : d.section === section && Boolean(entryId) && d.entry_id === entryId
+    );
+
+  const performEntryRemove = (
+    section: 'experience' | 'education' | 'projects' | 'certifications',
+    index: number,
+    entryId?: string | null
+  ) => {
+    setDirty(true);
+    setContent((prev) => ({
+      ...prev,
+      [section]: prev[section].filter((_, i) => i !== index),
+    }));
+    if (entryId) {
+      setDocuments((prev) => prev.filter((d) => !(d.section === section && d.entry_id === entryId)));
+    }
+  };
+
+  const requestEntryRemove = (
+    section: 'experience' | 'education' | 'projects' | 'certifications',
+    index: number,
+    entryId?: string | null
+  ) => {
+    const count = docsFor(section, entryId).length;
+    if (count > 0) {
+      setPendingEntryRemove({ section, index, entryId, docCount: count });
+      return;
+    }
+    performEntryRemove(section, index, entryId);
+  };
+
+  const handleDownloadAllDocs = async () => {
+    if (documents.length === 0 || downloadingDocs) return;
+    setDownloadingDocs(true);
+    try {
+      const blob = await resumeDocumentsApi.downloadCombinedPdf(initialResume.id);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const safeName =
+        (title || 'resume')
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 50) || 'resume';
+      a.href = url;
+      a.download = `${safeName}-documents.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast({ variant: 'warn', title: 'Combined PDF failed', description: errorLabel(err) });
+    } finally {
+      setDownloadingDocs(false);
+    }
+  };
 
   const updateContact = (patch: Partial<EngineResumeContent['contact']>) => {
     setDirty(true);
@@ -123,6 +219,27 @@ export function ResumeEditor({
       if (!silent) {
         setContent(updated.content);
         toast({ title: 'Resume saved.' });
+      } else {
+        // Sync server-assigned entry_ids without overwriting live typed fields.
+        setContent((prev) => ({
+          ...prev,
+          experience: prev.experience.map((item, i) => ({
+            ...item,
+            entry_id: item.entry_id || updated.content.experience[i]?.entry_id || null,
+          })),
+          education: prev.education.map((item, i) => ({
+            ...item,
+            entry_id: item.entry_id || updated.content.education[i]?.entry_id || null,
+          })),
+          projects: prev.projects.map((item, i) => ({
+            ...item,
+            entry_id: item.entry_id || updated.content.projects[i]?.entry_id || null,
+          })),
+          certifications: prev.certifications.map((item, i) => ({
+            ...item,
+            entry_id: item.entry_id || updated.content.certifications[i]?.entry_id || null,
+          })),
+        }));
       }
       setDirty(false);
       setPreviewRevision((r) => r + 1);
@@ -292,6 +409,21 @@ export function ResumeEditor({
                 Share
               </Button>
             )}
+            <Button
+              variant="ghost"
+              className="fm-btn--sm"
+              loading={downloadingDocs}
+              disabled={documents.length === 0 || downloadingDocs}
+              title={
+                documents.length === 0
+                  ? 'Upload at least one supporting document to download combined PDF'
+                  : 'Download all supporting documents as one ordered PDF'
+              }
+              onClick={() => void handleDownloadAllDocs()}
+            >
+              <Icon name="download" size={14} />
+              Download all documents (PDF) ({documents.length})
+            </Button>
             <Button
               variant="primary"
               className="fm-btn--sm"
@@ -663,21 +795,33 @@ export function ResumeEditor({
                     <Button
                       variant="ghost"
                       className="fm-btn--sm"
-                      onClick={() => {
-                        setDirty(true);
-                        setContent((prev) => ({
-                          ...prev,
-                          experience: prev.experience.filter((_, i) => i !== idx),
-                        }));
-                      }}
+                      onClick={() => requestEntryRemove('experience', idx, exp.entry_id)}
                     >
                       <Icon name="delete" size={14} />
                       Remove
                     </Button>
                   </div>
+                  <ResumeDocumentsArea
+                    resumeId={initialResume.id}
+                    section="experience"
+                    entryId={exp.entry_id}
+                    saved={Boolean(exp.entry_id)}
+                    documents={docsFor('experience', exp.entry_id)}
+                    loading={docsLoading}
+                    onDocumentsChange={setDocuments}
+                  />
                 </div>
               ))}
             </div>
+            <ResumeDocumentsArea
+              resumeId={initialResume.id}
+              section="skills"
+              entryId={null}
+              saved
+              documents={docsFor('skills', null)}
+              loading={docsLoading}
+              onDocumentsChange={setDocuments}
+            />
           </Card>
 
           {/* Education */}
@@ -765,21 +909,33 @@ export function ResumeEditor({
                     <Button
                       variant="ghost"
                       className="fm-btn--sm"
-                      onClick={() => {
-                        setDirty(true);
-                        setContent((prev) => ({
-                          ...prev,
-                          education: prev.education.filter((_, i) => i !== idx),
-                        }));
-                      }}
+                      onClick={() => requestEntryRemove('education', idx, edu.entry_id)}
                     >
                       <Icon name="delete" size={14} />
                       Remove
                     </Button>
                   </div>
+                  <ResumeDocumentsArea
+                    resumeId={initialResume.id}
+                    section="education"
+                    entryId={edu.entry_id}
+                    saved={Boolean(edu.entry_id)}
+                    documents={docsFor('education', edu.entry_id)}
+                    loading={docsLoading}
+                    onDocumentsChange={setDocuments}
+                  />
                 </div>
               ))}
             </div>
+            <ResumeDocumentsArea
+              resumeId={initialResume.id}
+              section="skills"
+              entryId={null}
+              saved
+              documents={docsFor('skills', null)}
+              loading={docsLoading}
+              onDocumentsChange={setDocuments}
+            />
           </Card>
 
           {/* Projects */}
@@ -859,21 +1015,33 @@ export function ResumeEditor({
                     <Button
                       variant="ghost"
                       className="fm-btn--sm"
-                      onClick={() => {
-                        setDirty(true);
-                        setContent((prev) => ({
-                          ...prev,
-                          projects: prev.projects.filter((_, i) => i !== idx),
-                        }));
-                      }}
+                      onClick={() => requestEntryRemove('projects', idx, proj.entry_id)}
                     >
                       <Icon name="delete" size={14} />
                       Remove
                     </Button>
                   </div>
+                  <ResumeDocumentsArea
+                    resumeId={initialResume.id}
+                    section="projects"
+                    entryId={proj.entry_id}
+                    saved={Boolean(proj.entry_id)}
+                    documents={docsFor('projects', proj.entry_id)}
+                    loading={docsLoading}
+                    onDocumentsChange={setDocuments}
+                  />
                 </div>
               ))}
             </div>
+            <ResumeDocumentsArea
+              resumeId={initialResume.id}
+              section="skills"
+              entryId={null}
+              saved
+              documents={docsFor('skills', null)}
+              loading={docsLoading}
+              onDocumentsChange={setDocuments}
+            />
           </Card>
 
           {/* Skills */}
@@ -936,6 +1104,15 @@ export function ResumeEditor({
                 </div>
               ))}
             </div>
+            <ResumeDocumentsArea
+              resumeId={initialResume.id}
+              section="skills"
+              entryId={null}
+              saved
+              documents={docsFor('skills', null)}
+              loading={docsLoading}
+              onDocumentsChange={setDocuments}
+            />
           </Card>
 
           {/* Certifications & Languages */}
@@ -961,32 +1138,37 @@ export function ResumeEditor({
                   </Button>
                 </div>
                 {content.certifications.map((c, idx) => (
-                  <div key={idx} style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-                    <input
-                      style={inputStyle}
-                      value={c.name}
-                      placeholder="Name"
-                      onChange={(e) => setCertification(idx, { name: e.target.value })}
+                  <div key={idx} style={{ marginBottom: 10 }}>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <input
+                        style={inputStyle}
+                        value={c.name}
+                        placeholder="Name"
+                        onChange={(e) => setCertification(idx, { name: e.target.value })}
+                      />
+                      <input
+                        style={inputStyle}
+                        value={c.issuer || ''}
+                        placeholder="Issuer"
+                        onChange={(e) => setCertification(idx, { issuer: e.target.value || null })}
+                      />
+                      <Button
+                        variant="ghost"
+                        className="fm-btn--sm"
+                        onClick={() => requestEntryRemove('certifications', idx, c.entry_id)}
+                      >
+                        <Icon name="close" size={12} />
+                      </Button>
+                    </div>
+                    <ResumeDocumentsArea
+                      resumeId={initialResume.id}
+                      section="certifications"
+                      entryId={c.entry_id}
+                      saved={Boolean(c.entry_id)}
+                      documents={docsFor('certifications', c.entry_id)}
+                      loading={docsLoading}
+                      onDocumentsChange={setDocuments}
                     />
-                    <input
-                      style={inputStyle}
-                      value={c.issuer || ''}
-                      placeholder="Issuer"
-                      onChange={(e) => setCertification(idx, { issuer: e.target.value || null })}
-                    />
-                    <Button
-                      variant="ghost"
-                      className="fm-btn--sm"
-                      onClick={() => {
-                        setDirty(true);
-                        setContent((prev) => ({
-                          ...prev,
-                          certifications: prev.certifications.filter((_, i) => i !== idx),
-                        }));
-                      }}
-                    >
-                      <Icon name="close" size={12} />
-                    </Button>
                   </div>
                 ))}
               </div>
@@ -1119,6 +1301,50 @@ export function ResumeEditor({
           />
         </div>
       </div>
+
+      <Modal
+        open={Boolean(pendingEntryRemove)}
+        onOpenChange={(open) => {
+          if (!open) setPendingEntryRemove(null);
+        }}
+        title="Remove entry and its documents?"
+        description={
+          pendingEntryRemove
+            ? `This entry has ${pendingEntryRemove.docCount} supporting document${pendingEntryRemove.docCount === 1 ? '' : 's'} attached. Removing this entry will also remove its documents.`
+            : undefined
+        }
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              className="fm-btn--sm"
+              onClick={() => setPendingEntryRemove(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="dark"
+              className="fm-btn--sm"
+              onClick={() => {
+                if (!pendingEntryRemove) return;
+                performEntryRemove(
+                  pendingEntryRemove.section,
+                  pendingEntryRemove.index,
+                  pendingEntryRemove.entryId
+                );
+                setPendingEntryRemove(null);
+              }}
+            >
+              <Icon name="delete" size={14} />
+              Remove Entry
+            </Button>
+          </>
+        }
+      >
+        <p style={{ margin: 0, fontSize: 13, color: 'var(--fm-muted)' }}>
+          Save the resume after removing to confirm deleting the entry and its attachments.
+        </p>
+      </Modal>
     </div>
   );
 }

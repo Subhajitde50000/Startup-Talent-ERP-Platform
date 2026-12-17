@@ -29,6 +29,7 @@ export interface ContactInfo {
 }
 
 export interface ExperienceItem {
+  entry_id?: string | null;
   company: string;
   position: string;
   start_date?: string | number | null;
@@ -39,6 +40,7 @@ export interface ExperienceItem {
 }
 
 export interface EducationItem {
+  entry_id?: string | null;
   institution: string;
   degree?: string | null;
   area?: string | null;
@@ -50,6 +52,7 @@ export interface EducationItem {
 }
 
 export interface ProjectItem {
+  entry_id?: string | null;
   name: string;
   role?: string | null;
   start_date?: string | number | null;
@@ -66,6 +69,7 @@ export interface SkillGroup {
 }
 
 export interface CertificationItem {
+  entry_id?: string | null;
   name: string;
   issuer?: string | null;
   date?: string | number | null;

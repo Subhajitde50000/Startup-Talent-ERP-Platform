@@ -8,6 +8,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from resume_engine import (
     AtsIssue,
     AtsReport,
+    CertificationItem,
+    EducationItem,
+    ExperienceItem,
+    ProjectItem,
     TailorResult,
     TemplateInfo,
 )
@@ -33,6 +37,29 @@ def _strip_optional(v: str | None) -> str | None:
     return cleaned or None
 
 
+class ErpExperienceItem(ExperienceItem):
+    entry_id: uuid.UUID | None = None
+
+
+class ErpEducationItem(EducationItem):
+    entry_id: uuid.UUID | None = None
+
+
+class ErpProjectItem(ProjectItem):
+    entry_id: uuid.UUID | None = None
+
+
+class ErpCertificationItem(CertificationItem):
+    entry_id: uuid.UUID | None = None
+
+
+class ErpResumeContent(EngineResume):
+    experience: list[ErpExperienceItem] = Field(default_factory=list)  # type: ignore[assignment]
+    education: list[ErpEducationItem] = Field(default_factory=list)  # type: ignore[assignment]
+    projects: list[ErpProjectItem] = Field(default_factory=list)  # type: ignore[assignment]
+    certifications: list[ErpCertificationItem] = Field(default_factory=list)  # type: ignore[assignment]
+
+
 class ResumeCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -43,7 +70,7 @@ class ResumeCreate(BaseModel):
     target_company: str | None = Field(default=None, max_length=160)
     job_description: str | None = Field(default=None, max_length=20000)
     is_default: bool = False
-    content: EngineResume
+    content: ErpResumeContent
 
     @field_validator("title", "template")
     @classmethod
@@ -66,7 +93,7 @@ class ResumeUpdate(BaseModel):
     target_company: str | None = Field(default=None, max_length=160)
     job_description: str | None = Field(default=None, max_length=20000)
     is_default: bool | None = None
-    content: EngineResume | None = None
+    content: ErpResumeContent | None = None
 
     @field_validator("title", "template")
     @classmethod
@@ -94,7 +121,7 @@ class ResumeRead(BaseModel):
     job_description: str | None
     is_default: bool
     share_token: str | None
-    content: EngineResume
+    content: ErpResumeContent
     ats_score: int | None
     ats_report: AtsReport | None
     created_at: datetime
@@ -138,7 +165,7 @@ class PublicResumeRead(BaseModel):
     template: str
     target_role: str | None
     target_company: str | None
-    content: EngineResume
+    content: ErpResumeContent
     updated_at: datetime
 
 
