@@ -989,15 +989,6 @@ export function ResumeEditor({
                 </div>
               ))}
             </div>
-            <ResumeDocumentsArea
-              resumeId={initialResume.id}
-              section="skills"
-              entryId={null}
-              saved
-              documents={docsFor('skills', null)}
-              loading={docsLoading}
-              onDocumentsChange={setDocuments}
-            />
           </Card>
 
           {/* Projects */}
@@ -1095,15 +1086,6 @@ export function ResumeEditor({
                 </div>
               ))}
             </div>
-            <ResumeDocumentsArea
-              resumeId={initialResume.id}
-              section="skills"
-              entryId={null}
-              saved
-              documents={docsFor('skills', null)}
-              loading={docsLoading}
-              onDocumentsChange={setDocuments}
-            />
           </Card>
 
           {/* Skills */}
