@@ -92,15 +92,28 @@ export function ResumePreview({
             Rendered via RenderCV ({template})
           </p>
         </div>
-        <Button
-          variant="primary"
-          className="fm-btn--sm"
-          disabled={!pdfUrl || loading}
-          onClick={handleDownload}
-        >
-          <Icon name="download" size={14} />
-          Download PDF
-        </Button>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <Button
+            variant="ghost"
+            className="fm-btn--sm"
+            disabled={!pdfUrl || loading}
+            onClick={() => {
+              if (pdfUrl) window.open(pdfUrl, '_blank', 'noopener,noreferrer');
+            }}
+          >
+            <Icon name="openElsewhere" size={14} />
+            Full Screen
+          </Button>
+          <Button
+            variant="primary"
+            className="fm-btn--sm"
+            disabled={!pdfUrl || loading}
+            onClick={handleDownload}
+          >
+            <Icon name="download" size={14} />
+            Download PDF
+          </Button>
+        </div>
       </div>
 
       {error ? (
