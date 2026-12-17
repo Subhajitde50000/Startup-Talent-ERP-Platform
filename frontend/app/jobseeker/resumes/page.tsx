@@ -24,6 +24,7 @@ import {
   type ResumeSort,
   type ResumeSummary,
 } from '@/lib/api/resumes';
+import { ResumeCardPreview } from '@/components/resumes/ResumeCardPreview';
 import { ResumesHubSkeletonContent } from './loading';
 
 type ModeFilter = 'all' | ResumeMode;
@@ -299,6 +300,12 @@ function ResumesHubContent() {
                   {item.ats_score != null && <span>· ATS {item.ats_score}%</span>}
                 </div>
               </div>
+
+              <ResumeCardPreview
+                resumeId={item.id}
+                template={item.template}
+                title={item.title}
+              />
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 <Link
