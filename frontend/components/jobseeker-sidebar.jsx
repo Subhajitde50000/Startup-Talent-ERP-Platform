@@ -34,6 +34,7 @@ export const JOBSEEKER_NAV_ITEMS = [
   ['Applications', Briefcase, '/jobseeker/applications'],
   ['Interviews', CalendarDays, '/jobseeker/interviews'],
   ['Offers', Award, '/jobseeker/offers'],
+  ['Resumes', FileText, '/jobseeker/resumes'],
   ['Interview practice', Mic, '/jobseeker/practice'],
   ['Readiness', Sparkles, '/jobseeker/readiness'],
   ['Messages', MessageCircle, '/jobseeker/messages'],
@@ -74,6 +75,7 @@ export default function JobSeekerSidebar({
     if (pathname.startsWith('/jobseeker/applications')) return 'Applications';
     if (pathname.startsWith('/jobseeker/interviews')) return 'Interviews';
     if (pathname.startsWith('/jobseeker/offers')) return 'Offers';
+    if (pathname.startsWith('/jobseeker/resumes')) return 'Resumes';
     if (pathname.startsWith('/jobseeker/practice')) return 'Interview practice';
     if (pathname.startsWith('/jobseeker/readiness')) return 'Readiness';
     if (pathname.startsWith('/jobseeker/messages')) return 'Messages';

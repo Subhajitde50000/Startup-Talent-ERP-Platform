@@ -28,7 +28,7 @@ from sqlalchemy import ColumnElement, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.exceptions import AppException, forbidden, invalid_field, not_found
+from app.core.exceptions import AppException, forbidden, not_found, validation_error
 from app.models.file import File, FileKind, ScanStatus, UploadStatus
 from app.models.profile import Skill
 from app.models.resume import Resume
@@ -57,7 +57,10 @@ def _valid_template_names() -> set[str]:
 
 def _validate_template(template: str) -> str:
     if template not in _valid_template_names():
-        raise invalid_field("template", f"Unknown template '{template}'.")
+        raise validation_error(
+            f"Unknown template '{template}'.",
+            details=[{"loc": ["body", "template"], "msg": f"Unknown template '{template}'."}],
+        )
     return template
 
 
@@ -410,7 +413,10 @@ async def ai_tailor_resume(
     resume = await get_owned_resume(db, user, resume_id)
     effective_jd = (job_description or resume.job_description or "").strip()
     if not effective_jd:
-        raise invalid_field("job_description", "Provide a job description to tailor against.")
+        raise validation_error(
+            "Provide a job description to tailor against.",
+            details=[{"loc": ["body", "job_description"], "msg": "Provide a job description."}],
+        )
     writer = _get_ai_writer()
     engine_resume = _build_engine_resume(resume)
     return await asyncio.to_thread(

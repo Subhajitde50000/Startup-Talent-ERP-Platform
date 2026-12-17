@@ -78,6 +78,7 @@ export const ROLE_NAV_ITEMS: Record<FormaRole, NavItem[]> = {
     { label: 'Applications', href: '/jobseeker/applications', icon: 'hiring' },
     { label: 'Interviews', href: '/jobseeker/interviews', icon: 'calendar' },
     { label: 'Offers', href: '/jobseeker/offers', icon: 'hires' },
+    { label: 'Resumes', href: '/jobseeker/resumes', icon: 'documents' },
     { label: 'Interview practice', href: '/jobseeker/practice', icon: 'practice' },
     { label: 'Readiness', href: '/jobseeker/readiness', icon: 'readiness' },
     { label: 'Messages', href: '/jobseeker/messages', icon: 'message' },
