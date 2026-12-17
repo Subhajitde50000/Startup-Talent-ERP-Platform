@@ -135,8 +135,11 @@ export function ResumeCardPreview({
               border: 0,
               background: '#ffffff',
               pointerEvents: 'none',
-              filter: hovered ? 'blur(2.5px)' : 'none',
-              transition: 'filter 0.18s ease',
+              filter: hovered ? 'blur(2.5px)' : 'blur(0px)',
+              transform: hovered ? 'scale(1.02)' : 'scale(1)',
+              transition:
+                'filter 0.28s cubic-bezier(0.22, 1, 0.36, 1), transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)',
+              willChange: 'filter, transform',
             }}
           />
           {canOpen && (
@@ -148,9 +151,10 @@ export function ResumeCardPreview({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                background: hovered ? 'rgba(17, 24, 39, 0.16)' : 'transparent',
+                background: hovered ? 'rgba(17, 24, 39, 0.16)' : 'rgba(17, 24, 39, 0)',
                 opacity: hovered ? 1 : 0,
-                transition: 'opacity 0.18s ease, background 0.18s ease',
+                transition:
+                  'opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1), background 0.28s cubic-bezier(0.22, 1, 0.36, 1)',
                 pointerEvents: 'none',
               }}
             >
@@ -166,6 +170,8 @@ export function ResumeCardPreview({
                   alignItems: 'center',
                   justifyContent: 'center',
                   color: 'var(--fm-ink)',
+                  transform: hovered ? 'scale(1)' : 'scale(0.86)',
+                  transition: 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)',
                 }}
               >
                 <Icon name="openElsewhere" size={20} />
