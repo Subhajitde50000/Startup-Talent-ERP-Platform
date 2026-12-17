@@ -402,6 +402,7 @@ export function ResumeEditor({
               <TemplatePicker
                 templates={templates}
                 value={template}
+                previewResumeId={initialResume.id}
                 onChange={(tpl) => {
                   setDirty(true);
                   setTemplate(tpl);
