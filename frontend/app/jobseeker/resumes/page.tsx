@@ -244,6 +244,12 @@ function ResumesHubContent() {
                 gap: 16,
               }}
             >
+              <ResumeCardPreview
+                resumeId={item.id}
+                template={item.template}
+                title={item.title}
+              />
+              
               <div>
                 <div
                   style={{
@@ -301,11 +307,7 @@ function ResumesHubContent() {
                 </div>
               </div>
 
-              <ResumeCardPreview
-                resumeId={item.id}
-                template={item.template}
-                title={item.title}
-              />
+              
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 <Link

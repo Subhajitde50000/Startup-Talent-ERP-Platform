@@ -104,6 +104,17 @@ export function TemplatePicker({
               gap: 6,
             }}
           >
+            <div style={{ width: '100%' }}>
+              {previewResumeId ? (
+                <ResumeCardPreview
+                  resumeId={previewResumeId}
+                  template={tpl.name}
+                  title={tpl.display_name}
+                />
+              ) : (
+                <TemplateWireframe name={tpl.name} />
+              )}
+            </div>
             <div
               style={{
                 display: 'flex',
@@ -127,17 +138,7 @@ export function TemplatePicker({
             >
               {tpl.description}
             </p>
-            <div style={{ width: '100%' }}>
-              {previewResumeId ? (
-                <ResumeCardPreview
-                  resumeId={previewResumeId}
-                  template={tpl.name}
-                  title={tpl.display_name}
-                />
-              ) : (
-                <TemplateWireframe name={tpl.name} />
-              )}
-            </div>
+            
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
               <Badge variant="neutral">{tpl.page_size.toUpperCase()}</Badge>
               <Badge variant={tpl.region === 'india' ? 'soft' : 'neutral'}>

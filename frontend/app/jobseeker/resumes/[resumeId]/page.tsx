@@ -3,7 +3,7 @@
 import React, { Suspense } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { AppShell, Banner, Button, ToastProvider } from '@/components/ui/index';
+import { AppShell, Banner, Button, Icon, ToastProvider } from '@/components/ui/index';
 import { errorLabel, useCareerResource } from '@/components/career-data';
 import { resumesApi } from '@/lib/api/resumes';
 import { ResumeEditor } from '@/components/resumes/ResumeEditor';
@@ -44,10 +44,16 @@ function EditResumeContent() {
   }
 
   return (
-    <ResumeEditor
-      initialResume={resume.data}
-      templates={templates.data?.items || []}
-    />
+    <div className="space-y-3">
+      <Link href="/jobseeker/resumes" className="fm-btn fm-btn--ghost fm-btn--sm">
+        <Icon name="chevronRight" size={14} className="rotate-180" />
+        Back to Resumes
+      </Link>
+      <ResumeEditor
+        initialResume={resume.data}
+        templates={templates.data?.items || []}
+      />
+    </div>
   );
 }
 
