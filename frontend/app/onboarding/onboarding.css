@@ -1,0 +1,35 @@
+.fm-onboarding .field {
+  width: 100%;
+  font: inherit;
+  color: var(--fm-ink);
+  background: var(--fm-surface);
+  border: 1px solid var(--fm-border);
+  border-radius: var(--fm-r-sm);
+  padding: 10px 14px;
+  min-height: var(--fm-tap);
+  line-height: 1.4;
+  transition: border-color var(--fm-dur-fast) var(--fm-ease-out),
+              box-shadow var(--fm-dur-fast) var(--fm-ease-out);
+}
+
+.fm-onboarding .field.pl-10 {
+  padding-left: 2.5rem;
+}
+
+.fm-onboarding textarea.field {
+  min-height: 96px;
+  line-height: 1.5;
+}
+
+.fm-onboarding select.field {
+  height: auto;
+  min-height: var(--fm-tap);
+  padding: 10px 14px;
+  line-height: 1.4;
+}
+
+.fm-onboarding .field:focus-visible {
+  outline: none;
+  border-color: var(--fm-green);
+  box-shadow: 0 0 0 2px var(--fm-green-soft);
+}
