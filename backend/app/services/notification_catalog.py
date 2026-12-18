@@ -1080,6 +1080,37 @@ EVENT_CATALOG: dict[str, EventDefinition] = dict(
             email_subject_template="[Forma Admin] System health: {component}",
             email_body_template="An operational alert was triggered for {component}. Sign in to the admin console.",
         ),
+        _e(
+            "support_ticket_created",
+            "account_security",
+            icon="LifeBuoy",
+            action_label="View ticket",
+            title_template="Support ticket {ticket_number} received",
+            detail_template="We received your request: {subject}. Our team will reply soon.",
+            email_subject_template="[Forma Support] Ticket {ticket_number} received",
+            email_body_template="Your support ticket {ticket_number} ({subject}) has been received. You can track replies in the Help Center.",
+        ),
+        _e(
+            "support_ticket_staff_replied",
+            "account_security",
+            icon="MessageCircle",
+            action_label="View reply",
+            title_template="New reply on ticket {ticket_number}",
+            detail_template="Forma support replied to: {subject}.",
+            email_subject_template="[Forma Support] Update on {ticket_number}",
+            email_body_template="Forma support posted a new reply on ticket {ticket_number} ({subject}). Sign in to view and respond.",
+        ),
+        _e(
+            "support_ticket_requester_replied",
+            "account_security",
+            default_role=UserRole.admin,
+            icon="MessageSquare",
+            action_label="Open ticket",
+            title_template="Requester replied on {ticket_number}",
+            detail_template="New requester reply on: {subject}.",
+            email_subject_template="[Forma Admin] Requester reply on {ticket_number}",
+            email_body_template="The requester posted a new reply on assigned ticket {ticket_number} ({subject}).",
+        ),
     ]
 )
 

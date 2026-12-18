@@ -57,9 +57,11 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     String,
     Text,
+    UniqueConstraint,
     func,
     text,
 )
@@ -236,6 +238,12 @@ class SupportTicket(Base):
         Index("support_tickets_queue_idx", "status", "priority", "sla_target_at"),
         Index("support_tickets_requester_idx", "requester_id", created_at.desc()),
         Index("support_tickets_assignee_idx", "assigned_to", "status"),
+        Index(
+            "support_tickets_role_status_created_idx",
+            "requester_role",
+            "status",
+            created_at.desc(),
+        ),
     )
 
 
@@ -265,5 +273,44 @@ class SupportTicketMessage(Base):
     __table_args__ = (
         # An internal note is always written by staff.
         CheckConstraint("NOT is_internal OR from_staff", name="support_message_internal_staff"),
+        UniqueConstraint("id", "ticket_id", name="support_ticket_messages_id_ticket_key"),
         Index("support_ticket_messages_ticket_idx", "ticket_id", "created_at"),
+    )
+
+
+class SupportTicketAttachment(Base):
+    __tablename__ = "support_ticket_attachments"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    ticket_id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("support_tickets.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    message_id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("support_ticket_messages.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    file_id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("files.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["message_id", "ticket_id"],
+            ["support_ticket_messages.id", "support_ticket_messages.ticket_id"],
+            ondelete="CASCADE",
+            name="support_ticket_attachments_msg_ticket_fkey",
+        ),
+        UniqueConstraint("message_id", "file_id", name="support_ticket_attachments_msg_file_key"),
+        UniqueConstraint("file_id", name="support_ticket_attachments_file_key"),
+        Index("support_ticket_attachments_ticket_idx", "ticket_id", "message_id"),
     )
