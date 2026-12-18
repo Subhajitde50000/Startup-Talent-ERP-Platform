@@ -106,6 +106,7 @@ export const ROLE_NAV_ITEMS: Record<FormaRole, NavItem[]> = {
     { label: 'Verifications', href: '/admin/verifications', icon: 'startupProfile' },
     { label: 'Moderation', href: '/admin/moderation', icon: 'moderation' },
     { label: 'Policies', href: '/admin/policies', icon: 'policies' },
+    { label: 'Support Tickets', href: '/admin/support', icon: 'message' },
     { label: 'Users', href: '/admin/users', icon: 'users' },
     { label: 'Billing', href: '/admin/billing', icon: 'billing' },
     { label: 'Plans', href: '/admin/plans', icon: 'plans' },
