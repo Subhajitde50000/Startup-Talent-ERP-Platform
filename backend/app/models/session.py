@@ -106,6 +106,12 @@ class MentoringSession(Base):
         SmallInteger, nullable=False, default=45, server_default="45"
     )
     meeting_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    room_name: Mapped[str] = mapped_column(
+        String(120),
+        nullable=False,
+        unique=True,
+        default=lambda: f"session-{uuid.uuid4().hex[:12]}",
+    )
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     action_items: Mapped[list] = mapped_column(
         JSON, nullable=False, default=list, server_default="[]"

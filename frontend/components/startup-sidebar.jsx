@@ -200,7 +200,7 @@ export default function StartupSidebar({
           </button>
           <button
             type="button"
-            onClick={() => handleAction('Help and support will be available soon.')}
+            onClick={() => router.push('/help')}
             className={`flex h-11 w-full items-center gap-3 rounded-lg text-sm text-white/60 hover:bg-white/5 hover:text-white ${
               isCompact ? 'justify-center px-0' : 'px-3'
             }`}

@@ -1,7 +1,7 @@
 'use client';
 
 import { Suspense, useEffect, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   AppShell,
@@ -24,6 +24,7 @@ import {
   formatDate,
   formatInstant,
   formatMoney,
+  getSessionJoinDestination,
 } from '@/lib/mentorship-labels';
 import { MentorSessionDetailSkeleton } from './[sessionId]/loading';
 
@@ -54,6 +55,7 @@ const INPUT_STYLE = {
 
 function MentorSessionDetailContent() {
   const params = useParams();
+  const router = useRouter();
   const { toast } = useToast();
   const sessionId = params?.sessionId;
 
@@ -274,15 +276,16 @@ function MentorSessionDetailContent() {
                   <Button
                     variant="ghost"
                     onClick={() => {
-                      if (!session.meeting_url) {
-                        notify('No meeting link was added to this session.', 'warn');
+                      const dest = getSessionJoinDestination(session);
+                      if ('error' in dest) {
+                        notify(dest.error, dest.variant);
                         return;
                       }
-                      if (!session.can_join) {
-                        notify('The meeting room opens 10 minutes before the start time.', 'info');
+                      if ('internalPath' in dest) {
+                        router.push(dest.internalPath);
                         return;
                       }
-                      window.open(session.meeting_url, '_blank', 'noopener,noreferrer');
+                      window.open(dest.externalUrl, '_blank', 'noopener,noreferrer');
                     }}
                   >
                     <Icon name="practice" size={16} />
@@ -523,7 +526,7 @@ function MentorSessionDetailContent() {
                     Attendees:{' '}
                     {session.attendees.map((a) => `${a.display_name} (${a.role})`).join(', ') || 'none yet'}
                   </div>
-                  {session.meeting_url && (
+                  {session.meeting_url ? (
                     <div style={{ marginTop: 14 }}>
                       <a
                         href={session.meeting_url}
@@ -535,6 +538,20 @@ function MentorSessionDetailContent() {
                         <Icon name="openElsewhere" size={14} />
                       </a>
                     </div>
+                  ) : (
+                    session.room_name &&
+                    session.status === 'confirmed' &&
+                    session.can_join && (
+                      <div style={{ marginTop: 14 }}>
+                        <Link
+                          href={`/room/${encodeURIComponent(session.room_name)}`}
+                          className="fm-btn fm-btn--light"
+                        >
+                          <span>Join video room</span>
+                          <Icon name="openElsewhere" size={14} />
+                        </Link>
+                      </div>
+                    )
                   )}
                 </Card>
 

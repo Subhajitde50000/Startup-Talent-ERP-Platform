@@ -30,12 +30,19 @@ KIND_EXTENSIONS = {
     "financial_model": {".pdf", ".xlsx", ".csv"},
     "legal": {".pdf", ".docx"},
     "document": {".pdf", ".docx", ".txt"},
+    "support_attachment": {".png", ".jpg", ".jpeg", ".webp", ".pdf", ".txt", ".csv", ".docx"},
     "other": {".pdf", ".docx", ".txt"},
 }
 
 
 def max_bytes(kind: str) -> int:
-    return (5 if kind in {"image", "logo"} else 10 if kind == "resume" else 25) * 1024 * 1024
+    return (
+        5
+        if kind in {"image", "logo"}
+        else 10
+        if kind in {"resume", "support_attachment"}
+        else 25
+    ) * 1024 * 1024
 
 
 class FileUploadCreate(BaseModel):

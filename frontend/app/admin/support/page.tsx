@@ -2,6 +2,7 @@
 
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import RoleGuard from '@/components/role-guard';
 import { api, ApiError } from '@/lib/api/client';
 import {
@@ -34,6 +35,15 @@ type TicketCounts = TicketPage['counts'];
 type CategoryItem = Awaited<ReturnType<typeof api.admin.support.categories>>['items'][number];
 type SupportQuery = Parameters<typeof api.admin.support.list>[0];
 type TicketPriority = NonNullable<SupportQuery>['priority'];
+type TicketRole = NonNullable<SupportQuery>['role'];
+
+const ROLES: { value: NonNullable<TicketRole>; label: string }[] = [
+  { value: 'startup', label: 'Startup' },
+  { value: 'mentor', label: 'Mentor' },
+  { value: 'investor', label: 'Investor' },
+  { value: 'jobseeker', label: 'Job seeker' },
+  { value: 'employer', label: 'Employer' },
+];
 
 const PAGE_SIZE = 20;
 
@@ -123,11 +133,16 @@ function fieldErrorsFrom(err: unknown): Record<string, string> {
 
 function SupportQueueView() {
   const { toast } = useToast();
-  const [activeTab, setActiveTab] = useState('queue');
-  const [categoryFilter, setCategoryFilter] = useState('all');
-  const [priorityFilter, setPriorityFilter] = useState('all');
-  const [searchInput, setSearchInput] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const [activeTab, setActiveTab] = useState(() => searchParams.get('tab') || 'queue');
+  const [categoryFilter, setCategoryFilter] = useState(() => searchParams.get('category') || 'all');
+  const [priorityFilter, setPriorityFilter] = useState(() => searchParams.get('priority') || 'all');
+  const [roleFilter, setRoleFilter] = useState(() => searchParams.get('role') || 'all');
+  const [searchInput, setSearchInput] = useState(() => searchParams.get('q') || '');
+  const [searchQuery, setSearchQuery] = useState(() => (searchParams.get('q') || '').trim());
   const [offset, setOffset] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -164,6 +179,17 @@ function SupportQueueView() {
   }, []);
 
   useEffect(() => {
+    const params = new URLSearchParams();
+    if (activeTab !== 'queue') params.set('tab', activeTab);
+    if (categoryFilter !== 'all') params.set('category', categoryFilter);
+    if (priorityFilter !== 'all') params.set('priority', priorityFilter);
+    if (roleFilter !== 'all') params.set('role', roleFilter);
+    if (searchQuery) params.set('q', searchQuery);
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }, [activeTab, categoryFilter, pathname, priorityFilter, roleFilter, router, searchQuery]);
+
+  useEffect(() => {
     const controller = new AbortController();
     const tab = TABS.find((t) => t.key === activeTab) || TABS[0];
     setLoading(true);
@@ -174,6 +200,7 @@ function SupportQueueView() {
           ...tab.query,
           category_id: categoryFilter === 'all' ? undefined : categoryFilter,
           priority: priorityFilter === 'all' ? undefined : (priorityFilter as TicketPriority),
+          role: roleFilter === 'all' ? undefined : (roleFilter as TicketRole),
           q: searchQuery || undefined,
           sort: activeTab === 'resolved' ? 'updated_desc' : 'sla_asc',
           limit: PAGE_SIZE,
@@ -191,7 +218,7 @@ function SupportQueueView() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [activeTab, categoryFilter, priorityFilter, searchQuery, offset, reloadKey]);
+  }, [activeTab, categoryFilter, priorityFilter, roleFilter, searchQuery, offset, reloadKey]);
 
   const handleRefresh = useCallback(() => {
     setReloadKey((k) => k + 1);
@@ -274,7 +301,11 @@ function SupportQueueView() {
   const tickets = page?.items ?? [];
   const total = page?.total ?? 0;
   const counts = page?.counts;
-  const filtered = categoryFilter !== 'all' || priorityFilter !== 'all' || Boolean(searchQuery);
+  const filtered =
+    categoryFilter !== 'all' ||
+    priorityFilter !== 'all' ||
+    roleFilter !== 'all' ||
+    Boolean(searchQuery);
 
   const queueBody = error ? (
     <Banner
@@ -302,6 +333,7 @@ function SupportQueueView() {
             ? () => {
                 setCategoryFilter('all');
                 setPriorityFilter('all');
+                setRoleFilter('all');
                 setSearchInput('');
                 setSearchQuery('');
                 setOffset(0);
@@ -626,6 +658,31 @@ function SupportQueueView() {
               {PRIORITIES.map((p) => (
                 <option key={p} value={p}>
                   {p}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter by role"
+              value={roleFilter}
+              onChange={(e) => {
+                setRoleFilter(e.target.value);
+                setOffset(0);
+              }}
+              style={{
+                height: 38,
+                padding: '0 12px',
+                borderRadius: 'var(--fm-r-pill)',
+                border: '1px solid var(--fm-border)',
+                background: 'var(--fm-surface)',
+                fontSize: 13,
+                color: 'var(--fm-ink)',
+              }}
+            >
+              <option value="all">All roles</option>
+              {ROLES.map((r) => (
+                <option key={r.value} value={r.value}>
+                  {r.label}
                 </option>
               ))}
             </select>

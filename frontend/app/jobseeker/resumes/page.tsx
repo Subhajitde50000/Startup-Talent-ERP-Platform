@@ -17,38 +17,42 @@ import {
   ToastProvider,
   useToast,
 } from '@/components/ui/index';
+import { dateLabel, errorLabel, useCareerResource, useCareerSearch } from '@/components/career-data';
 import {
-  api,
-  dateLabel,
-  errorLabel,
-  useCareerResource,
-  useCareerSearch,
-} from '@/components/career-data';
-import { ResumePdfPreviewModal } from '@/components/resume-pdf-preview-modal';
-import type { ResumeListItem, ResumeRead, ResumeStatus } from '@/lib/api/client';
+  resumesApi,
+  type ResumeMode,
+  type ResumeSort,
+  type ResumeSummary,
+} from '@/lib/api/resumes';
+import { ResumeCardPreview } from '@/components/resumes/ResumeCardPreview';
 import { ResumesHubSkeletonContent } from './loading';
 
-type StatusFilter = 'all' | ResumeStatus;
+type ModeFilter = 'all' | ResumeMode;
 
 function ResumesHubContent() {
   const { toast } = useToast();
   const [search, setSearch] = useState('');
   const debouncedSearch = useCareerSearch(search);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [modeFilter, setModeFilter] = useState<ModeFilter>('all');
+  const [templateFilter, setTemplateFilter] = useState<string>('all');
+  const [sort, setSort] = useState<ResumeSort>('updated_at_desc');
 
-  const [previewResume, setPreviewResume] = useState<ResumeRead | null>(null);
-  const [loadingPreviewId, setLoadingPreviewId] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<ResumeListItem | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ResumeSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
+  const templates = useCareerResource('resumes:templates', (signal) =>
+    resumesApi.templates(signal)
+  );
   const resumes = useCareerResource(
-    `resumes:hub:${debouncedSearch}:${statusFilter}`,
+    `resumes:list:${debouncedSearch}:${modeFilter}:${templateFilter}:${sort}`,
     (signal) =>
-      api.resumes.list(
+      resumesApi.list(
         {
           search: debouncedSearch.trim() || undefined,
-          status: statusFilter === 'all' ? undefined : statusFilter,
-          sort: 'updated_at_desc',
+          mode: modeFilter === 'all' ? undefined : modeFilter,
+          template: templateFilter === 'all' ? undefined : templateFilter,
+          sort,
           limit: 50,
         },
         signal
@@ -56,20 +60,41 @@ function ResumesHubContent() {
   );
 
   const items = resumes.data?.items || [];
+  const templateItems = templates.data?.items || [];
 
-  const handleView = async (resumeId: string) => {
-    setLoadingPreviewId(resumeId);
+  const handleSetDefault = async (item: ResumeSummary) => {
+    setBusyId(item.id);
     try {
-      const full = await api.resumes.get(resumeId);
-      setPreviewResume(full);
+      await resumesApi.setDefault(item.id);
+      toast({ title: `"${item.title}" set as primary resume.` });
+      resumes.reload();
     } catch (err) {
-      toast({
-        variant: 'warn',
-        title: 'Could not load resume preview',
-        description: errorLabel(err),
-      });
+      toast({ variant: 'warn', title: 'Could not set primary', description: errorLabel(err) });
     } finally {
-      setLoadingPreviewId(null);
+      setBusyId(null);
+    }
+  };
+
+  const handleShareToggle = async (item: ResumeSummary) => {
+    setBusyId(item.id);
+    try {
+      if (item.share_token) {
+        await resumesApi.revokeShare(item.id);
+        toast({ title: 'Share link revoked.' });
+      } else {
+        const res = await resumesApi.share(item.id);
+        const url =
+          typeof window !== 'undefined' ? `${window.location.origin}${res.share_path}` : res.share_path;
+        if (typeof navigator !== 'undefined' && navigator.clipboard) {
+          await navigator.clipboard.writeText(url);
+        }
+        toast({ title: 'Public share link copied to clipboard.' });
+      }
+      resumes.reload();
+    } catch (err) {
+      toast({ variant: 'warn', title: 'Share action failed', description: errorLabel(err) });
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -77,16 +102,12 @@ function ResumesHubContent() {
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      await api.resumes.remove(deleteTarget.id);
+      await resumesApi.remove(deleteTarget.id);
       toast({ title: 'Resume deleted.' });
       setDeleteTarget(null);
       resumes.reload();
     } catch (err) {
-      toast({
-        variant: 'warn',
-        title: 'Could not delete resume',
-        description: errorLabel(err),
-      });
+      toast({ variant: 'warn', title: 'Could not delete resume', description: errorLabel(err) });
     } finally {
       setDeleting(false);
     }
@@ -100,7 +121,7 @@ function ResumesHubContent() {
           { label: 'Resumes' },
         ]}
         title="Resumes"
-        subtitle="Create ATS-ready resumes, run scans, and tailor versions for specific roles."
+        subtitle="Create ATS-safe resumes with RenderCV templates, live PDF preview, and job-tailored versions."
         actions={
           <Link href="/jobseeker/resumes/new" className="fm-btn fm-btn--primary">
             <Icon name="add" size={16} />
@@ -114,23 +135,68 @@ function ResumesHubContent() {
           className="fm-row"
           style={{ alignItems: 'center', justifyContent: 'space-between', gap: 12 }}
         >
-          <div style={{ flex: '1 1 260px', maxWidth: 360 }}>
+          <div style={{ flex: '1 1 240px', maxWidth: 340 }}>
             <SearchPill
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by title or target role…"
+              placeholder="Search title, role, or company…"
               aria-label="Search resumes"
             />
           </div>
+
           <FilterChips
-            value={statusFilter}
-            onChange={(val) => setStatusFilter(val as StatusFilter)}
+            value={modeFilter}
+            onChange={(val) => setModeFilter(val as ModeFilter)}
             options={[
-              { value: 'all', label: 'All' },
-              { value: 'draft', label: 'Draft' },
-              { value: 'generated', label: 'Generated' },
+              { value: 'all', label: 'All Modes' },
+              { value: 'candidate', label: 'Standard' },
+              { value: 'tailored', label: 'Tailored' },
             ]}
           />
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <select
+              aria-label="Filter by template"
+              value={templateFilter}
+              onChange={(e) => setTemplateFilter(e.target.value)}
+              style={{
+                minHeight: 36,
+                padding: '6px 10px',
+                borderRadius: 'var(--fm-r-sm)',
+                border: '1px solid var(--fm-border)',
+                background: 'var(--fm-surface)',
+                color: 'var(--fm-ink)',
+                fontSize: 13,
+              }}
+            >
+              <option value="all">All templates</option>
+              {templateItems.map((tpl) => (
+                <option key={tpl.name} value={tpl.name}>
+                  {tpl.display_name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Sort resumes"
+              value={sort}
+              onChange={(e) => setSort(e.target.value as ResumeSort)}
+              style={{
+                minHeight: 36,
+                padding: '6px 10px',
+                borderRadius: 'var(--fm-r-sm)',
+                border: '1px solid var(--fm-border)',
+                background: 'var(--fm-surface)',
+                color: 'var(--fm-ink)',
+                fontSize: 13,
+              }}
+            >
+              <option value="updated_at_desc">Recently updated</option>
+              <option value="updated_at_asc">Oldest updated</option>
+              <option value="created_at_desc">Newest created</option>
+              <option value="title_asc">Title (A–Z)</option>
+            </select>
+          </div>
         </div>
       </Card>
 
@@ -150,23 +216,32 @@ function ResumesHubContent() {
         <Card>
           <EmptyState
             icon="documents"
-            title={debouncedSearch || statusFilter !== 'all' ? 'No matching resumes' : 'No resumes yet'}
+            title={
+              debouncedSearch || modeFilter !== 'all' || templateFilter !== 'all'
+                ? 'No matching resumes'
+                : 'No resumes yet'
+            }
             description={
-              debouncedSearch || statusFilter !== 'all'
-                ? 'Try clearing your search or status filter.'
-                : 'Build a clean, ATS-friendly resume from your profile or from scratch.'
+              debouncedSearch || modeFilter !== 'all' || templateFilter !== 'all'
+                ? 'Try clearing your search or filters.'
+                : 'Pre-fill a clean, ATS-safe resume from your Forma profile or start fresh.'
             }
             actionLabel="New Resume"
             actionHref="/jobseeker/resumes/new"
           />
         </Card>
       ) : (
-        <div className="fm-row" style={{ gap: 16 }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))',
+            gap: 16,
+          }}
+        >
           {items.map((item) => (
             <Card
               key={item.id}
               style={{
-                flex: '1 1 360px',
                 minWidth: 0,
                 display: 'flex',
                 flexDirection: 'column',
@@ -174,6 +249,13 @@ function ResumesHubContent() {
                 gap: 16,
               }}
             >
+              <ResumeCardPreview
+                resumeId={item.id}
+                template={item.template}
+                title={item.title}
+                openOnClick
+              />
+              
               <div>
                 <div
                   style={{
@@ -203,12 +285,16 @@ function ResumesHubContent() {
                         color: 'var(--fm-muted)',
                       }}
                     >
-                      {item.target_role || 'No target role set'}
+                      {[item.target_role, item.target_company].filter(Boolean).join(' · ') ||
+                        'General resume'}
                     </p>
                   </div>
-                  <Badge variant={item.status === 'generated' ? 'soft' : 'warn'}>
-                    {item.status === 'generated' ? 'Generated' : 'Draft'}
-                  </Badge>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end' }}>
+                    {item.is_default && <Badge variant="soft">Primary</Badge>}
+                    <Badge variant={item.mode === 'tailored' ? 'warn' : 'neutral'}>
+                      {item.mode === 'tailored' ? 'Tailored' : 'Standard'}
+                    </Badge>
+                  </div>
                 </div>
 
                 <div
@@ -221,43 +307,41 @@ function ResumesHubContent() {
                     color: 'var(--fm-muted)',
                   }}
                 >
-                  <span>Updated {dateLabel(item.updated_at)}</span>
-                  <span>· {item.experience_count} exp</span>
-                  <span>· {item.skill_count} skills</span>
+                  <span>Template: {item.template}</span>
+                  <span>· Updated {dateLabel(item.updated_at)}</span>
+                  {item.ats_score != null && <span>· ATS {item.ats_score}%</span>}
                 </div>
               </div>
 
+              
+
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                <Button
-                  variant="primary"
-                  className="fm-btn--sm"
-                  loading={loadingPreviewId === item.id}
-                  onClick={() => handleView(item.id)}
-                >
-                  <Icon name="openElsewhere" size={14} />
-                  View
-                </Button>
                 <Link
                   href={`/jobseeker/resumes/${item.id}`}
-                  className="fm-btn fm-btn--ghost fm-btn--sm"
+                  className="fm-btn fm-btn--primary fm-btn--sm"
                 >
                   <Icon name="edit" size={14} />
-                  Edit
+                  Open Editor
                 </Link>
-                <Link
-                  href={`/jobseeker/resumes/${item.id}/ats`}
-                  className="fm-btn fm-btn--ghost fm-btn--sm"
+                {!item.is_default && (
+                  <Button
+                    variant="ghost"
+                    className="fm-btn--sm"
+                    loading={busyId === item.id}
+                    onClick={() => void handleSetDefault(item)}
+                  >
+                    Set Primary
+                  </Button>
+                )}
+                <Button
+                  variant="ghost"
+                  className="fm-btn--sm"
+                  loading={busyId === item.id}
+                  onClick={() => void handleShareToggle(item)}
                 >
-                  <Icon name="analytics" size={14} />
-                  ATS Breakdown
-                </Link>
-                <Link
-                  href={`/jobseeker/resumes/${item.id}/tailor`}
-                  className="fm-btn fm-btn--ghost fm-btn--sm"
-                >
-                  <Icon name="readiness" size={14} />
-                  Tailor
-                </Link>
+                  <Icon name="integrations" size={14} />
+                  {item.share_token ? 'Revoke Share' : 'Share'}
+                </Button>
                 <Button
                   variant="ghost"
                   className="fm-btn--sm"
@@ -273,14 +357,6 @@ function ResumesHubContent() {
         </div>
       )}
 
-      <ResumePdfPreviewModal
-        open={Boolean(previewResume)}
-        onOpenChange={(open) => {
-          if (!open) setPreviewResume(null);
-        }}
-        resume={previewResume}
-      />
-
       <Modal
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => {
@@ -289,7 +365,7 @@ function ResumesHubContent() {
         title="Delete resume"
         description={
           deleteTarget
-            ? `Are you sure you want to delete "${deleteTarget.title}"? This action cannot be undone.`
+            ? `Are you sure you want to delete "${deleteTarget.title}"?`
             : undefined
         }
         footer={
@@ -306,7 +382,7 @@ function ResumesHubContent() {
               variant="dark"
               className="fm-btn--sm"
               loading={deleting}
-              onClick={handleConfirmDelete}
+              onClick={() => void handleConfirmDelete()}
             >
               <Icon name="delete" size={14} />
               Delete resume
@@ -315,7 +391,7 @@ function ResumesHubContent() {
         }
       >
         <p style={{ margin: 0, fontSize: 13, color: 'var(--fm-muted)' }}>
-          Any shared link for this resume will also stop working once deleted.
+          Any shared link for this resume will stop working immediately.
         </p>
       </Modal>
     </div>

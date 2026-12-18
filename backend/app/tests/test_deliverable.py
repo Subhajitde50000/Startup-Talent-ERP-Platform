@@ -663,3 +663,384 @@ async def test_unassigned_deliverable_can_be_started_and_submitted_by_startup(
     assert submitted.status_code == 200
     assert submitted.json()["status"] == "submitted"
     assert submitted.json()["evidence"] == "https://example.com/deck"
+
+
+# ------------------------------------------------------------ notifications
+
+
+async def test_create_deliverable_notifies_all_active_startup_team_members(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi import BackgroundTasks
+    from sqlalchemy import select
+
+    from app.models.notification import Notification
+    from app.services import email_service
+    from app.tests.conftest import TestSessionFactory
+    from app.workers.notification_worker import flush_email_outbox, process_pending_jobs
+
+    scheduled_tasks: list[object] = []
+    real_add_task = BackgroundTasks.add_task
+
+    def _spy_add_task(self, func, *args, **kwargs):
+        scheduled_tasks.append(func)
+        return real_add_task(self, func, *args, **kwargs)
+
+    monkeypatch.setattr(BackgroundTasks, "add_task", _spy_add_task)
+
+    ctx = await _pair(client, "delivnotif")
+    member = await _member(client, ctx["founder"], ctx["org_id"], "deliv-m@e8.dev", "member")
+    viewer = await _member(client, ctx["founder"], ctx["org_id"], "deliv-v@e8.dev", "viewer")
+
+    async with TestSessionFactory() as session:
+        await process_pending_jobs(session, limit=50)
+    email_service.clear_sent_emails()
+    scheduled_tasks.clear()
+
+    made = await _deliverable(client, ctx, title="Pricing Model v1")
+    did = made["id"]
+    assert flush_email_outbox in scheduled_tasks
+
+    async with TestSessionFactory() as session:
+        notifs = (
+            await session.execute(
+                select(Notification).where(
+                    Notification.event_key == "deliverable_created",
+                    Notification.entity_id == did,
+                )
+            )
+        ).scalars().all()
+
+        assert {str(n.user_id) for n in notifs} == {
+            ctx["founder"]["id"],
+            member["id"],
+            viewer["id"],
+        }
+        assert all(str(n.user_id) != ctx["mentor"]["id"] for n in notifs)
+        for n in notifs:
+            assert n.action_url == f"/startup/mentors/{ctx['mid']}"
+            assert n.title == "New deliverable assigned"
+            assert n.detail == 'Mentor-Delivnotif added a new deliverable: "Pricing Model v1".'
+            assert n.dedupe_key is not None and did in n.dedupe_key
+
+        processed = await process_pending_jobs(session, limit=20)
+        assert processed == 3
+
+    deliv_emails = [
+        m for m in email_service.SENT_EMAILS if m["subject"] == "New deliverable: Pricing Model v1"
+    ]
+    assert {m["to"] for m in deliv_emails} == {
+        ctx["founder"]["email"],
+        member["email"],
+        viewer["email"],
+    }
+    for mail in deliv_emails:
+        assert "Pricing Model v1" in mail["body"]
+        assert f"/startup/mentors/{ctx['mid']}" in mail["body"]
+
+    # Startup attempting to create (403) sends no notification.
+    denied = await client.post(
+        f"/api/v1/mentorships/{ctx['mid']}/deliverables",
+        json={"title": "Unauthorized"},
+        headers=ctx["founder"]["headers"],
+    )
+    assert denied.status_code == 403
+
+
+async def test_create_deliverable_succeeds_even_if_notify_fails(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services import deliverable_service
+
+    ctx = await _pair(client, "delivres")
+
+    async def _boom(*args, **kwargs):
+        raise RuntimeError("simulated notification failure")
+
+    monkeypatch.setattr(deliverable_service, "notify", _boom)
+
+    made = await _deliverable(client, ctx, title="Resilient Deliverable")
+    assert made["title"] == "Resilient Deliverable"
+
+
+async def test_submit_deliverable_notifies_mentor_in_app_and_email(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi import BackgroundTasks
+    from sqlalchemy import select
+
+    from app.models.notification import Notification
+    from app.services import email_service
+    from app.tests.conftest import TestSessionFactory
+    from app.workers.notification_worker import flush_email_outbox, process_pending_jobs
+
+    scheduled_tasks: list[object] = []
+    real_add_task = BackgroundTasks.add_task
+
+    def _spy_add_task(self, func, *args, **kwargs):
+        scheduled_tasks.append(func)
+        return real_add_task(self, func, *args, **kwargs)
+
+    monkeypatch.setattr(BackgroundTasks, "add_task", _spy_add_task)
+
+    ctx = await _pair(client, "subnotif")
+    made = await _deliverable(client, ctx, title="GTM Checklist", owner_id=ctx["founder"]["id"])
+    did = made["id"]
+
+    # Invalid direct jump not_started -> submitted (422) sends nothing.
+    invalid = await client.patch(
+        f"/api/v1/deliverables/{did}",
+        json={"status": "submitted"},
+        headers=ctx["founder"]["headers"],
+    )
+    assert invalid.status_code == 422
+
+    # Move to in_progress first, then drain earlier outbox jobs.
+    started = await client.patch(
+        f"/api/v1/deliverables/{did}",
+        json={"status": "in_progress"},
+        headers=ctx["founder"]["headers"],
+    )
+    assert started.status_code == 200
+
+    async with TestSessionFactory() as session:
+        await process_pending_jobs(session, limit=50)
+    email_service.clear_sent_emails()
+    scheduled_tasks.clear()
+
+    submitted = await client.patch(
+        f"/api/v1/deliverables/{did}",
+        json={"status": "submitted", "evidence": "https://example.com/gtm"},
+        headers=ctx["founder"]["headers"],
+    )
+    assert submitted.status_code == 200, submitted.text
+    assert submitted.json()["status"] == "submitted"
+    assert flush_email_outbox in scheduled_tasks
+
+    async with TestSessionFactory() as session:
+        notifs = (
+            await session.execute(
+                select(Notification).where(
+                    Notification.event_key == "deliverable_submitted",
+                    Notification.entity_id == did,
+                )
+            )
+        ).scalars().all()
+
+        assert len(notifs) == 1
+        notif = notifs[0]
+        assert str(notif.user_id) == ctx["mentor"]["id"]
+        assert notif.action_url == "/mentor/deliverables"
+        assert notif.title == "Deliverable submitted for review"
+        assert notif.detail == "Co subnotif submitted a mentorship deliverable."
+        assert notif.dedupe_key is not None and did in notif.dedupe_key
+
+        processed = await process_pending_jobs(session, limit=20)
+        assert processed == 1
+
+    assert len(email_service.SENT_EMAILS) == 1
+    mail = email_service.SENT_EMAILS[0]
+    assert mail["to"] == ctx["mentor"]["email"]
+    assert mail["subject"] == "New deliverable submitted by Co subnotif"
+    assert "Co subnotif submitted a deliverable for your review on Forma." in mail["body"]
+    assert "/mentor/deliverables" in mail["body"]
+
+
+async def test_submit_deliverable_succeeds_even_if_notify_fails(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services import deliverable_service
+
+    ctx = await _pair(client, "subres")
+    made = await _deliverable(client, ctx, title="Resilient Submit")
+    did = made["id"]
+
+    assert (
+        await client.patch(
+            f"/api/v1/deliverables/{did}",
+            json={"status": "in_progress"},
+            headers=ctx["founder"]["headers"],
+        )
+    ).status_code == 200
+
+    real_notify = deliverable_service.notify
+
+    async def _flaky_notify(db, event_key, **kwargs):
+        if event_key == "deliverable_submitted":
+            raise RuntimeError("simulated notification failure")
+        return await real_notify(db, event_key, **kwargs)
+
+    monkeypatch.setattr(deliverable_service, "notify", _flaky_notify)
+
+    submitted = await client.patch(
+        f"/api/v1/deliverables/{did}",
+        json={"status": "submitted"},
+        headers=ctx["founder"]["headers"],
+    )
+    assert submitted.status_code == 200, submitted.text
+    assert submitted.json()["status"] == "submitted"
+
+
+async def test_mentor_review_deliverable_notifies_all_active_startup_team_members(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi import BackgroundTasks
+    from sqlalchemy import select
+
+    from app.models.notification import Notification
+    from app.services import email_service
+    from app.tests.conftest import TestSessionFactory
+    from app.workers.notification_worker import flush_email_outbox, process_pending_jobs
+
+    scheduled_tasks: list[object] = []
+    real_add_task = BackgroundTasks.add_task
+
+    def _spy_add_task(self, func, *args, **kwargs):
+        scheduled_tasks.append(func)
+        return real_add_task(self, func, *args, **kwargs)
+
+    monkeypatch.setattr(BackgroundTasks, "add_task", _spy_add_task)
+
+    ctx = await _pair(client, "revnotif")
+    member = await _member(client, ctx["founder"], ctx["org_id"], "rev-m@e8.dev", "member")
+    viewer = await _member(client, ctx["founder"], ctx["org_id"], "rev-v@e8.dev", "viewer")
+    expected_users = {ctx["founder"]["id"], member["id"], viewer["id"]}
+    expected_emails = {ctx["founder"]["email"], member["email"], viewer["email"]}
+
+    made = await _deliverable(client, ctx, title="Financial Model")
+    did = made["id"]
+
+    # Move to submitted
+    assert (
+        await client.patch(
+            f"/api/v1/deliverables/{did}",
+            json={"status": "in_progress"},
+            headers=ctx["founder"]["headers"],
+        )
+    ).status_code == 200
+    assert (
+        await client.patch(
+            f"/api/v1/deliverables/{did}",
+            json={"status": "submitted", "evidence": "https://example.com/fm"},
+            headers=ctx["founder"]["headers"],
+        )
+    ).status_code == 200
+
+    async with TestSessionFactory() as session:
+        await process_pending_jobs(session, limit=50)
+    email_service.clear_sent_emails()
+    scheduled_tasks.clear()
+
+    # 1) Mentor requests changes
+    chg = await client.patch(
+        f"/api/v1/deliverables/{did}",
+        json={"status": "changes_requested"},
+        headers=ctx["mentor"]["headers"],
+    )
+    assert chg.status_code == 200, chg.text
+    assert chg.json()["status"] == "changes_requested"
+    assert flush_email_outbox in scheduled_tasks
+
+    # Startup re-submits, then mentor accepts
+    assert (
+        await client.patch(
+            f"/api/v1/deliverables/{did}",
+            json={"status": "in_progress"},
+            headers=ctx["founder"]["headers"],
+        )
+    ).status_code == 200
+    assert (
+        await client.patch(
+            f"/api/v1/deliverables/{did}",
+            json={"status": "submitted", "evidence": "https://example.com/fm-v2"},
+            headers=ctx["founder"]["headers"],
+        )
+    ).status_code == 200
+
+    scheduled_tasks.clear()
+    acc = await client.patch(
+        f"/api/v1/deliverables/{did}",
+        json={"status": "accepted"},
+        headers=ctx["mentor"]["headers"],
+    )
+    assert acc.status_code == 200, acc.text
+    assert acc.json()["status"] == "accepted"
+    assert flush_email_outbox in scheduled_tasks
+
+    async with TestSessionFactory() as session:
+        rows = (
+            await session.execute(
+                select(Notification).where(
+                    Notification.entity_id == did,
+                    Notification.event_key.in_(
+                        ["deliverable_changes_requested", "deliverable_accepted"]
+                    ),
+                )
+            )
+        ).scalars().all()
+
+        for ev, expected_title in [
+            ("deliverable_changes_requested", "Changes requested on deliverable"),
+            ("deliverable_accepted", "Deliverable accepted"),
+        ]:
+            ev_rows = [r for r in rows if r.event_key == ev]
+            assert {str(r.user_id) for r in ev_rows} == expected_users
+            assert all(str(r.user_id) != ctx["mentor"]["id"] for r in ev_rows)
+            for r in ev_rows:
+                assert r.action_url == f"/startup/mentors/{ctx['mid']}"
+                assert r.title == expected_title
+                assert "Financial Model" in (r.detail or "")
+
+        processed = await process_pending_jobs(session, limit=50)
+        assert processed >= 6
+
+    for subj in [
+        "Changes requested: Financial Model",
+        "Deliverable accepted: Financial Model",
+    ]:
+        mails = [m for m in email_service.SENT_EMAILS if m["subject"] == subj]
+        assert {m["to"] for m in mails} == expected_emails
+        for mail in mails:
+            assert f"/startup/mentors/{ctx['mid']}" in mail["body"]
+
+
+async def test_mentor_review_deliverable_succeeds_even_if_notify_fails(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services import deliverable_service
+
+    ctx = await _pair(client, "revres")
+    made = await _deliverable(client, ctx, title="Resilient Review")
+    did = made["id"]
+
+    assert (
+        await client.patch(
+            f"/api/v1/deliverables/{did}",
+            json={"status": "in_progress"},
+            headers=ctx["founder"]["headers"],
+        )
+    ).status_code == 200
+    assert (
+        await client.patch(
+            f"/api/v1/deliverables/{did}",
+            json={"status": "submitted"},
+            headers=ctx["founder"]["headers"],
+        )
+    ).status_code == 200
+
+    real_notify = deliverable_service.notify
+
+    async def _flaky_notify(db, event_key, **kwargs):
+        if event_key == "deliverable_accepted":
+            raise RuntimeError("simulated notification failure")
+        return await real_notify(db, event_key, **kwargs)
+
+    monkeypatch.setattr(deliverable_service, "notify", _flaky_notify)
+
+    acc = await client.patch(
+        f"/api/v1/deliverables/{did}",
+        json={"status": "accepted"},
+        headers=ctx["mentor"]["headers"],
+    )
+    assert acc.status_code == 200, acc.text
+    assert acc.json()["status"] == "accepted"

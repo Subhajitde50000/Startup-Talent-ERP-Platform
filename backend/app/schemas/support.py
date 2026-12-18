@@ -16,6 +16,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.models.file import ScanStatus
 from app.models.support import TicketPriority, TicketSlaState, TicketStatus
 from app.models.user import UserRole
 from app.schemas.admin import AdminReasonRequest
@@ -25,6 +26,8 @@ from app.schemas.moderation import AdminCaseHistoryItem, ModerationPersonRef
 SUBJECT_MAX = 200
 MESSAGE_MAX = 5000
 PREVIEW_MAX = 200
+MAX_ATTACHMENTS_PER_MESSAGE = 5
+MAX_ATTACHMENTS_PER_TICKET = 25
 
 # Statuses staff can set (``new`` is the server's "no staff reply yet").
 StaffTicketStatus = Literal[
@@ -60,6 +63,9 @@ class TicketCreate(_Strict):
     body: str = Field(min_length=1, max_length=MESSAGE_MAX)
     category_id: UUID | None = None
     organization_id: UUID | None = None
+    attachment_file_ids: list[UUID] = Field(
+        default_factory=list, max_length=MAX_ATTACHMENTS_PER_MESSAGE
+    )
 
     @field_validator("subject")
     @classmethod
@@ -77,6 +83,9 @@ class TicketCreate(_Strict):
 
 class TicketReply(_Strict):
     body: str = Field(min_length=1, max_length=MESSAGE_MAX)
+    attachment_file_ids: list[UUID] = Field(
+        default_factory=list, max_length=MAX_ATTACHMENTS_PER_MESSAGE
+    )
 
     @field_validator("body")
     @classmethod
@@ -94,6 +103,9 @@ class StaffTicketMessage(_Strict):
 
     body: str = Field(min_length=1, max_length=MESSAGE_MAX)
     internal: bool = False
+    attachment_file_ids: list[UUID] = Field(
+        default_factory=list, max_length=MAX_ATTACHMENTS_PER_MESSAGE
+    )
 
     @field_validator("body")
     @classmethod
@@ -137,12 +149,27 @@ class TicketCategoryList(BaseModel):
 # --------------------------------------------------------------- requester views
 
 
+class TicketAttachmentRead(BaseModel):
+    id: UUID
+    file_id: UUID
+    file_name: str
+    mime_type: str
+    byte_size: int
+    scan_status: ScanStatus
+
+
+class TicketAttachmentDownloadRead(BaseModel):
+    download_url: str
+    expires_in: int
+
+
 class MyTicketMessage(BaseModel):
     """``from_staff`` replies carry no author (staff identities stay private)."""
 
     id: UUID
     from_staff: bool
     body: str
+    attachments: list[TicketAttachmentRead] = Field(default_factory=list)
     created_at: datetime
 
 
@@ -237,6 +264,7 @@ class AdminTicketMessage(BaseModel):
     internal: bool
     author: ModerationPersonRef | None
     body: str
+    attachments: list[TicketAttachmentRead] = Field(default_factory=list)
     created_at: datetime
 
 

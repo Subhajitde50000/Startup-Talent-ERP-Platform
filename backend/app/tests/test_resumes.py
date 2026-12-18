@@ -1,225 +1,361 @@
-"""Tests for resume CRUD, profile prefill, public sharing, auth, IDOR, and validation."""
+"""Tests for resume-engine backed resumes API (CRUD, roles, ownership, PDF, ATS, AI, export)."""
 
 import uuid
+from unittest.mock import MagicMock, patch
 
+import pytest
+from httpx import AsyncClient
+from resume_engine import TailorResult
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.profile import Skill
-from app.models.talent import TalentProfile, TalentProfileSkill
+from app.core.config import get_settings
+from app.models.file import File
+from app.models.talent import TalentProfile
 from app.models.user import User
-from app.tests.test_funding_rounds import _signup_verified
+
+PASSWORD = "Str0ng!Password99"
 
 
-def _sample_payload(**overrides) -> dict:
-    base = {
-        "title": "Senior Backend Engineer Resume",
-        "target_role": "Backend Engineer",
-        "status": "draft",
-        "source": "manual",
-        "is_default": True,
-        "full_name": "Aarav Sharma",
-        "email": "aarav@example.com",
-        "phone": "+91-9876543210",
-        "location": "Bengaluru, India",
-        "linkedin_url": "https://linkedin.com/in/aarav",
-        "github_url": "https://github.com/aarav",
-        "website_url": "https://aarav.dev",
-        "summary": "Backend engineer with 6 years building distributed Python and PostgreSQL systems.",
-        "experiences": [
+async def _signup_verified(
+    client: AsyncClient, email: str, role: str = "jobseeker", display_name: str = "Aarav Sharma"
+) -> dict:
+    from app.services import email_service
+
+    resp = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": email,
+            "password": PASSWORD,
+            "display_name": display_name,
+            "role": role,
+        },
+    )
+    assert resp.status_code in (200, 201), resp.text
+    code = email_service.SENT_EMAILS[-1]["body"]
+    import re
+
+    m = re.search(r"(\d{6})", code)
+    assert m
+    ver = await client.post(
+        "/api/v1/auth/verify-email", json={"email": email, "code": m.group(1)}
+    )
+    assert ver.status_code == 200, ver.text
+    login = await client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
+    assert login.status_code == 200, login.text
+    token = login.json()["access_token"]
+    return {"email": email, "headers": {"Authorization": f"Bearer {token}"}}
+
+
+def _sample_content() -> dict:
+    return {
+        "mode": "candidate",
+        "contact": {
+            "full_name": "Aarav Sharma",
+            "headline": "Backend Engineer",
+            "email": "aarav@example.com",
+            "phone": "+91 98765 43210",
+            "location": "Bengaluru, India",
+        },
+        "summary": "Backend engineer with 3 years of experience building FastAPI APIs.",
+        "experience": [
             {
-                "job_title": "Senior Software Engineer",
                 "company": "Acme Tech",
-                "location": "Bengaluru",
-                "start_date": "2022-01",
-                "end_date": None,
-                "is_current": True,
-                "bullets": [
-                    "Scaled FastAPI services to 50k RPS and reduced p99 latency by 35%.",
-                    "Led migration from monolith to async microservices.",
-                ],
-                "sort_order": 0,
+                "position": "Software Engineer",
+                "start_date": "2022-06",
+                "end_date": "present",
+                "highlights": ["Built FastAPI microservices handling 5,000 requests/sec."],
             }
         ],
         "education": [
             {
+                "institution": "NIT Trichy",
                 "degree": "B.Tech",
-                "institution": "IIT Delhi",
-                "field_of_study": "Computer Science",
-                "start_year": "2015",
-                "end_year": "2019",
-                "grade": "8.9 CGPA",
-                "sort_order": 0,
+                "area": "Computer Science",
+                "end_date": "2022-05",
             }
         ],
-        "skills": [
-            {"name": "Python", "sort_order": 0},
-            {"name": "FastAPI", "sort_order": 1},
-            {"name": "PostgreSQL", "sort_order": 2},
-        ],
+        "skills": [{"category": "Languages", "items": ["Python", "SQL", "FastAPI"]}],
     }
-    base.update(overrides)
-    return base
 
 
-async def test_profile_prefill_maps_user_and_talent_profile(client, db_session):
-    seeker = await _signup_verified(client, "prefill@resumes.dev", "jobseeker")
-    uid = (
-        await db_session.execute(select(User.id).where(User.primary_email == "prefill@resumes.dev"))
-    ).scalar_one()
+@pytest.mark.asyncio
+async def test_resume_auth_and_role_guards(client: AsyncClient) -> None:
+    assert (await client.get("/api/v1/resumes")).status_code == 401
+    assert (await client.get("/api/v1/resumes/templates")).status_code == 401
+    assert (await client.post("/api/v1/resumes", json={})).status_code == 401
 
-    skill = Skill(name="TypeScript")
-    db_session.add(skill)
-    await db_session.flush()
+    employer = await _signup_verified(client, "emp_res@example.com", role="employer")
+    assert (await client.get("/api/v1/resumes", headers=employer["headers"])).status_code == 403
+    assert (
+        await client.get("/api/v1/resumes/templates", headers=employer["headers"])
+    ).status_code == 403
 
-    db_session.add(
-        TalentProfile(
-            user_id=uid,
-            headline="Full Stack Engineer",
-            summary="Building reliable web platforms.",
-            current_location="Pune, India",
-        )
+
+@pytest.mark.asyncio
+async def test_resume_crud_search_filter_sort_default_share_delete(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    seeker = await _signup_verified(client, "seeker1@example.com")
+    other = await _signup_verified(client, "seeker2@example.com")
+
+    # Templates & profile prefill
+    tpl_resp = await client.get("/api/v1/resumes/templates", headers=seeker["headers"])
+    assert tpl_resp.status_code == 200
+    names = {t["name"] for t in tpl_resp.json()["items"]}
+    assert {"classic", "india_fresher", "india_corporate"}.issubset(names)
+
+    prefill = await client.get("/api/v1/resumes/profile-prefill", headers=seeker["headers"])
+    assert prefill.status_code == 200
+    assert prefill.json()["content"]["contact"]["full_name"] == "Aarav Sharma"
+    assert "contact.phone" in prefill.json()["missing_fields"]
+
+    # Create two resumes (candidate + tailored)
+    r1 = await client.post(
+        "/api/v1/resumes",
+        headers=seeker["headers"],
+        json={
+            "title": "Backend Resume",
+            "mode": "candidate",
+            "template": "india_corporate",
+            "target_role": "Backend Engineer",
+            "is_default": True,
+            "content": _sample_content(),
+        },
     )
-    await db_session.flush()
-    db_session.add(TalentProfileSkill(user_id=uid, skill_id=skill.id))
-    await db_session.commit()
-
-    resp = await client.get("/api/v1/resumes/profile-prefill", headers=seeker["headers"])
-    assert resp.status_code == 200, resp.text
-    data = resp.json()
-    assert data["email"] == "prefill@resumes.dev"
-    assert data["location"] == "Pune, India"
-    assert data["target_role"] == "Full Stack Engineer"
-    assert data["summary"] == "Building reliable web platforms."
-    assert data["phone"] is None
-    assert len(data["skills"]) == 1
-    assert data["skills"][0]["name"] == "TypeScript"
-
-
-async def test_resume_crud_list_filter_and_soft_delete(client):
-    seeker = await _signup_verified(client, "crud@resumes.dev", "jobseeker")
-    headers = seeker["headers"]
-
-    # Create draft + generated resumes
-    r1 = await client.post("/api/v1/resumes", headers=headers, json=_sample_payload())
     assert r1.status_code == 201, r1.text
-    d1 = r1.json()
-    assert d1["status"] == "draft"
-    assert d1["is_default"] is True
-    assert len(d1["experiences"]) == 1
-    assert len(d1["education"]) == 1
-    assert len(d1["skills"]) == 3
+    id1 = r1.json()["id"]
 
     r2 = await client.post(
         "/api/v1/resumes",
-        headers=headers,
-        json=_sample_payload(title="Frontend CV", target_role="React Developer", status="generated", is_default=True),
-    )
-    assert r2.status_code == 201, r2.text
-    d2 = r2.json()
-    assert d2["status"] == "generated"
-    assert d2["is_default"] is True
-
-    # Previous default should be cleared
-    r1_check = await client.get(f"/api/v1/resumes/{d1['id']}", headers=headers)
-    assert r1_check.status_code == 200
-    assert r1_check.json()["is_default"] is False
-
-    # List with status filter & search
-    listed = await client.get("/api/v1/resumes?status=generated&search=Frontend", headers=headers)
-    assert listed.status_code == 200
-    page = listed.json()
-    assert page["total"] == 1
-    assert page["items"][0]["id"] == d2["id"]
-    assert page["items"][0]["experience_count"] == 1
-
-    # Patch scalar + replace nested skills
-    patched = await client.patch(
-        f"/api/v1/resumes/{d1['id']}",
-        headers=headers,
+        headers=seeker["headers"],
         json={
-            "title": "Updated Backend CV",
-            "status": "generated",
-            "skills": [{"name": "Go", "sort_order": 0}],
+            "title": "Acme Tailored",
+            "mode": "tailored",
+            "template": "classic",
+            "target_role": "Staff Engineer",
+            "target_company": "Acme",
+            "job_description": "Looking for Python and FastAPI.",
+            "content": _sample_content(),
         },
     )
-    assert patched.status_code == 200, patched.text
-    p_data = patched.json()
-    assert p_data["title"] == "Updated Backend CV"
-    assert p_data["status"] == "generated"
-    assert [s["name"] for s in p_data["skills"]] == ["Go"]
-    assert len(p_data["experiences"]) == 1  # untouched
+    assert r2.status_code == 201, r2.text
+    id2 = r2.json()["id"]
 
-    # Soft delete
-    deleted = await client.delete(f"/api/v1/resumes/{d1['id']}", headers=headers)
-    assert deleted.status_code == 204
-    assert (await client.get(f"/api/v1/resumes/{d1['id']}", headers=headers)).status_code == 404
+    # TalentProfile.resume_id synced on default
+    user_row = (
+        await db_session.execute(select(User).where(User.primary_email == "seeker1@example.com"))
+    ).scalar_one()
+    tp = TalentProfile(user_id=user_row.id)
+    db_session.add(tp)
+    await db_session.commit()
 
+    def_resp = await client.post(f"/api/v1/resumes/{id2}/default", headers=seeker["headers"])
+    assert def_resp.status_code == 200
+    assert def_resp.json()["is_default"] is True
+    await db_session.refresh(tp)
+    assert str(tp.resume_id) == id2
 
-async def test_resume_share_and_public_read(client):
-    seeker = await _signup_verified(client, "share@resumes.dev", "jobseeker")
-    headers = seeker["headers"]
+    # List: search, filter, sort
+    lst = await client.get(
+        "/api/v1/resumes?search=Acme&mode=tailored&template=classic&sort=title_asc",
+        headers=seeker["headers"],
+    )
+    assert lst.status_code == 200
+    assert lst.json()["total"] == 1
+    assert lst.json()["items"][0]["id"] == id2
 
-    created = await client.post("/api/v1/resumes", headers=headers, json=_sample_payload(status="generated"))
-    assert created.status_code == 201
-    rid = created.json()["id"]
+    # Wrong owner -> 403
+    assert (await client.get(f"/api/v1/resumes/{id1}", headers=other["headers"])).status_code == 403
+    assert (
+        await client.patch(f"/api/v1/resumes/{id1}", headers=other["headers"], json={"title": "X"})
+    ).status_code == 403
+    assert (
+        await client.delete(f"/api/v1/resumes/{id1}", headers=other["headers"])
+    ).status_code == 403
 
-    share = await client.post(f"/api/v1/resumes/{rid}/share", headers=headers)
-    assert share.status_code == 200, share.text
-    share_data = share.json()
-    token = share_data["share_token"]
-    assert share_data["share_path"] == f"/resumes/share/{token}"
+    # Update & missing fields
+    upd = await client.patch(
+        f"/api/v1/resumes/{id1}",
+        headers=seeker["headers"],
+        json={"title": "Backend Resume v2"},
+    )
+    assert upd.status_code == 200
+    assert upd.json()["title"] == "Backend Resume v2"
 
-    # Idempotent token on second call
-    share_again = await client.post(f"/api/v1/resumes/{rid}/share", headers=headers)
-    assert share_again.json()["share_token"] == token
+    mf = await client.get(f"/api/v1/resumes/{id1}/missing-fields", headers=seeker["headers"])
+    assert mf.status_code == 200
+    assert isinstance(mf.json()["missing_fields"], list)
 
-    # Public read without auth
+    # Share + public + revoke
+    sh = await client.post(f"/api/v1/resumes/{id1}/share", headers=seeker["headers"])
+    assert sh.status_code == 200
+    token = sh.json()["share_token"]
     pub = await client.get(f"/api/v1/public/resumes/{token}")
-    assert pub.status_code == 200, pub.text
-    pub_data = pub.json()
-    assert pub_data["title"] == "Senior Backend Engineer Resume"
-    assert "user_id" not in pub_data
-    assert "share_token" not in pub_data
-    assert "is_default" not in pub_data
+    assert pub.status_code == 200
+    assert pub.json()["id"] == id1
 
-    # Unknown token -> 404
-    assert (await client.get("/api/v1/public/resumes/nonexistent-token")).status_code == 404
-
-    # Deleted resume invalidates share link
-    assert (await client.delete(f"/api/v1/resumes/{rid}", headers=headers)).status_code == 204
+    rev = await client.delete(f"/api/v1/resumes/{id1}/share", headers=seeker["headers"])
+    assert rev.status_code == 204
     assert (await client.get(f"/api/v1/public/resumes/{token}")).status_code == 404
 
+    # Soft delete clears default & talent_profiles.resume_id
+    d2 = await client.delete(f"/api/v1/resumes/{id2}", headers=seeker["headers"])
+    assert d2.status_code == 204
+    assert (await client.get(f"/api/v1/resumes/{id2}", headers=seeker["headers"])).status_code == 404
+    await db_session.refresh(tp)
+    assert tp.resume_id is None
 
-async def test_resume_auth_idor_and_validation(client):
-    owner = await _signup_verified(client, "owner@resumes.dev", "jobseeker")
-    other = await _signup_verified(client, "other@resumes.dev", "jobseeker")
 
-    created = await client.post("/api/v1/resumes", headers=owner["headers"], json=_sample_payload())
-    assert created.status_code == 201
-    rid = created.json()["id"]
+@pytest.mark.asyncio
+async def test_resume_validation_errors(client: AsyncClient) -> None:
+    seeker = await _signup_verified(client, "seeker_val@example.com")
+    # Blank-string dates normalize to None and render cleanly (no 500)
+    blank_dates_content = _sample_content()
+    blank_dates_content["experience"].append(
+        {
+            "company": "Startup",
+            "position": "Intern",
+            "start_date": "",
+            "end_date": "",
+            "location": "",
+            "highlights": [],
+        }
+    )
+    blank_res = await client.post(
+        "/api/v1/resumes",
+        headers=seeker["headers"],
+        json={"title": "Blank Dates", "template": "classic", "content": blank_dates_content},
+    )
+    assert blank_res.status_code == 201
+    blank_pdf = await client.post(
+        f"/api/v1/resumes/{blank_res.json()['id']}/render-pdf",
+        headers=seeker["headers"],
+    )
+    assert blank_pdf.status_code == 200
+    assert blank_pdf.content.startswith(b"%PDF-")
 
-    # Unauthenticated -> 401
-    assert (await client.get("/api/v1/resumes")).status_code == 401
-    assert (await client.get("/api/v1/resumes/profile-prefill")).status_code == 401
-    assert (await client.post("/api/v1/resumes", json=_sample_payload())).status_code == 401
-    assert (await client.get(f"/api/v1/resumes/{rid}")).status_code == 401
+    # Invalid phone for RenderCV returns clean 422 VALIDATION_ERROR instead of 500
+    bad_phone_content = _sample_content()
+    bad_phone_content["contact"]["phone"] = "07063727974"
+    bad_phone_res = await client.post(
+        "/api/v1/resumes",
+        headers=seeker["headers"],
+        json={"title": "Bad Phone", "template": "classic", "content": bad_phone_content},
+    )
+    assert bad_phone_res.status_code == 201
+    bad_phone_pdf = await client.post(
+        f"/api/v1/resumes/{bad_phone_res.json()['id']}/render-pdf",
+        headers=seeker["headers"],
+    )
+    assert bad_phone_pdf.status_code == 422
+    assert bad_phone_pdf.json()["error"]["code"] == "VALIDATION_ERROR"
 
-    # Wrong owner (IDOR) -> 403
-    assert (await client.get(f"/api/v1/resumes/{rid}", headers=other["headers"])).status_code == 403
-    assert (
-        await client.patch(f"/api/v1/resumes/{rid}", headers=other["headers"], json={"title": "Hacked"})
-    ).status_code == 403
-    assert (await client.delete(f"/api/v1/resumes/{rid}", headers=other["headers"])).status_code == 403
-    assert (await client.post(f"/api/v1/resumes/{rid}/share", headers=other["headers"])).status_code == 403
+    # Unknown template
+    bad_tpl = await client.post(
+        "/api/v1/resumes",
+        headers=seeker["headers"],
+        json={"title": "T", "template": "nonexistent", "content": _sample_content()},
+    )
+    assert bad_tpl.status_code == 422
 
-    # Validation errors -> 422 (blank title, extra/mass-assignment field)
-    assert (
-        await client.post("/api/v1/resumes", headers=owner["headers"], json={"title": "   "})
-    ).status_code == 422
-    assert (
-        await client.post(
-            "/api/v1/resumes",
-            headers=owner["headers"],
-            json={**_sample_payload(), "user_id": str(uuid.uuid4())},
+    # Extra forbidden field
+    bad_extra = await client.post(
+        "/api/v1/resumes",
+        headers=seeker["headers"],
+        json={"title": "T", "unknown_field": 1, "content": _sample_content()},
+    )
+    assert bad_extra.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_resume_pdf_ats_ai_and_export_file(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    seeker = await _signup_verified(client, "seeker_pdf@example.com")
+    r = await client.post(
+        "/api/v1/resumes",
+        headers=seeker["headers"],
+        json={
+            "title": "Exportable Resume",
+            "mode": "candidate",
+            "template": "india_corporate",
+            "target_role": "Backend Engineer",
+            "content": _sample_content(),
+        },
+    )
+    assert r.status_code == 201
+    rid = r.json()["id"]
+
+    # Render PDF
+    pdf = await client.post(f"/api/v1/resumes/{rid}/render-pdf", headers=seeker["headers"])
+    assert pdf.status_code == 200
+    assert pdf.headers["content-type"] == "application/pdf"
+    assert pdf.content.startswith(b"%PDF-")
+
+    # ATS check
+    ats = await client.post(
+        f"/api/v1/resumes/{rid}/ats",
+        headers=seeker["headers"],
+        json={"job_description": "Seeking Python FastAPI engineer with SQL."},
+    )
+    assert ats.status_code == 200
+    assert 0 <= ats.json()["score"] <= 100
+
+    # Export to File (for job applications)
+    exp = await client.post(f"/api/v1/resumes/{rid}/export-file", headers=seeker["headers"])
+    assert exp.status_code == 201, exp.text
+    file_id = exp.json()["id"]
+    file_row = (await db_session.execute(select(File).where(File.id == uuid.UUID(file_id)))).scalar_one()
+    assert file_row.kind == "resume"
+    assert file_row.upload_status == "ready"
+    assert file_row.scan_status == "clean"
+
+    # AI unconfigured -> 503 AI_NOT_CONFIGURED (no fake text)
+    settings = get_settings()
+    orig_key = settings.GROQ_API_KEY
+    settings.GROQ_API_KEY = ""
+    try:
+        no_ai = await client.post(
+            f"/api/v1/resumes/{rid}/ai/rewrite-bullet",
+            headers=seeker["headers"],
+            json={"bullet": "Worked on APIs"},
         )
-    ).status_code == 422
+        assert no_ai.status_code == 503
+        assert no_ai.json()["error"]["code"] == "AI_NOT_CONFIGURED"
+    finally:
+        settings.GROQ_API_KEY = orig_key
+
+    # AI configured -> mocked AIWriter
+    mock_writer = MagicMock()
+    mock_writer.rewrite_bullet.return_value = "Architected FastAPI microservices handling 5k RPS."
+    mock_writer.write_summary.return_value = "Backend engineer specializing in Python and FastAPI."
+    mock_writer.tailor.return_value = TailorResult(
+        tailored_summary="Tailored summary",
+        bullet_suggestions=["Quantify latency reductions."],
+        missing_metrics_questions=["What p95 latency did you achieve?"],
+    )
+    with patch("app.services.resume_service._get_ai_writer", return_value=mock_writer):
+        rb = await client.post(
+            f"/api/v1/resumes/{rid}/ai/rewrite-bullet",
+            headers=seeker["headers"],
+            json={"bullet": "Worked on APIs"},
+        )
+        assert rb.status_code == 200
+        assert rb.json()["bullet"] == "Architected FastAPI microservices handling 5k RPS."
+
+        ws = await client.post(
+            f"/api/v1/resumes/{rid}/ai/summary",
+            headers=seeker["headers"],
+            json={"target_role": "Senior Backend Engineer"},
+        )
+        assert ws.status_code == 200
+        assert "Backend engineer" in ws.json()["summary"]
+
+        tl = await client.post(
+            f"/api/v1/resumes/{rid}/ai/tailor",
+            headers=seeker["headers"],
+            json={"job_description": "Python FastAPI engineer"},
+        )
+        assert tl.status_code == 200
+        assert tl.json()["tailored_summary"] == "Tailored summary"

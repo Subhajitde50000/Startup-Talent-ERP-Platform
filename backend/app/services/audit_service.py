@@ -135,6 +135,7 @@ ACTION_CATEGORY: dict[AuditAction, AuditCategory] = {
     AuditAction.security_alert_updated: AuditCategory.security,
     AuditAction.support_ticket_updated: AuditCategory.admin_action,
     AuditAction.support_ticket_replied: AuditCategory.admin_action,
+    AuditAction.support_ticket_attachment_downloaded: AuditCategory.admin_action,
     AuditAction.help_article_created: AuditCategory.admin_action,
     AuditAction.help_article_updated: AuditCategory.admin_action,
     AuditAction.data_request_created: AuditCategory.admin_action,

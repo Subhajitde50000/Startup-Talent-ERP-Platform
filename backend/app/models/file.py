@@ -24,6 +24,7 @@ class FileKind(enum.StrEnum):
     logo = "logo"
     document = "document"
     image = "image"
+    support_attachment = "support_attachment"
     other = "other"
 
 
@@ -80,7 +81,7 @@ class File(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "kind IN ('pitch_deck','financial_model','legal','resume','logo','document','image','other')",
+            "kind IN ('pitch_deck','financial_model','legal','resume','logo','document','image','support_attachment','other')",
             name="file_kind_valid",
         ),
         CheckConstraint(

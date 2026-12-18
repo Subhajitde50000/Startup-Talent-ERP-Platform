@@ -85,6 +85,7 @@ async def local_serve(token: str, storage: Store) -> Response:
         headers={
             "Content-Disposition": f'{disposition}; filename*=UTF-8\'\'{quote(name, safe="")}',
             "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
         },
     )
 

@@ -150,14 +150,14 @@ export default function InvestorSidebar({
         {!isCompact && <span>Settings</span>}
       </Link>
 
-      <button
-        type="button"
-        onClick={() => handleAction('Forma Investor Help center opened.')}
+      <Link
+        href="/help"
+        onClick={onNavigate}
         className="flex h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-xs text-white/70 hover:bg-white/10 hover:text-white transition-colors"
       >
         <CircleHelp size={17} />
         {!isCompact && <span>Help & Support</span>}
-      </button>
+      </Link>
 
       {/* Role Switcher */}
       <div className="relative pt-1">

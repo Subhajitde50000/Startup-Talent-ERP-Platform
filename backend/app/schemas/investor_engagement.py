@@ -266,6 +266,7 @@ class MeetingRead(BaseModel):
     agenda: str | None
     status: str
     location: str | None
+    room_name: str
     organizer_org_id: uuid.UUID
     created_by: uuid.UUID | None
     created_at: datetime

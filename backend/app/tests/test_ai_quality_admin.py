@@ -32,7 +32,6 @@ from app.models.ai_quality import AiModel, AiReview
 from app.models.ai_usage import AiUsageEvent
 from app.models.audit import AuditEvent
 from app.models.practice import PracticeSession, PracticeTranscriptTurn
-from app.models.resume import Resume, ResumeAtsRun
 from app.models.user import AccountStatus, User
 from app.services.ai_quality_service import add_business_days
 from app.tests.admin_helpers import (  # noqa: F401  (clock is an autouse fixture)
@@ -104,29 +103,6 @@ async def _session(db: AsyncSession, *, status: str = "completed", score: int | 
     )
     await db.commit()
     return str(session.id)
-
-
-async def _run(db: AsyncSession, *, run_type: str = "tailor", deleted: bool = False) -> str:
-    user = await _user(db, f"r{uuid.uuid4().hex[:6]}@example.com")
-    resume = Resume(
-        user_id=user.id,
-        title="My resume",
-        target_role="Data analyst",
-        deleted_at=datetime.now(UTC) if deleted else None,
-    )
-    db.add(resume)
-    await db.flush()
-    run = ResumeAtsRun(
-        resume_id=resume.id,
-        run_type=run_type,
-        score=None if run_type == "tailor" else 74,
-        matched_keywords=["sql"],
-        missing_keywords=["dbt"],
-        suggestions=[{"section": "skills", "original": None, "tailored": "dbt", "rationale": "x"}],
-    )
-    db.add(run)
-    await db.commit()
-    return str(run.id)
 
 
 def _open_body(subject_id: str, subject_type: str = "practice_session", **extra) -> dict:
@@ -283,10 +259,6 @@ async def test_open_review_server_fields_and_audit(
     assert row.target_type == "ai_review" and str(row.target_id) == body["id"]
     assert (row.after_state or {})["subject_id"] == sid
 
-    run = await _run(db_session)
-    tailor = await _open(client, support, run, subject_type="resume_ats_run", source="qa_sample")
-    assert tailor["feature"] == "resume_tailor" and tailor["ai_score"] is None
-
 
 async def test_open_review_validation_and_mass_assignment(
     client: AsyncClient, db_session: AsyncSession
@@ -302,22 +274,17 @@ async def test_open_review_validation_and_mass_assignment(
         .values(deleted_at=datetime.now(UTC))
     )
     await db_session.commit()
-    ats = await _run(db_session, run_type="ats")
-    deleted_resume = await _run(db_session, deleted=True)
 
     async def status_of(body: dict) -> int:
         return (await client.post(RV, json=body, headers=support.headers)).status_code
 
-    # Cross-references: unknown, deleted, not finished, not AI, resume deleted,
-    # and a session id sent as a resume run (and vice versa).
+    # Cross-references: unknown, deleted, not finished, and unsupported resume_ats_run.
     for body in (
         _open_body(str(uuid.uuid4())),
         _open_body(gone),
         _open_body(in_progress),
-        _open_body(ats, "resume_ats_run"),
-        _open_body(deleted_resume, "resume_ats_run"),
         _open_body(sid, "resume_ats_run"),
-        _open_body(await _run(db_session), "practice_session"),
+        _open_body(str(uuid.uuid4()), "resume_ats_run"),
     ):
         resp = await client.post(RV, json=body, headers=support.headers)
         assert resp.status_code == 422, body
@@ -483,13 +450,6 @@ async def test_subject_is_blinded_and_audited(
     await client.get(f"{RV}/{rid}/subject", headers=manager.headers)
     assert len(await events(db_session, "ai.review.subject_viewed")) == 2
 
-    # Tailoring run.
-    run = await _run(db_session)
-    rid2 = (await _open(client, support, run, subject_type="resume_ats_run"))["id"]
-    tailor = (await client.get(f"{RV}/{rid2}/subject", headers=manager.headers)).json()["tailor"]
-    assert tailor["matched_keywords"] == ["sql"] and tailor["missing_keywords"] == ["dbt"]
-    assert tailor["resume_target_role"] == "Data analyst"
-
     # The user deletes the output after the review was opened: 404, not logged.
     await db_session.execute(
         update(PracticeSession)
@@ -498,7 +458,7 @@ async def test_subject_is_blinded_and_audited(
     )
     await db_session.commit()
     assert (await client.get(f"{RV}/{rid}/subject", headers=manager.headers)).status_code == 404
-    assert len(await events(db_session, "ai.review.subject_viewed")) == 3  # 2 + tailor
+    assert len(await events(db_session, "ai.review.subject_viewed")) == 2
 
 
 # ----------------------------------------------------------------- overview / list
@@ -520,7 +480,7 @@ async def test_overview_and_list(client: AsyncClient, db_session: AsyncSession) 
     a = await _open(client, support, await _session(db_session))
     b = await _open(client, support, await _session(db_session), source="escalation")
     c = await _open(
-        client, support, await _run(db_session), subject_type="resume_ats_run", category="Facts"
+        client, support, await _session(db_session), category="Facts"
     )
     d = await _open(client, support, await _session(db_session))
     # a: submitted 10 h ago, overturned. b: 30 h ago, confirmed. c: overdue. d: closed.
@@ -558,8 +518,8 @@ async def test_overview_and_list(client: AsyncClient, db_session: AsyncSession) 
     assert await ids(status="open") == [c["id"]]
     assert await ids(overdue="true") == [c["id"]]
     assert c["id"] not in await ids(overdue="false")
-    assert await ids(feature="resume_tailor") == [c["id"]]
-    assert await ids(subject_type="resume_ats_run") == [c["id"]]
+    assert await ids(feature="practice_score") == [c["id"], d["id"], a["id"], b["id"]]
+    assert await ids(subject_type="practice_session") == [c["id"], d["id"], a["id"], b["id"]]
     assert await ids(source="escalation") == [b["id"]]
     assert await ids(q="facts") == [c["id"]]
     page = (await client.get(RV, headers=support.headers)).json()

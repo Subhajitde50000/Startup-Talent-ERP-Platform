@@ -194,7 +194,7 @@ function MentorDashboardContent() {
                           className="fm-btn fm-btn--light"
                         >
                           <span>View Details &amp; Agenda</span>
-                          <Icon name="next" size={16} />
+                          <Icon name="calendar" size={16} />
                         </Link>
                       )}
                     </div>

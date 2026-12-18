@@ -265,6 +265,7 @@ class AuditAction(enum.StrEnum):
     # requester is the record itself and is not audited (like 15e reports).
     support_ticket_updated = "support.ticket.updated"
     support_ticket_replied = "support.ticket.replied"
+    support_ticket_attachment_downloaded = "support.ticket.attachment_downloaded"
     help_article_created = "help.article.created"
     help_article_updated = "help.article.updated"
     # Step 15i: data requests and consent notices. A user's own consent

@@ -415,19 +415,31 @@ function MeetingsContent() {
                                           <Icon name="calendar" size={16} />
                                           Add to calendar
                                         </Button>
-                                        <Button
-                                          type="button"
-                                          variant="primary"
-                                          size="sm"
-                                          onClick={() =>
-                                            toast({
-                                              title: 'Meeting join room opens 10 minutes prior to session.',
-                                              variant: 'info',
-                                            })
-                                          }
-                                        >
-                                          Join video room
-                                        </Button>
+                                        {m.room_name && (
+                                          <>
+                                            <Button
+                                              type="button"
+                                              variant="ghost"
+                                              size="sm"
+                                              onClick={async () => {
+                                                const url = `${window.location.origin}/room/${encodeURIComponent(m.room_name)}`;
+                                                await navigator.clipboard.writeText(url);
+                                                toast({
+                                                  title: 'Meeting link copied.',
+                                                  variant: 'success',
+                                                });
+                                              }}
+                                            >
+                                              Copy link
+                                            </Button>
+                                            <Link
+                                              href={`/room/${encodeURIComponent(m.room_name)}`}
+                                              className="fm-btn fm-btn--primary fm-btn--sm"
+                                            >
+                                              Join
+                                            </Link>
+                                          </>
+                                        )}
                                       </div>
                                     </div>
                                   ))}

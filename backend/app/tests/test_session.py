@@ -53,9 +53,7 @@ async def _signup(client: AsyncClient, email: str, role: str = "startup") -> dic
     )
     assert resp.status_code == 201, resp.text
     await client.post("/api/v1/auth/verify-email", json={"email": email, "code": _code()})
-    login = await client.post(
-        "/api/v1/auth/login", json={"email": email, "password": PASSWORD}
-    )
+    login = await client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
     assert login.status_code == 200, login.text
     headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
     me = await client.get("/api/v1/users/me", headers=headers)
@@ -140,7 +138,10 @@ async def test_schedule_confirm_complete(client: AsyncClient) -> None:
 
     done = await client.post(
         f"/api/v1/sessions/{sid}/complete",
-        json={"summary": "We covered pricing tiers and the next experiment.", "action_items": ["Draft tier page", "Test with 5 users"]},
+        json={
+            "summary": "We covered pricing tiers and the next experiment.",
+            "action_items": ["Draft tier page", "Test with 5 users"],
+        },
         headers=ctx["mentor"]["headers"],
     )
     assert done.status_code == 200, done.text
@@ -172,6 +173,66 @@ async def test_reschedule_moves_the_row(client: AsyncClient) -> None:
     # A reschedule returns the session to "scheduled" — the other side has
     # not confirmed the new time.
     assert moved.json()["status"] == "scheduled"
+
+
+async def test_startup_reschedule_notifies_mentor_with_the_new_time(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi import BackgroundTasks
+    from sqlalchemy import select
+
+    from app.models.notification import Notification
+    from app.tests.conftest import TestSessionFactory
+    from app.workers.notification_worker import flush_email_outbox
+
+    queued_tasks: list[object] = []
+    real_add_task = BackgroundTasks.add_task
+
+    def _spy_add_task(self, func, *args, **kwargs):
+        queued_tasks.append(func)
+        return real_add_task(self, func, *args, **kwargs)
+
+    monkeypatch.setattr(BackgroundTasks, "add_task", _spy_add_task)
+    ctx = await _pair(client, "startup-reschedule-notification")
+    created = await client.post(
+        f"/api/v1/mentorships/{ctx['mid']}/sessions",
+        json={"scheduled_at": _at(5)},
+        headers=ctx["mentor"]["headers"],
+    )
+    assert created.status_code == 201, created.text
+    session_id = created.json()["id"]
+
+    new_time = _at(7, hour=11, minute=30)
+    moved = await client.post(
+        f"/api/v1/sessions/{session_id}/reschedule",
+        json={"scheduled_at": new_time},
+        headers=ctx["founder"]["headers"],
+    )
+    assert moved.status_code == 200, moved.text
+    assert datetime.fromisoformat(moved.json()["scheduled_at"]).replace(
+        tzinfo=UTC
+    ) == datetime.fromisoformat(new_time)
+    assert flush_email_outbox in queued_tasks
+
+    listed = await client.get("/api/v1/sessions", headers=ctx["mentor"]["headers"])
+    assert listed.status_code == 200, listed.text
+    mentor_session = next(item for item in listed.json()["items"] if item["id"] == session_id)
+    assert datetime.fromisoformat(mentor_session["scheduled_at"]).replace(
+        tzinfo=UTC
+    ) == datetime.fromisoformat(new_time)
+
+    async with TestSessionFactory() as session:
+        notification = (
+            await session.execute(
+                select(Notification).where(
+                    Notification.event_key == "session_rescheduled",
+                    Notification.entity_id == session_id,
+                )
+            )
+        ).scalar_one()
+        assert str(notification.user_id) == ctx["mentor"]["id"]
+        assert notification.action_url == f"/mentor/sessions/{session_id}"
+        assert notification.detail is not None and "UTC" in notification.detail
 
 
 async def test_cancel_records_the_reason(client: AsyncClient) -> None:
@@ -371,9 +432,7 @@ async def test_one_mentor_cannot_be_in_two_places_at_once(client: AsyncClient) -
             headers=founder["headers"],
         )
         mid = created.json()["id"]
-        await client.post(
-            f"/api/v1/mentorships/{mid}/accept", json={}, headers=mentor["headers"]
-        )
+        await client.post(f"/api/v1/mentorships/{mid}/accept", json={}, headers=mentor["headers"])
         rooms.append({"founder": founder, "mid": mid})
 
     when = _at(8)
@@ -385,9 +444,7 @@ async def test_one_mentor_cannot_be_in_two_places_at_once(client: AsyncClient) -
     assert first.status_code == 201, first.text
 
     # A window that OVERLAPS but is not identical: 30 minutes later.
-    overlap = (
-        datetime.fromisoformat(when) + timedelta(minutes=30)
-    ).isoformat()
+    overlap = (datetime.fromisoformat(when) + timedelta(minutes=30)).isoformat()
     second = await client.post(
         f"/api/v1/mentorships/{rooms[1]['mid']}/sessions",
         json={"scheduled_at": overlap, "duration_min": 60},
@@ -664,6 +721,7 @@ async def test_scheduled_session_cannot_be_joined_until_confirmed(client: AsyncC
     )
     assert created.status_code == 201, created.text
     sid = created.json()["id"]
+    assert created.json()["room_name"].startswith("session-")
     # While only scheduled, neither side can join
     assert created.json()["status"] == "scheduled"
     assert created.json()["can_join"] is False
@@ -676,3 +734,354 @@ async def test_scheduled_session_cannot_be_joined_until_confirmed(client: AsyncC
     assert confirmed.status_code == 200, confirmed.text
     assert confirmed.json()["status"] == "confirmed"
     assert confirmed.json()["can_join"] is True
+
+
+# ------------------------------------------------------------ notifications
+
+
+async def test_mentor_schedule_session_notifies_all_startup_team_members(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi import BackgroundTasks
+    from sqlalchemy import select
+
+    from app.models.notification import Notification
+    from app.services import email_service
+    from app.tests.conftest import TestSessionFactory
+    from app.workers.notification_worker import flush_email_outbox, process_pending_jobs
+
+    scheduled_tasks: list[object] = []
+    real_add_task = BackgroundTasks.add_task
+
+    def _spy_add_task(self, func, *args, **kwargs):
+        scheduled_tasks.append(func)
+        return real_add_task(self, func, *args, **kwargs)
+
+    monkeypatch.setattr(BackgroundTasks, "add_task", _spy_add_task)
+
+    ctx = await _pair(client, "schednotif")
+    org_id = ctx["org_id"]
+
+    async def _join(email: str, role: str) -> dict:
+        inv = await client.post(
+            f"/api/v1/organizations/{org_id}/invites",
+            json={"email": email, "role": role},
+            headers=ctx["founder"]["headers"],
+        )
+        assert inv.status_code == 201, inv.text
+        u = await _signup(client, email)
+        acc = await client.post(
+            f"/api/v1/invites/{inv.json()['token']}/accept", headers=u["headers"]
+        )
+        assert acc.status_code == 200, acc.text
+        return u
+
+    member = await _join("sched-member@s8d.dev", "member")
+    viewer = await _join("sched-viewer@s8d.dev", "viewer")
+
+    async with TestSessionFactory() as session:
+        await process_pending_jobs(session, limit=50)
+    email_service.clear_sent_emails()
+    scheduled_tasks.clear()
+
+    when = _at(3)
+    created = await client.post(
+        f"/api/v1/mentorships/{ctx['mid']}/sessions",
+        json={"scheduled_at": when, "topic": "Pricing review"},
+        headers=ctx["mentor"]["headers"],
+    )
+    assert created.status_code == 201, created.text
+    sid = created.json()["id"]
+    assert flush_email_outbox in scheduled_tasks
+
+    async with TestSessionFactory() as session:
+        notifs = (
+            (
+                await session.execute(
+                    select(Notification).where(
+                        Notification.event_key == "session_scheduled",
+                        Notification.entity_id == sid,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+        assert {str(n.user_id) for n in notifs} == {
+            ctx["founder"]["id"],
+            member["id"],
+            viewer["id"],
+        }
+        assert all(str(n.user_id) != ctx["mentor"]["id"] for n in notifs)
+        for n in notifs:
+            assert n.action_url == f"/startup/sessions/{sid}"
+            assert n.title == "Mentorship session scheduled"
+            assert n.detail is not None and "UTC" in n.detail
+            assert n.dedupe_key is not None and sid in n.dedupe_key
+
+        processed = await process_pending_jobs(session, limit=20)
+        assert processed == 3
+
+    sched_emails = [
+        m for m in email_service.SENT_EMAILS if m["subject"] == "Mentorship session scheduled"
+    ]
+    assert {m["to"] for m in sched_emails} == {
+        ctx["founder"]["email"],
+        member["email"],
+        viewer["email"],
+    }
+    for mail in sched_emails:
+        assert f"/startup/sessions/{sid}" in mail["body"]
+
+    # Conflict (409) and startup-initiated schedule must not send this notification.
+    dup = await client.post(
+        f"/api/v1/mentorships/{ctx['mid']}/sessions",
+        json={"scheduled_at": when},
+        headers=ctx["mentor"]["headers"],
+    )
+    assert dup.status_code == 409, dup.text
+
+    by_startup = await client.post(
+        f"/api/v1/mentorships/{ctx['mid']}/sessions",
+        json={"scheduled_at": _at(6)},
+        headers=ctx["founder"]["headers"],
+    )
+    assert by_startup.status_code == 201, by_startup.text
+    by_startup_id = by_startup.json()["id"]
+
+    async with TestSessionFactory() as session:
+        startup_notifs = (
+            (
+                await session.execute(
+                    select(Notification).where(
+                        Notification.event_key == "session_scheduled",
+                        Notification.entity_id == by_startup_id,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert startup_notifs == []
+
+
+async def test_mentor_schedule_session_succeeds_even_if_notify_fails(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services import session_service
+
+    ctx = await _pair(client, "schedres")
+
+    async def _boom(*args, **kwargs):
+        raise RuntimeError("simulated notification failure")
+
+    monkeypatch.setattr(session_service, "notify", _boom)
+
+    created = await client.post(
+        f"/api/v1/mentorships/{ctx['mid']}/sessions",
+        json={"scheduled_at": _at(4)},
+        headers=ctx["mentor"]["headers"],
+    )
+    assert created.status_code == 201, created.text
+
+
+async def test_mentor_session_controls_notify_all_startup_team_members(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi import BackgroundTasks
+    from sqlalchemy import select, update
+
+    from app.models.notification import Notification
+    from app.models.session import MentoringSession
+    from app.services import email_service
+    from app.tests.conftest import TestSessionFactory
+    from app.workers.notification_worker import flush_email_outbox, process_pending_jobs
+
+    scheduled_tasks: list[object] = []
+    real_add_task = BackgroundTasks.add_task
+
+    def _spy_add_task(self, func, *args, **kwargs):
+        scheduled_tasks.append(func)
+        return real_add_task(self, func, *args, **kwargs)
+
+    monkeypatch.setattr(BackgroundTasks, "add_task", _spy_add_task)
+
+    ctx = await _pair(client, "ctrlnotif")
+    org_id = ctx["org_id"]
+
+    async def _join(email: str, role: str) -> dict:
+        inv = await client.post(
+            f"/api/v1/organizations/{org_id}/invites",
+            json={"email": email, "role": role},
+            headers=ctx["founder"]["headers"],
+        )
+        assert inv.status_code == 201, inv.text
+        u = await _signup(client, email)
+        acc = await client.post(
+            f"/api/v1/invites/{inv.json()['token']}/accept", headers=u["headers"]
+        )
+        assert acc.status_code == 200, acc.text
+        return u
+
+    member = await _join("ctrl-member@s8d.dev", "member")
+    viewer = await _join("ctrl-viewer@s8d.dev", "viewer")
+    expected_users = {ctx["founder"]["id"], member["id"], viewer["id"]}
+    expected_emails = {ctx["founder"]["email"], member["email"], viewer["email"]}
+
+    # Startup schedules session 1; mentor confirms, reschedules, then cancels.
+    s1 = await client.post(
+        f"/api/v1/mentorships/{ctx['mid']}/sessions",
+        json={"scheduled_at": _at(3)},
+        headers=ctx["founder"]["headers"],
+    )
+    assert s1.status_code == 201, s1.text
+    sid1 = s1.json()["id"]
+
+    async with TestSessionFactory() as session:
+        await process_pending_jobs(session, limit=50)
+    email_service.clear_sent_emails()
+    scheduled_tasks.clear()
+
+    # 1) Confirm by mentor
+    conf = await client.post(
+        f"/api/v1/sessions/{sid1}/confirm", headers=ctx["mentor"]["headers"]
+    )
+    assert conf.status_code == 200, conf.text
+    assert flush_email_outbox in scheduled_tasks
+
+    # 2) Reschedule by mentor
+    scheduled_tasks.clear()
+    resch = await client.post(
+        f"/api/v1/sessions/{sid1}/reschedule",
+        json={"scheduled_at": _at(5)},
+        headers=ctx["mentor"]["headers"],
+    )
+    assert resch.status_code == 200, resch.text
+    assert flush_email_outbox in scheduled_tasks
+
+    # 3) Cancel by mentor
+    scheduled_tasks.clear()
+    canc = await client.post(
+        f"/api/v1/sessions/{sid1}/cancel",
+        json={"reason": "Conflict came up"},
+        headers=ctx["mentor"]["headers"],
+    )
+    assert canc.status_code == 200, canc.text
+    assert flush_email_outbox in scheduled_tasks
+
+    # 4) No-show by mentor (on a second session whose start time is in the past)
+    s2 = await client.post(
+        f"/api/v1/mentorships/{ctx['mid']}/sessions",
+        json={"scheduled_at": _at(7)},
+        headers=ctx["founder"]["headers"],
+    )
+    assert s2.status_code == 201, s2.text
+    sid2 = s2.json()["id"]
+    async with TestSessionFactory() as session:
+        await session.execute(
+            update(MentoringSession)
+            .where(MentoringSession.id == uuid.UUID(sid2))
+            .values(scheduled_at=datetime.now(UTC) - timedelta(hours=1))
+        )
+        await session.commit()
+
+    scheduled_tasks.clear()
+    ns = await client.post(
+        f"/api/v1/sessions/{sid2}/no-show",
+        json={"note": "Did not join"},
+        headers=ctx["mentor"]["headers"],
+    )
+    assert ns.status_code == 200, ns.text
+    assert flush_email_outbox in scheduled_tasks
+
+    # Startup-initiated confirm & cancel must NOT send startup-side notifications.
+    s3 = await client.post(
+        f"/api/v1/mentorships/{ctx['mid']}/sessions",
+        json={"scheduled_at": _at(9)},
+        headers=ctx["founder"]["headers"],
+    )
+    assert s3.status_code == 201, s3.text
+    sid3 = s3.json()["id"]
+    assert (
+        await client.post(f"/api/v1/sessions/{sid3}/confirm", headers=ctx["founder"]["headers"])
+    ).status_code == 200
+    assert (
+        await client.post(
+            f"/api/v1/sessions/{sid3}/cancel",
+            json={"reason": "Changed mind"},
+            headers=ctx["founder"]["headers"],
+        )
+    ).status_code == 200
+
+    async with TestSessionFactory() as session:
+        rows = (
+            await session.execute(
+                select(Notification).where(
+                    Notification.event_key.in_(
+                        [
+                            "session_confirmed",
+                            "session_rescheduled",
+                            "session_cancelled",
+                            "session_no_show",
+                        ]
+                    )
+                )
+            )
+        ).scalars().all()
+
+        for ev, target_sid in [
+            ("session_confirmed", sid1),
+            ("session_rescheduled", sid1),
+            ("session_cancelled", sid1),
+            ("session_no_show", sid2),
+        ]:
+            ev_rows = [r for r in rows if r.event_key == ev and r.entity_id == target_sid]
+            assert {str(r.user_id) for r in ev_rows} == expected_users
+            assert all(str(r.user_id) != ctx["mentor"]["id"] for r in ev_rows)
+            for r in ev_rows:
+                assert r.action_url == f"/startup/sessions/{target_sid}"
+
+        # Startup-initiated confirm/cancel sent nothing.
+        assert [r for r in rows if r.entity_id == sid3] == []
+
+        processed = await process_pending_jobs(session, limit=50)
+        assert processed >= 12
+
+    for subj in [
+        "Mentorship session confirmed",
+        "Mentorship session rescheduled",
+        "Mentorship session cancelled",
+        "Mentorship session marked as no-show",
+    ]:
+        mails = [m for m in email_service.SENT_EMAILS if m["subject"] == subj]
+        assert {m["to"] for m in mails} == expected_emails
+
+
+async def test_mentor_session_controls_succeed_even_if_notify_fails(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.services import session_service
+
+    ctx = await _pair(client, "ctrlres")
+    created = await client.post(
+        f"/api/v1/mentorships/{ctx['mid']}/sessions",
+        json={"scheduled_at": _at(4)},
+        headers=ctx["founder"]["headers"],
+    )
+    assert created.status_code == 201, created.text
+    sid = created.json()["id"]
+
+    async def _boom(*args, **kwargs):
+        raise RuntimeError("simulated notification failure")
+
+    monkeypatch.setattr(session_service, "notify", _boom)
+
+    conf = await client.post(f"/api/v1/sessions/{sid}/confirm", headers=ctx["mentor"]["headers"])
+    assert conf.status_code == 200, conf.text
+    canc = await client.post(
+        f"/api/v1/sessions/{sid}/cancel",
+        json={"reason": "Resilience check"},
+        headers=ctx["mentor"]["headers"],
+    )
+    assert canc.status_code == 200, canc.text

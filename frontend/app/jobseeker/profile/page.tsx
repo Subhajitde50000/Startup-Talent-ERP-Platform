@@ -350,15 +350,15 @@ function JobSeekerProfileContent() {
               },
               {
                 value: 'resume',
-                label: 'Resumes & Readiness',
+                label: 'Readiness',
                 content: (
                   <Card>
                     <EmptyState
-                      icon="documents"
-                      title="Manage your resumes and readiness"
-                      description="Use Resume Studio to maintain work experience, education, and ATS scans."
-                      actionLabel="Open Resume Studio"
-                      actionHref="/jobseeker/resumes"
+                      icon="readiness"
+                      title="Check your career readiness"
+                      description="Track your profile completeness and AI interview practice score."
+                      actionLabel="Open Readiness"
+                      actionHref="/jobseeker/readiness"
                     />
                   </Card>
                 ),

@@ -25,11 +25,8 @@ import {
   errorLabel,
 } from '@/components/career-data';
 import { ApiError, type UserMeRead } from '@/lib/api/client';
+import { resumesApi, type ResumeSummary } from '@/lib/api/resumes';
 import { useAuth } from '@/lib/auth-context';
-import {
-  buildResumePdfFile,
-  downloadResumePdf,
-} from '@/lib/resume-pdf';
 import { ApplySkeletonContent } from './loading';
 
 const APPLY_STEPS = [
@@ -38,14 +35,6 @@ const APPLY_STEPS = [
   { id: 'preferences', label: 'Preferences' },
   { id: 'review', label: 'Review' },
 ];
-
-interface StudioResumeItem {
-  id: string;
-  title: string;
-  target_role?: string | null;
-  is_default?: boolean;
-  ats_score?: number | null;
-}
 
 interface PersonalFileItem {
   id: string;
@@ -56,7 +45,7 @@ interface PersonalFileItem {
 
 type SelectedResumeState =
   | null
-  | { type: 'studio'; resume: StudioResumeItem }
+  | { type: 'built'; resume: ResumeSummary }
   | { type: 'file'; file: PersonalFileItem };
 
 async function uploadAndPollResumeFile(
@@ -108,15 +97,11 @@ function JobApplyContent() {
   const files = useCareerResource(`personal-resumes:${fileOffset}`, (signal) =>
     api.files.listPersonal({ kind: 'resume', limit: 20, offset: fileOffset }, signal)
   );
-  const studioResumes = useCareerResource('apply-studio-resumes', (signal) =>
-    api.resumes.list({ sort: 'updated_at_desc', limit: 50 }, signal)
+  const builtResumes = useCareerResource('apply-built-resumes', (signal) =>
+    resumesApi.list({ sort: 'updated_at_desc', limit: 50 }, signal)
   );
 
   const [selectedResume, setSelectedResume] = useState<SelectedResumeState>(null);
-  const [saveToResumes, setSaveToResumes] = useState(true);
-  const [previewResume, setPreviewResume] = useState<Record<string, unknown> | null>(null);
-  const [previewBusyId, setPreviewBusyId] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
 
   const [formData, setFormData] = useState({
     fullName: '',
@@ -188,19 +173,7 @@ function JobApplyContent() {
       const saved = await uploadAndPollResumeFile(file, setUploadMessage);
       if (saved) {
         setSelectedResume({ type: 'file', file: saved });
-        if (saveToResumes) {
-          const cleanTitle =
-            file.name.replace(/\.[^/.]+$/, '').trim().slice(0, 120) || 'Uploaded Resume';
-          await api.resumes.create({
-            title: cleanTitle,
-            target_role: job?.title ? String(job.title).slice(0, 120) : null,
-            summary: `Uploaded resume file: ${file.name}`,
-          });
-          studioResumes.reload();
-          setUploadMessage('Resume uploaded, saved to My Resumes, and selected.');
-        } else {
-          setUploadMessage('Resume uploaded and selected for this application only.');
-        }
+        setUploadMessage('Resume uploaded and selected for this application.');
         toast({ title: 'Resume uploaded and ready.' });
       } else {
         setUploadMessage(
@@ -218,26 +191,7 @@ function JobApplyContent() {
     }
   };
 
-  const contactSnapshot = {
-    display_name: formData.fullName,
-    email: formData.email,
-    phone: formData.phone,
-    linkedin_url: formData.linkedin,
-    github_url: formData.github,
-  };
-
-  const handlePreviewStudioResume = async (resumeId: string) => {
-    setPreviewBusyId(resumeId);
-    setUploadMessage('');
-    try {
-      const full = await api.resumes.get(resumeId);
-      setPreviewResume(full as unknown as Record<string, unknown>);
-    } catch (err) {
-      setUploadMessage(errorLabel(err));
-    } finally {
-      setPreviewBusyId(null);
-    }
-  };
+  const [previewBusyId, setPreviewBusyId] = useState<string | null>(null);
 
   const handlePreviewFile = async (fileId: string) => {
     setPreviewBusyId(fileId);
@@ -263,14 +217,9 @@ function JobApplyContent() {
       let resumeFileId: string | null = null;
       if (selectedResume?.type === 'file') {
         resumeFileId = selectedResume.file.id;
-      } else if (selectedResume?.type === 'studio') {
-        const full = await api.resumes.get(selectedResume.resume.id);
-        const pdfFile = buildResumePdfFile(full, contactSnapshot as never);
-        const uploaded = await uploadAndPollResumeFile(pdfFile);
-        if (!uploaded) {
-          throw new Error('Could not prepare your selected resume for submission. Please try again.');
-        }
-        resumeFileId = uploaded.id;
+      } else if (selectedResume?.type === 'built') {
+        const exported = await resumesApi.exportFile(selectedResume.resume.id);
+        resumeFileId = exported.id;
       }
 
       const result = await api.careers.submit(rawId, {
@@ -329,7 +278,7 @@ function JobApplyContent() {
     }
   };
 
-  const studioItems = (studioResumes.data?.items || []) as StudioResumeItem[];
+  const builtItems = builtResumes.data?.items || [];
   const fileItems = (files.data?.items || []) as PersonalFileItem[];
   const filesPage = files.data;
 
@@ -488,7 +437,7 @@ function JobApplyContent() {
                         1. Select Your Application Resume
                       </h2>
                       <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--fm-muted)' }}>
-                        Choose an existing resume from My Resumes, pick an uploaded file, or upload a new one.
+                        Pick an uploaded resume file or upload a new PDF/DOCX.
                       </p>
                     </div>
 
@@ -520,119 +469,91 @@ function JobApplyContent() {
                         <span>
                           Selected:{' '}
                           <strong>
-                            {selectedResume.type === 'studio'
+                            {selectedResume.type === 'built'
                               ? selectedResume.resume.title
                               : selectedResume.file.file_name}
                           </strong>
                         </span>
-                        <Button
-                          variant="ghost"
-                          className="fm-btn--sm"
-                          disabled={
-                            previewBusyId ===
-                            (selectedResume.type === 'studio'
-                              ? selectedResume.resume.id
-                              : selectedResume.file.id)
-                          }
-                          onClick={() =>
-                            selectedResume.type === 'studio'
-                              ? handlePreviewStudioResume(selectedResume.resume.id)
-                              : handlePreviewFile(selectedResume.file.id)
-                          }
-                        >
-                          <Icon name="openElsewhere" size={14} />
-                          Preview
-                        </Button>
+                        {selectedResume.type === 'file' && (
+                          <Button
+                            variant="ghost"
+                            className="fm-btn--sm"
+                            disabled={previewBusyId === selectedResume.file.id}
+                            onClick={() => handlePreviewFile(selectedResume.file.id)}
+                          >
+                            <Icon name="openElsewhere" size={14} />
+                            Preview
+                          </Button>
+                        )}
                       </div>
                     )}
 
-                    {/* Saved Resumes */}
+                    {/* Built Resumes */}
                     <div style={{ borderTop: '1px solid var(--fm-border)', paddingTop: 16 }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
                         <h3 style={{ margin: 0, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--fm-muted)' }}>
-                          Saved Resumes (My Resumes)
+                          Built Resumes (RenderCV)
                         </h3>
                         <Link href="/jobseeker/resumes" className="fm-btn fm-btn--ghost fm-btn--sm">
-                          Open Resume Studio
+                          Manage Resumes
                           <Icon name="next" size={14} />
                         </Link>
                       </div>
-
-                      {studioResumes.loading ? (
-                        <div className="space-y-2">
-                          <SkeletonRow />
-                          <SkeletonRow />
-                        </div>
-                      ) : studioResumes.error ? (
+                      {builtResumes.loading ? (
+                        <SkeletonRow />
+                      ) : builtResumes.error ? (
                         <Banner
                           action={
-                            <Button variant="ghost" className="fm-btn--sm" onClick={studioResumes.reload}>
+                            <Button variant="ghost" className="fm-btn--sm" onClick={builtResumes.reload}>
                               Retry
                             </Button>
                           }
                         >
-                          {errorLabel(studioResumes.error)}
+                          {errorLabel(builtResumes.error)}
                         </Banner>
-                      ) : studioItems.length === 0 ? (
-                        <EmptyState
-                          icon="documents"
-                          title="No saved resumes yet"
-                          description="Create a resume in Resume Studio or upload a PDF/DOCX below."
-                          actionLabel="Open Resume Studio"
-                          actionHref="/jobseeker/resumes"
-                        />
+                      ) : builtItems.length === 0 ? (
+                        <p style={{ margin: 0, fontSize: 13, color: 'var(--fm-muted)' }}>
+                          No built resumes yet. Create one in Resumes or upload a PDF/DOCX below.
+                        </p>
                       ) : (
                         <div className="fm-row" style={{ gap: 10 }}>
-                          {studioItems.map((res) => {
+                          {builtItems.map((res) => {
                             const isSelected =
-                              selectedResume?.type === 'studio' && selectedResume.resume.id === res.id;
+                              selectedResume?.type === 'built' && selectedResume.resume.id === res.id;
                             return (
-                              <div
+                              <label
                                 key={res.id}
                                 style={{
                                   flex: '1 1 260px',
                                   minWidth: 0,
                                   display: 'flex',
                                   alignItems: 'flex-start',
-                                  justifyContent: 'space-between',
                                   gap: 8,
                                   borderRadius: 'var(--fm-r-sm)',
                                   border: `1px solid ${isSelected ? 'var(--fm-green)' : 'var(--fm-border)'}`,
                                   background: isSelected ? 'var(--fm-bg)' : 'var(--fm-surface)',
                                   padding: 12,
+                                  cursor: 'pointer',
                                 }}
                               >
-                                <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer', flex: 1, minWidth: 0 }}>
-                                  <input
-                                    type="radio"
-                                    name="resume"
-                                    checked={isSelected}
-                                    onChange={() => setSelectedResume({ type: 'studio', resume: res })}
-                                    style={{ marginTop: 3 }}
-                                  />
-                                  <div style={{ minWidth: 0 }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: 'var(--fm-ink)' }}>
-                                      <Icon name="documents" size={14} />
-                                      <span className="truncate">{res.title}</span>
-                                    </div>
-                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-                                      {res.target_role && (
-                                        <span style={{ fontSize: 11, color: 'var(--fm-muted)' }}>{res.target_role}</span>
-                                      )}
-                                      {res.is_default && <Badge variant="warn">Primary</Badge>}
-                                      {res.ats_score != null && <Badge variant="soft">ATS {res.ats_score}%</Badge>}
-                                    </div>
+                                <input
+                                  type="radio"
+                                  name="resume"
+                                  checked={isSelected}
+                                  onChange={() => setSelectedResume({ type: 'built', resume: res })}
+                                  style={{ marginTop: 3 }}
+                                />
+                                <div style={{ minWidth: 0 }}>
+                                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--fm-ink)' }} className="truncate">
+                                    {res.title}
                                   </div>
-                                </label>
-                                <Button
-                                  variant="ghost"
-                                  className="fm-btn--sm"
-                                  disabled={previewBusyId === res.id}
-                                  onClick={() => handlePreviewStudioResume(res.id)}
-                                >
-                                  Preview
-                                </Button>
-                              </div>
+                                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                                    <Badge variant="neutral">{res.template}</Badge>
+                                    {res.is_default && <Badge variant="soft">Primary</Badge>}
+                                    {res.ats_score != null && <Badge variant="soft">ATS {res.ats_score}%</Badge>}
+                                  </div>
+                                </div>
+                              </label>
                             );
                           })}
                         </div>
@@ -764,23 +685,12 @@ function JobApplyContent() {
                           style={{ display: 'block', marginTop: 8, fontSize: 12 }}
                         />
                       </label>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--fm-ink)', cursor: 'pointer' }}>
-                        <input
-                          type="checkbox"
-                          checked={saveToResumes}
-                          onChange={(e) => setSaveToResumes(e.target.checked)}
-                        />
-                        <span>
-                          <strong>Save to My Resumes</strong> (store in Resume Studio so you can reuse and preview it on /jobseeker/resumes)
-                        </span>
-                      </label>
                       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
                         <Button
                           variant="ghost"
                           className="fm-btn--sm"
                           onClick={() => {
                             files.reload();
-                            studioResumes.reload();
                           }}
                         >
                           <Icon name="upload" size={14} />
@@ -1079,7 +989,7 @@ function JobApplyContent() {
                         <span style={{ color: 'var(--fm-muted)', flexShrink: 0 }}>Selected Resume</span>
                         <strong style={{ color: 'var(--fm-ink)', minWidth: 0, textAlign: 'right', overflowWrap: 'anywhere' }}>
                           {selectedResume
-                            ? selectedResume.type === 'studio'
+                            ? selectedResume.type === 'built'
                               ? selectedResume.resume.title
                               : selectedResume.file.file_name
                             : 'No resume attached'}
@@ -1229,86 +1139,6 @@ function JobApplyContent() {
           )}
         </div>
       )}
-
-      <Modal
-        open={Boolean(previewResume)}
-        onOpenChange={(open) => {
-          if (!open) setPreviewResume(null);
-        }}
-        title={String(previewResume?.title || 'Resume Preview')}
-        description={previewResume?.target_role ? String(previewResume.target_role) : undefined}
-        footer={
-          <>
-            <Button
-              variant="ghost"
-              className="fm-btn--sm"
-              disabled={exporting}
-              onClick={() => {
-                if (!previewResume) return;
-                setExporting(true);
-                try {
-                  downloadResumePdf(previewResume as never, contactSnapshot as never);
-                } finally {
-                  setExporting(false);
-                }
-              }}
-            >
-              <Icon name="download" size={14} />
-              Download PDF
-            </Button>
-            <Button variant="primary" className="fm-btn--sm" onClick={() => setPreviewResume(null)}>
-              Close
-            </Button>
-          </>
-        }
-      >
-        {previewResume && (
-          <div className="space-y-4" style={{ fontSize: 13, overflowWrap: 'anywhere' }}>
-            <div style={{ color: 'var(--fm-muted)' }}>
-              {[
-                contactSnapshot.display_name,
-                contactSnapshot.email,
-                contactSnapshot.phone,
-                contactSnapshot.linkedin_url,
-                contactSnapshot.github_url,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </div>
-            {Boolean(previewResume.summary) && (
-              <div>
-                <div style={{ fontWeight: 700, color: 'var(--fm-ink)', marginBottom: 4 }}>Summary</div>
-                <p style={{ margin: 0, color: 'var(--fm-muted)', whiteSpace: 'pre-wrap' }}>
-                  {String(previewResume.summary)}
-                </p>
-              </div>
-            )}
-            {Array.isArray(previewResume.skills) && previewResume.skills.length > 0 && (
-              <div>
-                <div style={{ fontWeight: 700, color: 'var(--fm-ink)', marginBottom: 6 }}>Skills</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {previewResume.skills.map((s: unknown, i: number) => {
-                    const label = typeof s === 'string' ? s : (s as { name?: string })?.name || '';
-                    return label ? (
-                      <Badge key={`${label}-${i}`} variant="neutral">
-                        {label}
-                      </Badge>
-                    ) : null;
-                  })}
-                </div>
-              </div>
-            )}
-            {!previewResume.summary &&
-              (!Array.isArray(previewResume.experiences) || previewResume.experiences.length === 0) &&
-              (!Array.isArray(previewResume.education) || previewResume.education.length === 0) &&
-              (!Array.isArray(previewResume.skills) || previewResume.skills.length === 0) && (
-                <p style={{ margin: 0, color: 'var(--fm-muted)' }}>
-                  No detailed sections added to this resume yet.
-                </p>
-              )}
-          </div>
-        )}
-      </Modal>
     </AppShell>
   );
 }

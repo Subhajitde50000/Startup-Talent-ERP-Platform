@@ -7,9 +7,10 @@ extra request fields are a 422.
 """
 
 import uuid
+from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Header, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_user
@@ -19,11 +20,13 @@ from app.models.user import User
 from app.schemas.support import (
     MyTicketDetail,
     MyTicketPage,
+    TicketAttachmentDownloadRead,
     TicketCategoryList,
     TicketCreate,
     TicketReply,
 )
 from app.services import support_service
+from app.services.storage_service import Storage, get_storage
 
 router = APIRouter(prefix="/support", tags=["support"])
 
@@ -90,10 +93,48 @@ async def list_my_tickets(
     "/tickets/{ticket_id}",
     response_model=MyTicketDetail,
     summary="One of my tickets with its conversation",
-    responses=_ONE,
+    responses={
+        **_ONE,
+        304: {"description": "Not modified since ETag / since timestamp"},
+    },
 )
-async def get_my_ticket(ticket_id: uuid.UUID, db: DB, user: Actor) -> MyTicketDetail:
-    return await support_service.get_my_ticket(db, user, ticket_id)
+async def get_my_ticket(
+    ticket_id: uuid.UUID,
+    response: Response,
+    db: DB,
+    user: Actor,
+    since: Annotated[datetime | None, Query()] = None,
+    if_none_match: Annotated[str | None, Header(alias="If-None-Match")] = None,
+) -> MyTicketDetail | Response:
+    detail, etag = await support_service.poll_my_ticket(
+        db, user, ticket_id, since=since, if_none_match=if_none_match
+    )
+    if detail is None:
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers={"ETag": etag})
+    response.headers["ETag"] = etag
+    return detail
+
+
+@router.get(
+    "/tickets/{ticket_id}/attachments/{file_id}/download",
+    response_model=TicketAttachmentDownloadRead,
+    summary="Signed download URL for a ticket attachment",
+    responses={
+        **_ONE,
+        409: {"description": "FILE_NOT_READY"},
+        429: {"description": "Rate limited"},
+    },
+)
+async def download_my_attachment(
+    ticket_id: uuid.UUID,
+    file_id: uuid.UUID,
+    response: Response,
+    db: DB,
+    user: Actor,
+    storage: Annotated[Storage, Depends(get_storage)],
+) -> TicketAttachmentDownloadRead:
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return await support_service.download_my_attachment(db, user, ticket_id, file_id, storage)
 
 
 @router.post(

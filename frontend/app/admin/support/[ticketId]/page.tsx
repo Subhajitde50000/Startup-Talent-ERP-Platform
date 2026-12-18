@@ -19,6 +19,7 @@ import {
   useToast,
 } from '@/components/ui/index';
 import { ReasonDrawer, type ReasonChoice, type ReasonSubmitValues } from '@/components/ui/ReasonDrawer';
+import { SupportAttachmentChips, SupportAttachmentUploader } from '@/components/support-attachments';
 import { fmtDateTime } from '../../users/format';
 import { AdminSupportDetailSkeletonContent } from './loading';
 
@@ -157,10 +158,13 @@ function TicketDetailView() {
   const [categories, setCategories] = useState<CategoryItem[]>([]);
 
   const [replyText, setReplyText] = useState('');
+  const [replyAttachments, setReplyAttachments] = useState<Array<{ localId: string; fileName: string; byteSize: number; status: string; fileId?: string | null; error?: string }>>([]);
   const [replyErrors, setReplyErrors] = useState<Record<string, string>>({});
   const [internalNote, setInternalNote] = useState('');
+  const [noteAttachments, setNoteAttachments] = useState<Array<{ localId: string; fileName: string; byteSize: number; status: string; fileId?: string | null; error?: string }>>([]);
   const [noteErrors, setNoteErrors] = useState<Record<string, string>>({});
   const [sending, setSending] = useState<'reply' | 'note' | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
   const [dialog, setDialog] = useState<DialogMode>(null);
 
@@ -204,7 +208,9 @@ function TicketDetailView() {
   const post = async (kind: 'reply' | 'note') => {
     if (!ticket) return;
     const text = (kind === 'note' ? internalNote : replyText).trim();
+    const list = kind === 'note' ? noteAttachments : replyAttachments;
     const setErrs = kind === 'note' ? setNoteErrors : setReplyErrors;
+    if (list.some((a) => a.status === 'uploading' || a.status === 'error')) return;
     if (!text) {
       setErrs({ body: kind === 'note' ? 'Write a note first.' : 'Write a reply first.' });
       return;
@@ -213,16 +219,22 @@ function TicketDetailView() {
     setErrs({});
     setActionError('');
     try {
+      const attachment_file_ids = list
+        .filter((a) => a.status === 'ready' && a.fileId)
+        .map((a) => a.fileId as string);
       const next = await api.admin.support.message(ticket.id, {
         body: text,
         internal: kind === 'note',
+        attachment_file_ids,
       });
       setTicket(next);
       if (kind === 'note') {
         setInternalNote('');
+        setNoteAttachments([]);
         toast({ title: 'Internal note added' });
       } else {
         setReplyText('');
+        setReplyAttachments([]);
         toast({
           title: 'Reply sent',
           description: `Reply sent to ${next.requester?.display_name || 'the requester'}.`,
@@ -231,11 +243,28 @@ function TicketDetailView() {
     } catch (err) {
       const fields = fieldErrorsFrom(err);
       setErrs(fields);
-      if (!fields.body) {
+      if (!fields.body && !fields.attachment_file_ids) {
         setActionError(err instanceof ApiError ? err.message : 'The message could not be saved.');
       }
     } finally {
       setSending(null);
+    }
+  };
+
+  const handleDownload = async (fileId: string) => {
+    if (!ticket) return;
+    setDownloadingId(fileId);
+    try {
+      const { download_url } = await api.admin.support.downloadAttachment(ticket.id, fileId);
+      window.open(download_url, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      toast({
+        title: 'Could not download attachment',
+        description: err instanceof ApiError ? err.message : 'Please try again.',
+        variant: 'warn',
+      });
+    } finally {
+      setDownloadingId(null);
     }
   };
 
@@ -312,6 +341,10 @@ function TicketDetailView() {
   const done = DONE.includes(ticket.status);
   const closed = ticket.status === 'closed';
   const mine = Boolean(ticket.assigned_to?.id && ticket.assigned_to.id === admin?.id);
+  const existingAttachmentCount = (ticket.messages || []).reduce(
+    (sum, m) => sum + (m.attachments?.length || 0),
+    0
+  );
 
   const dialogConfig: Record<
     Exclude<DialogMode, null>,
@@ -466,6 +499,16 @@ function TicketDetailView() {
                     <span style={{ fontSize: 12, color: 'var(--fm-muted)' }}>{fmtDateTime(msg.created_at)}</span>
                   </div>
                   <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{msg.body}</p>
+                  {msg.internal && (msg.attachments?.length ?? 0) > 0 && (
+                    <div style={{ marginTop: 8, fontSize: 11, fontWeight: 600, color: '#9A6210' }}>
+                      Staff-only attachments (hidden from requester)
+                    </div>
+                  )}
+                  <SupportAttachmentChips
+                    attachments={msg.attachments}
+                    onDownload={handleDownload}
+                    downloadingId={downloadingId}
+                  />
                 </div>
               ))}
 
@@ -511,6 +554,17 @@ function TicketDetailView() {
                   {replyErrors.body && (
                     <span role="alert" style={{ fontSize: 12, color: '#B42318' }}>
                       {replyErrors.body}
+                    </span>
+                  )}
+                  <SupportAttachmentUploader
+                    items={replyAttachments}
+                    onChange={setReplyAttachments}
+                    disabled={sending !== null}
+                    existingTicketCount={existingAttachmentCount}
+                  />
+                  {replyErrors.attachment_file_ids && (
+                    <span role="alert" style={{ fontSize: 12, color: '#B42318' }}>
+                      {replyErrors.attachment_file_ids}
                     </span>
                   )}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -641,6 +695,17 @@ function TicketDetailView() {
                 {noteErrors.body && (
                   <span role="alert" style={{ fontSize: 12, color: '#B42318' }}>
                     {noteErrors.body}
+                  </span>
+                )}
+                <SupportAttachmentUploader
+                  items={noteAttachments}
+                  onChange={setNoteAttachments}
+                  disabled={sending !== null}
+                  existingTicketCount={existingAttachmentCount}
+                />
+                {noteErrors.attachment_file_ids && (
+                  <span role="alert" style={{ fontSize: 12, color: '#B42318' }}>
+                    {noteErrors.attachment_file_ids}
                   </span>
                 )}
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>

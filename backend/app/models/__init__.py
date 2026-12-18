@@ -62,13 +62,8 @@ from app.models.opportunities import Opportunity
 from app.models.platform_config import AdminPreferences, FeatureFlag, PlatformLimit
 from app.models.policy import PolicyBlocklist, PolicyRule, TrustPolicy
 from app.models.practice import PracticeDrill, PracticeSession, PracticeTranscriptTurn
-from app.models.resume import (
-    Resume,
-    ResumeAtsRun,
-    ResumeEducation,
-    ResumeExperience,
-    ResumeSkill,
-)
+from app.models.resume import Resume
+from app.models.resume_document import ResumeDocument
 from app.models.saved_job import SavedJob
 from app.models.support import (
     HelpArticle,
@@ -173,10 +168,7 @@ __all__ = [
     "UserRoleRow",
     "AiUsageEvent",
     "Resume",
-    "ResumeExperience",
-    "ResumeEducation",
-    "ResumeSkill",
-    "ResumeAtsRun",
+    "ResumeDocument",
     "PracticeDrill",
     "PracticeSession",
     "PracticeTranscriptTurn",

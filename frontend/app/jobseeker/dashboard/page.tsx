@@ -119,9 +119,6 @@ function JobSeekerDashboardContent() {
     api.careers.jobs({ sort: 'newest', limit: 3 }, true, signal)
   );
   const readiness = useCareerResource('dash:readiness', (signal) => api.users.readiness(signal));
-  const resumes = useCareerResource('dash:resumes', (signal) =>
-    api.resumes.list({ sort: 'updated_at_desc', limit: 20 }, signal)
-  );
 
   const nextInterview = (upcoming.data?.items?.[0] as InterviewItem | undefined) || null;
   const upcomingTotal = upcoming.data?.total ?? 0;
@@ -131,8 +128,6 @@ function JobSeekerDashboardContent() {
     .slice(0, 3)
     .map(applicationView);
   const roles = (openRoles.data?.items || []).map((j) => ({ raw: j, view: jobView(j) }));
-  const resumeItems = resumes.data?.items || [];
-  const primaryResume = resumeItems.find((r) => r.is_default) || resumeItems[0] || null;
   const firstName = (user?.display_name || '').trim().split(/\s+/)[0];
 
   const subtitle = upcoming.loading
@@ -660,66 +655,6 @@ function JobSeekerDashboardContent() {
                   <Icon name="next" size={14} />
                 </Link>
               </div>
-            </Card>
-
-            {/* Primary resume */}
-            <Card>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 12 }}>
-                <h2 className="fm-display" style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>
-                  Primary resume
-                </h2>
-                <Icon name="documents" size={18} />
-              </div>
-
-              {resumes.loading ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <SkeletonRow />
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <Skeleton height={34} width={96} style={{ borderRadius: 10 }} />
-                    <Skeleton height={34} width={110} style={{ borderRadius: 10 }} />
-                  </div>
-                </div>
-              ) : resumes.error ? (
-                <SectionError error={resumes.error} onRetry={resumes.reload} />
-              ) : !primaryResume ? (
-                <EmptyState
-                  icon="documents"
-                  title="No resume yet"
-                  description="Build a resume to apply faster and run an ATS check."
-                  actionLabel="Create resume"
-                  actionHref="/jobseeker/resumes/new"
-                />
-              ) : (
-                <>
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 13, color: 'var(--fm-ink)' }}>
-                      {primaryResume.title}
-                      {primaryResume.is_default && !/\(primary\)/i.test(primaryResume.title) ? ' (Primary)' : ''}
-                    </div>
-                    <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--fm-muted)' }}>
-                      Updated {dateLabel(primaryResume.updated_at)}
-                      {' · '}
-                      {primaryResume.status === 'generated' ? 'Generated' : 'Draft'}
-                    </p>
-                  </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
-                    <Link
-                      href={`/jobseeker/resumes/${primaryResume.id}`}
-                      className="fm-btn fm-btn--light fm-btn--sm"
-                    >
-                      <Icon name="edit" size={14} />
-                      Edit resume
-                    </Link>
-                    <Link
-                      href={`/jobseeker/resumes/${primaryResume.id}/ats`}
-                      className="fm-btn fm-btn--light fm-btn--sm"
-                    >
-                      <Icon name="analytics" size={14} />
-                      Run ATS scan
-                    </Link>
-                  </div>
-                </>
-              )}
             </Card>
 
             {/* AI Interview trainer */}

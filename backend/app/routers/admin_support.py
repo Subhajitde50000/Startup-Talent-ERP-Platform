@@ -16,21 +16,24 @@ import uuid
 from enum import Enum
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.admin_dependencies import AdminContext, enforce_admin_host, require_admin_level
 from app.db.session import get_db
 from app.models.admin import AdminPermissionLevel
 from app.models.support import TicketPriority, TicketSlaState, TicketStatus
+from app.models.user import UserRole
 from app.schemas.support import (
     AdminTicketDetail,
     AdminTicketPage,
     StaffTicketMessage,
+    TicketAttachmentDownloadRead,
     TicketCategoryList,
     TicketUpdate,
 )
 from app.services import support_service
+from app.services.storage_service import Storage, get_storage
 from app.services.support_service import TicketSort
 
 router = APIRouter(prefix="/admin", dependencies=[Depends(enforce_admin_host)])
@@ -87,6 +90,7 @@ async def list_tickets(
     open_only: bool = False,
     priority: TicketPriority | None = None,
     category_id: uuid.UUID | None = None,
+    role: UserRole | None = None,
     sla: TicketSlaState | None = None,
     assigned: Literal["me", "unassigned"] | None = None,
     requester_id: uuid.UUID | None = None,
@@ -102,6 +106,7 @@ async def list_tickets(
         open_only=open_only,
         priority=priority,
         category_id=category_id,
+        role=role,
         sla=sla,
         assigned=assigned,
         requester_id=requester_id,
@@ -173,3 +178,26 @@ async def add_message(
     ticket_id: uuid.UUID, payload: StaffTicketMessage, ctx: Support, db: DB
 ) -> AdminTicketDetail:
     return await support_service.add_staff_message(db, ctx, ticket_id, payload)
+
+
+@router.get(
+    "/support/tickets/{ticket_id}/attachments/{file_id}/download",
+    response_model=TicketAttachmentDownloadRead,
+    tags=TAG,
+    summary="Signed download URL for any ticket attachment (support and above)",
+    description="Audited. Blocks unscanned or infected files.",
+    responses={
+        **_ONE,
+        409: {"description": "FILE_NOT_READY"},
+    },
+)
+async def download_attachment(
+    ticket_id: uuid.UUID,
+    file_id: uuid.UUID,
+    response: Response,
+    ctx: Support,
+    db: DB,
+    storage: Annotated[Storage, Depends(get_storage)],
+) -> TicketAttachmentDownloadRead:
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return await support_service.download_admin_attachment(db, ctx, ticket_id, file_id, storage)

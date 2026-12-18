@@ -3,7 +3,7 @@
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from sqlalchemy import select
 
 from app.core.exceptions import not_found
@@ -68,8 +68,15 @@ def private_bytes(data: bytes, mime: str) -> Response:
     response_model=AccessRead,
     summary="Request personal data-room access (idempotent while open)",
 )
-async def create_request(payload: AccessCreate, db: DB, user: Actor):
-    return await service.present_request(db, await service.create_request(db, user, payload))
+async def create_request(
+    payload: AccessCreate,
+    background_tasks: BackgroundTasks,
+    db: DB,
+    user: Actor,
+):
+    return await service.present_request(
+        db, await service.create_request(db, user, payload, background_tasks=background_tasks)
+    )
 
 
 @router.get(
@@ -150,10 +157,18 @@ async def startup_requests(
     summary="Approve, deny or revoke through the access state machine",
 )
 async def decide(
-    org_id: uuid.UUID, request_id: uuid.UUID, payload: AccessDecision, db: DB, user: Actor
+    org_id: uuid.UUID,
+    request_id: uuid.UUID,
+    payload: AccessDecision,
+    background_tasks: BackgroundTasks,
+    db: DB,
+    user: Actor,
 ):
     return await service.present_request(
-        db, await service.decide(db, user, org_id, request_id, payload)
+        db,
+        await service.decide(
+            db, user, org_id, request_id, payload, background_tasks=background_tasks
+        ),
     )
 
 
@@ -173,9 +188,18 @@ async def nda_content(request_id: uuid.UUID, db: DB, user: Actor, storage: Store
     response_model=AccessRead,
     summary="Acknowledge the exact pinned NDA (not certified e-signature)",
 )
-async def accept_nda(request_id: uuid.UUID, payload: NDAAcceptance, db: DB, user: Actor):
+async def accept_nda(
+    request_id: uuid.UUID,
+    payload: NDAAcceptance,
+    background_tasks: BackgroundTasks,
+    db: DB,
+    user: Actor,
+):
     return await service.present_request(
-        db, await service.accept_nda(db, user, request_id, payload)
+        db,
+        await service.accept_nda(
+            db, user, request_id, payload, background_tasks=background_tasks
+        ),
     )
 
 

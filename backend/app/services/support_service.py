@@ -44,6 +44,7 @@ from app.core.exceptions import (
     validation_error,
 )
 from app.models.audit import AuditAction, AuditTargetType
+from app.models.file import File, FileKind, ScanStatus
 from app.models.organization import Organization
 from app.models.support import (
     SLA_AT_RISK_SHARE,
@@ -51,6 +52,7 @@ from app.models.support import (
     TICKET_OPEN,
     SupportChannel,
     SupportTicket,
+    SupportTicketAttachment,
     SupportTicketCategory,
     SupportTicketMessage,
     TicketPriority,
@@ -59,6 +61,8 @@ from app.models.support import (
 )
 from app.models.user import ReviewState, User, UserRole, UserRoleRow
 from app.schemas.support import (
+    MAX_ATTACHMENTS_PER_MESSAGE,
+    MAX_ATTACHMENTS_PER_TICKET,
     PREVIEW_MAX,
     AdminTicketCounts,
     AdminTicketDetail,
@@ -70,6 +74,8 @@ from app.schemas.support import (
     MyTicketMessage,
     MyTicketPage,
     StaffTicketMessage,
+    TicketAttachmentDownloadRead,
+    TicketAttachmentRead,
     TicketCategoryList,
     TicketCategoryRef,
     TicketCreate,
@@ -78,10 +84,11 @@ from app.schemas.support import (
     TicketSla,
     TicketUpdate,
 )
-from app.services import audit_service, moderation_service
+from app.services import audit_service, moderation_service, notification_service
 from app.services.admin_staff_service import write_guard
 from app.services.rate_limiter import rate_limiter
 from app.services.reference_numbers import new_reference
+from app.services.storage_service import Storage
 
 ms = moderation_service
 
@@ -210,18 +217,23 @@ async def _primary_role(db: AsyncSession, user_id: uuid.UUID) -> str | None:
     return str(UserRole(rows[0][0]).value) if rows else None
 
 
-async def _limit(user: User, kind: Literal["ticket", "reply"]) -> None:
+async def _limit(user: User, kind: Literal["ticket", "reply", "download"]) -> None:
     s = get_settings()
     if kind == "ticket":
         ok = await rate_limiter.check(
             f"support_ticket:{user.id}", s.SUPPORT_TICKET_LIMIT, s.SUPPORT_TICKET_WINDOW_SECONDS
         )
         message = "Too many support tickets. Please try again later."
-    else:
+    elif kind == "reply":
         ok = await rate_limiter.check(
             f"support_reply:{user.id}", s.SUPPORT_REPLY_LIMIT, s.SUPPORT_REPLY_WINDOW_SECONDS
         )
         message = "Too many replies. Please try again later."
+    else:
+        ok = await rate_limiter.check(
+            f"support_download:{user.id}", s.FILE_DOWNLOAD_LIMIT, 300
+        )
+        message = "Too many attachment downloads. Please try again later."
     if not ok:
         raise rate_limited(message)
 
@@ -284,6 +296,112 @@ def _add_message(
     return m
 
 
+async def _attach_files(
+    db: AsyncSession,
+    t: SupportTicket,
+    m: SupportTicketMessage,
+    actor_id: uuid.UUID,
+    file_ids: list[uuid.UUID],
+    now: datetime,
+) -> None:
+    if not file_ids:
+        return
+    if len(file_ids) > MAX_ATTACHMENTS_PER_MESSAGE:
+        raise _field_error(
+            ["attachment_file_ids"],
+            f"At most {MAX_ATTACHMENTS_PER_MESSAGE} attachments are allowed per message.",
+        )
+    if len(set(file_ids)) != len(file_ids):
+        raise _field_error(["attachment_file_ids"], "Duplicate attachment file IDs are not allowed.")
+
+    existing_ticket_count = await db.scalar(
+        select(func.count())
+        .select_from(SupportTicketAttachment)
+        .where(SupportTicketAttachment.ticket_id == t.id)
+    )
+    if int(existing_ticket_count or 0) + len(file_ids) > MAX_ATTACHMENTS_PER_TICKET:
+        raise _field_error(
+            ["attachment_file_ids"],
+            f"A ticket can have at most {MAX_ATTACHMENTS_PER_TICKET} attachments.",
+        )
+
+    files_by_id = {
+        f.id: f
+        for f in (
+            await db.execute(select(File).where(File.id.in_(file_ids)).with_for_update())
+        ).scalars()
+    }
+    already_linked = set(
+        (
+            await db.execute(
+                select(SupportTicketAttachment.file_id).where(
+                    SupportTicketAttachment.file_id.in_(file_ids)
+                )
+            )
+        ).scalars()
+    )
+
+    for file_id in file_ids:
+        file_row = files_by_id.get(file_id)
+        if file_row is None:
+            raise not_found("Attachment file not found.")
+        if (
+            file_row.deleted_at is not None
+            or file_row.purged_at is not None
+            or file_row.uploaded_by != actor_id
+            or file_row.kind != FileKind.support_attachment
+            or file_row.upload_status != "ready"
+            or file_row.scan_status != ScanStatus.clean
+            or file_id in already_linked
+        ):
+            raise _field_error(
+                ["attachment_file_ids"],
+                "Select a ready, clean support attachment you uploaded.",
+            )
+        db.add(
+            SupportTicketAttachment(
+                id=uuid.uuid4(),
+                ticket_id=t.id,
+                message_id=m.id,
+                file_id=file_id,
+                created_at=now,
+            )
+        )
+
+
+async def _load_attachments(
+    db: AsyncSession, message_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, list[TicketAttachmentRead]]:
+    if not message_ids:
+        return {}
+    rows = await db.execute(
+        select(SupportTicketAttachment, File)
+        .join(File, SupportTicketAttachment.file_id == File.id)
+        .where(
+            SupportTicketAttachment.message_id.in_(message_ids),
+            File.deleted_at.is_(None),
+        )
+        .order_by(SupportTicketAttachment.created_at, SupportTicketAttachment.id)
+    )
+    out: dict[uuid.UUID, list[TicketAttachmentRead]] = {}
+    for att, file_row in rows.all():
+        out.setdefault(att.message_id, []).append(
+            TicketAttachmentRead(
+                id=att.id,
+                file_id=file_row.id,
+                file_name=file_row.file_name,
+                mime_type=file_row.mime_type,
+                byte_size=file_row.byte_size,
+                scan_status=ScanStatus(file_row.scan_status),
+            )
+        )
+    return out
+
+
+def ticket_etag(t: SupportTicket) -> str:
+    return f'"{t.id}:{int(ms._aware(t.updated_at).timestamp() * 1_000_000)}"'
+
+
 # ------------------------------------------------------------------ requester side
 
 
@@ -317,26 +435,96 @@ async def _my_ticket_or_404(
 
 async def get_my_ticket(db: AsyncSession, user: User, ticket_id: uuid.UUID) -> MyTicketDetail:
     t = await _my_ticket_or_404(db, user, ticket_id)
+    return await _build_my_ticket_detail(db, t)
+
+
+async def _build_my_ticket_detail(db: AsyncSession, t: SupportTicket) -> MyTicketDetail:
     cats = await _categories(db, {t.category_id})
-    messages = (
-        await db.execute(
-            select(SupportTicketMessage)
-            .where(
-                SupportTicketMessage.ticket_id == t.id,
-                SupportTicketMessage.is_internal.is_(False),
+    messages = list(
+        (
+            await db.execute(
+                select(SupportTicketMessage)
+                .where(
+                    SupportTicketMessage.ticket_id == t.id,
+                    SupportTicketMessage.is_internal.is_(False),
+                )
+                .order_by(SupportTicketMessage.created_at, SupportTicketMessage.id)
             )
-            .order_by(SupportTicketMessage.created_at, SupportTicketMessage.id)
-        )
-    ).scalars()
+        ).scalars()
+    )
+    attachments = await _load_attachments(db, [m.id for m in messages])
     return MyTicketDetail(
         **_my_item(t, cats),
         organization_id=t.requester_org,
         messages=[
             MyTicketMessage(
-                id=m.id, from_staff=m.from_staff, body=m.body, created_at=ms._aware(m.created_at)
+                id=m.id,
+                from_staff=m.from_staff,
+                body=m.body,
+                attachments=attachments.get(m.id, []),
+                created_at=ms._aware(m.created_at),
             )
             for m in messages
         ],
+    )
+
+
+async def poll_my_ticket(
+    db: AsyncSession,
+    user: User,
+    ticket_id: uuid.UUID,
+    *,
+    since: datetime | None = None,
+    if_none_match: str | None = None,
+) -> tuple[MyTicketDetail | None, str]:
+    t = await _my_ticket_or_404(db, user, ticket_id)
+    etag = ticket_etag(t)
+    if if_none_match is not None and if_none_match.strip() == etag:
+        return None, etag
+    if since is not None and ms._aware(t.updated_at) <= ms._aware(since):
+        return None, etag
+    return await _build_my_ticket_detail(db, t), etag
+
+
+async def download_my_attachment(
+    db: AsyncSession,
+    user: User,
+    ticket_id: uuid.UUID,
+    file_id: uuid.UUID,
+    storage: Storage,
+) -> TicketAttachmentDownloadRead:
+    await _limit(user, "download")
+    t = await _my_ticket_or_404(db, user, ticket_id)
+    row = (
+        await db.execute(
+            select(SupportTicketAttachment, File)
+            .join(SupportTicketMessage, SupportTicketAttachment.message_id == SupportTicketMessage.id)
+            .join(File, SupportTicketAttachment.file_id == File.id)
+            .where(
+                SupportTicketAttachment.ticket_id == t.id,
+                SupportTicketAttachment.file_id == file_id,
+                SupportTicketMessage.is_internal.is_(False),
+                File.deleted_at.is_(None),
+                File.purged_at.is_(None),
+            )
+        )
+    ).first()
+    if row is None:
+        raise not_found("Attachment not found.")
+    _, file_row = row
+    if file_row.upload_status != "ready" or file_row.scan_status != ScanStatus.clean:
+        raise conflict("This file is not available for download.", "FILE_NOT_READY")
+    settings = get_settings()
+    url = await storage.sign_download(
+        file_row.storage_key,
+        file_row.file_name,
+        file_row.mime_type,
+        settings.FILE_DOWNLOAD_TTL_SECONDS,
+        image=False,
+        inline=False,
+    )
+    return TicketAttachmentDownloadRead(
+        download_url=url, expires_in=settings.FILE_DOWNLOAD_TTL_SECONDS
     )
 
 
@@ -411,7 +599,19 @@ async def create_ticket(db: AsyncSession, user: User, payload: TicketCreate) -> 
     )
     db.add(t)
     await db.flush()
-    _add_message(db, t, user.id, payload.body, from_staff=False, now=now)
+    m = _add_message(db, t, user.id, payload.body, from_staff=False, now=now)
+    await db.flush()
+    await _attach_files(db, t, m, user.id, payload.attachment_file_ids, now)
+    await notification_service.notify(
+        db,
+        "support_ticket_created",
+        user_ids=[user.id],
+        context={"ticket_number": t.ticket_number, "subject": t.subject},
+        action_url=f"/help/tickets/{t.id}",
+        entity_type="support_ticket",
+        entity_id=str(t.id),
+        dedupe_key=f"support_ticket_created:{t.id}",
+    )
     await db.commit()
     return await get_my_ticket(db, user, t.id)
 
@@ -424,10 +624,24 @@ async def reply_my_ticket(
     if t.status == TicketStatus.closed:
         raise conflict("This ticket is closed. Please open a new one.", INVALID_STATE)
     now = _now()
-    _add_message(db, t, user.id, payload.body, from_staff=False, now=now)
+    m = _add_message(db, t, user.id, payload.body, from_staff=False, now=now)
+    await db.flush()
+    await _attach_files(db, t, m, user.id, payload.attachment_file_ids, now)
     if t.status in (TicketStatus.pending, TicketStatus.resolved):
         t.status = TicketStatus.open
         t.resolved_at = None
+    if t.assigned_to is not None:
+        await notification_service.notify(
+            db,
+            "support_ticket_requester_replied",
+            user_ids=[t.assigned_to],
+            role=UserRole.admin,
+            context={"ticket_number": t.ticket_number, "subject": t.subject},
+            action_url=f"/admin/support/{t.id}",
+            entity_type="support_ticket",
+            entity_id=str(t.id),
+            dedupe_key=f"support_ticket_requester_replied:{m.id}",
+        )
     await db.commit()
     return await get_my_ticket(db, user, t.id)
 
@@ -576,6 +790,7 @@ async def list_tickets(
     open_only: bool,
     priority: TicketPriority | None,
     category_id: uuid.UUID | None,
+    role: UserRole | None = None,
     sla: TicketSlaState | None,
     assigned: Literal["me", "unassigned"] | None,
     requester_id: uuid.UUID | None,
@@ -595,6 +810,8 @@ async def list_tickets(
         conds.append(t.priority == priority)
     if category_id is not None:
         conds.append(t.category_id == category_id)
+    if role is not None:
+        conds.append(t.requester_role == role.value)
     if sla is not None:
         conds.append(_sla_sql(sla, now))
     if assigned == "me":
@@ -669,6 +886,7 @@ async def get_ticket(db: AsyncSession, ticket_id: uuid.UUID) -> AdminTicketDetai
         ).scalars()
     )
     people = await ms._people(db, {m.author_id for m in messages})
+    attachments = await _load_attachments(db, [m.id for m in messages])
     return AdminTicketDetail(
         **item,
         messages=[
@@ -678,11 +896,67 @@ async def get_ticket(db: AsyncSession, ticket_id: uuid.UUID) -> AdminTicketDetai
                 internal=m.is_internal,
                 author=people.get(m.author_id) if m.author_id else None,
                 body=m.body,
+                attachments=attachments.get(m.id, []),
                 created_at=ms._aware(m.created_at),
             )
             for m in messages
         ],
         history=await ms.target_history(db, AuditTargetType.support_ticket, t.id),
+    )
+
+
+async def download_admin_attachment(
+    db: AsyncSession,
+    ctx: AdminContext,
+    ticket_id: uuid.UUID,
+    file_id: uuid.UUID,
+    storage: Storage,
+) -> TicketAttachmentDownloadRead:
+    settings = get_settings()
+    if not await rate_limiter.check(
+        f"support_admin_download:{ctx.user.id}", settings.FILE_DOWNLOAD_LIMIT, 300
+    ):
+        raise rate_limited("Too many attachment downloads. Please try again later.")
+    t = await _ticket_or_404(db, ticket_id)
+    row = (
+        await db.execute(
+            select(SupportTicketAttachment, File)
+            .join(File, SupportTicketAttachment.file_id == File.id)
+            .where(
+                SupportTicketAttachment.ticket_id == t.id,
+                SupportTicketAttachment.file_id == file_id,
+                File.deleted_at.is_(None),
+                File.purged_at.is_(None),
+            )
+        )
+    ).first()
+    if row is None:
+        raise not_found("Attachment not found.")
+    _, file_row = row
+    if file_row.upload_status != "ready" or file_row.scan_status != ScanStatus.clean:
+        raise conflict("This file is not available for download.", "FILE_NOT_READY")
+    url = await storage.sign_download(
+        file_row.storage_key,
+        file_row.file_name,
+        file_row.mime_type,
+        settings.FILE_DOWNLOAD_TTL_SECONDS,
+        image=False,
+        inline=False,
+    )
+    await _audit(
+        db,
+        ctx,
+        AuditAction.support_ticket_attachment_downloaded,
+        t,
+        permission=PERM_WORK,
+        reason=None,
+        field="attachment",
+        before=None,
+        after={"file_id": file_row.id, "file_name": file_row.file_name},
+    )
+    await db.commit()
+    return TicketAttachmentDownloadRead(
+        download_url=url, expires_in=settings.FILE_DOWNLOAD_TTL_SECONDS
     )
 
 
@@ -806,11 +1080,24 @@ async def add_staff_message(
     m = _add_message(
         db, t, ctx.user.id, payload.body, from_staff=True, internal=payload.internal, now=now
     )
+    await db.flush()
+    await _attach_files(db, t, m, ctx.user.id, payload.attachment_file_ids, now)
     if not payload.internal:
         if t.first_response_at is None:
             t.first_response_at = now
         if t.status == TicketStatus.new:
             t.status = TicketStatus.open
+        if t.requester_id is not None:
+            await notification_service.notify(
+                db,
+                "support_ticket_staff_replied",
+                user_ids=[t.requester_id],
+                context={"ticket_number": t.ticket_number, "subject": t.subject},
+                action_url=f"/help/tickets/{t.id}",
+                entity_type="support_ticket",
+                entity_id=str(t.id),
+                dedupe_key=f"support_ticket_staff_replied:{m.id}",
+            )
     await db.flush()
     after = _state(t) | {"first_response_at": t.first_response_at}
     changed = sorted(

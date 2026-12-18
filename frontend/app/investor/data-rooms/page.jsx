@@ -586,7 +586,7 @@ function AccessList({ org }) {
                                   {request.status === 'approved' && request.startup_org_id && (
                                     <Link
                                       className="fm-btn fm-btn--primary fm-btn--sm"
-                                      style={{ color: '#fff' }}
+                                      style={{ backgroundColor: 'var(--fm-green)', color: '#fff' }}
                                       href={`/investor/data-rooms/${request.startup_org_id}${
                                         request.nda_required && !request.nda_signed_at ? '/nda' : ''
                                       }`}

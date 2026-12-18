@@ -13,7 +13,7 @@ rule for outsiders — lives in ``deliverable_service``.
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_user
@@ -47,10 +47,13 @@ _LIMIT_MAX = 50
 async def create_deliverable(
     mentorship_id: uuid.UUID,
     payload: DeliverableCreate,
+    background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> DeliverableRead:
-    return await deliverable_service.create(db, user, mentorship_id, payload)
+    return await deliverable_service.create(
+        db, user, mentorship_id, payload, background_tasks=background_tasks
+    )
 
 
 @mentorship_router.get(
@@ -121,10 +124,13 @@ async def get_deliverable(
 async def update_deliverable(
     deliverable_id: uuid.UUID,
     payload: DeliverableUpdate,
+    background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> DeliverableRead:
-    return await deliverable_service.update(db, user, deliverable_id, payload)
+    return await deliverable_service.update(
+        db, user, deliverable_id, payload, background_tasks=background_tasks
+    )
 
 
 @router.delete(

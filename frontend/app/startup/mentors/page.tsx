@@ -217,12 +217,25 @@ export default function MentorsOverviewPage() {
                         <Icon name="openElsewhere" size={16} />
                       </a>
                     ) : (
-                      <Link href="/startup/sessions" className="fm-btn fm-btn--light">
+                      <Link
+                        href="/startup/sessions"
+                        className="fm-btn fm-btn--light"
+                        style={{ color: 'var(--fm-green-deep)' }}
+                      >
+                        <Icon name="calendar" size={16} />
                         View session
-                        <Icon name="next" size={16} />
                       </Link>
                     )}
-                    <Link href="/startup/sessions" className="fm-btn fm-btn--ghost">
+                    <Link
+                      href="/startup/sessions"
+                      className="fm-btn fm-btn--ghost"
+                      style={{
+                        background: 'transparent',
+                        color: 'var(--fm-cream)',
+                        borderColor: 'rgba(246, 241, 231, 0.28)',
+                      }}
+                    >
+                      <Icon name="calendar" size={16} />
                       All sessions
                     </Link>
                   </div>
