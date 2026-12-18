@@ -9,9 +9,11 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import RoleGuard from '@/components/role-guard';
-import { api } from '@/lib/api/client';
+import { useAdminAuth } from '@/lib/auth-context';
+import { api, ApiError } from '@/lib/api/client';
 import type { IconName } from '@/lib/icons';
 import { fmtCount, fmtDateTime } from '../users/format';
+import { ReasonDrawer, type ReasonSubmitValues } from '@/components/ui/ReasonDrawer';
 import {
   AppShell,
   Badge,
@@ -44,6 +46,7 @@ interface QuickLink {
 
 interface HelpArticleSummary {
   id: string;
+  slug: string;
   title: string;
   internal?: boolean;
   status: string;
@@ -64,6 +67,42 @@ interface HelpListResponse {
   counts?: {
     by_topic?: Record<string, number>;
   };
+}
+
+type HelpArticleCreateBody = Parameters<typeof api.admin.help.create>[0];
+type HelpArticleUpdateBody = Parameters<typeof api.admin.help.update>[1];
+type ArticleAudience = NonNullable<HelpArticleCreateBody['audience']>;
+
+const AUDIENCE_OPTIONS: { value: '' | ArticleAudience; label: string }[] = [
+  { value: '', label: 'Everyone (all public roles)' },
+  { value: 'startup', label: 'Startup' },
+  { value: 'mentor', label: 'Mentor' },
+  { value: 'investor', label: 'Investor' },
+  { value: 'jobseeker', label: 'Job seeker' },
+  { value: 'employer', label: 'Employer' },
+  { value: 'admin', label: 'Internal staff runbook (admin only)' },
+];
+
+function slugifyTitle(value: string): string {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 120);
+}
+
+function fieldErrorsFrom(err: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  const details = (err as { details?: unknown })?.details;
+  if (Array.isArray(details)) {
+    for (const d of details) {
+      const item = d as { loc?: unknown[]; msg?: string };
+      const key = item.loc?.[item.loc.length - 1];
+      if (typeof key === 'string' && item.msg) out[key] = item.msg;
+    }
+  }
+  return out;
 }
 
 const AdminRoleGuard = RoleGuard as unknown as React.ComponentType<{
@@ -129,6 +168,11 @@ function audienceText(a?: string | null): string {
 
 function HelpLibrary() {
   const { toast } = useToast();
+  const adminAuth = useAdminAuth() as unknown as {
+    hasLevel?: (level: string) => boolean;
+  } | null;
+  const canManage = adminAuth?.hasLevel?.('manager') ?? false;
+
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
@@ -142,6 +186,24 @@ function HelpLibrary() {
   const [articleId, setArticleId] = useState<string | null>(null);
   const [article, setArticle] = useState<HelpArticleDetail | null>(null);
   const [articleError, setArticleError] = useState('');
+
+  const [editorMode, setEditorMode] = useState<
+    { mode: 'create' } | { mode: 'edit'; article: HelpArticleDetail } | null
+  >(null);
+  const [statusAction, setStatusAction] = useState<'published' | 'archived' | 'draft' | null>(null);
+
+  const [formTitle, setFormTitle] = useState('');
+  const [formSlug, setFormSlug] = useState('');
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [formTopic, setFormTopic] = useState('');
+  const [formAudience, setFormAudience] = useState<'' | ArticleAudience>('');
+  const [formSummary, setFormSummary] = useState('');
+  const [formBody, setFormBody] = useState('');
+  const [formStatus, setFormStatus] = useState<'draft' | 'published' | 'archived'>('draft');
+  const [formReason, setFormReason] = useState('');
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const reload = () => setReloadKey((k) => k + 1);
 
@@ -200,6 +262,124 @@ function HelpLibrary() {
     return () => controller.abort();
   }, [articleId]);
 
+  const openCreate = () => {
+    setFormTitle('');
+    setFormSlug('');
+    setSlugTouched(false);
+    setFormTopic(selectedTopic?.key || '');
+    setFormAudience('');
+    setFormSummary('');
+    setFormBody('');
+    setFormStatus('published');
+    setFormReason('');
+    setFormErrors({});
+    setFormError('');
+    setEditorMode({ mode: 'create' });
+  };
+
+  const openEdit = (target: HelpArticleDetail) => {
+    setFormTitle(target.title);
+    setFormSlug(target.slug);
+    setSlugTouched(true);
+    setFormTopic(target.topic || '');
+    setFormAudience((target.audience || '') as '' | ArticleAudience);
+    setFormSummary(target.summary || '');
+    setFormBody(target.body || '');
+    setFormStatus(target.status as 'draft' | 'published' | 'archived');
+    setFormReason('');
+    setFormErrors({});
+    setFormError('');
+    setEditorMode({ mode: 'edit', article: target });
+  };
+
+  const submitEditor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editorMode || saving) return;
+
+    const nextErrs: Record<string, string> = {};
+    if (formTitle.trim().length < 3) nextErrs.title = 'Title must be at least 3 characters.';
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(formSlug.trim()) || formSlug.trim().length < 3) {
+      nextErrs.slug = 'Slug must be 3+ lowercase letters, numbers, and hyphens.';
+    }
+    if (formStatus === 'published' && !formBody.trim()) {
+      nextErrs.body = 'Published articles require body content.';
+    }
+    if (formReason.trim().length < 3) {
+      nextErrs.reason = 'Audit reason must be at least 3 characters.';
+    }
+    if (Object.keys(nextErrs).length > 0) {
+      setFormErrors(nextErrs);
+      return;
+    }
+
+    setSaving(true);
+    setFormErrors({});
+    setFormError('');
+    try {
+      if (editorMode.mode === 'create') {
+        const created = await api.admin.help.create({
+          title: formTitle.trim(),
+          slug: formSlug.trim(),
+          topic: formTopic.trim() || null,
+          audience: formAudience || null,
+          summary: formSummary.trim() || null,
+          body: formBody.trim() || null,
+          status: formStatus === 'archived' ? 'draft' : formStatus,
+          reason: formReason.trim(),
+        });
+        toast({ title: 'Article created', description: created.title });
+        setEditorMode(null);
+        setArticle(created as HelpArticleDetail);
+        setArticleId(created.id);
+        reload();
+      } else {
+        const payload: HelpArticleUpdateBody = {
+          title: formTitle.trim(),
+          slug: formSlug.trim(),
+          topic: formTopic.trim() || null,
+          audience: formAudience || null,
+          summary: formSummary.trim() || null,
+          body: formBody.trim() || null,
+          status: formStatus,
+          reason: formReason.trim(),
+        };
+        const updated = await api.admin.help.update(editorMode.article.id, payload);
+        toast({ title: 'Article updated', description: updated.title });
+        setEditorMode(null);
+        setArticle(updated as HelpArticleDetail);
+        reload();
+      }
+    } catch (err) {
+      const fields = fieldErrorsFrom(err);
+      setFormErrors(fields);
+      if (Object.keys(fields).length === 0) {
+        setFormError(err instanceof ApiError ? err.message : 'Could not save the article.');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const submitStatusChange = async ({ reason }: ReasonSubmitValues) => {
+    if (!article || !statusAction) return;
+    const updated = await api.admin.help.update(article.id, {
+      status: statusAction,
+      reason,
+    });
+    setArticle(updated as HelpArticleDetail);
+    setStatusAction(null);
+    reload();
+    toast({
+      title:
+        statusAction === 'published'
+          ? 'Article published'
+          : statusAction === 'archived'
+            ? 'Article archived'
+            : 'Moved to draft',
+      description: updated.title,
+    });
+  };
+
   const handleRefresh = useCallback(() => {
     setReloadKey((k) => k + 1);
     toast({ title: 'Help library refreshed' });
@@ -227,9 +407,16 @@ function HelpLibrary() {
           title="Administrative Runbooks & Guides"
           subtitle="Internal procedures, incident escalation playbooks, compliance guidelines, and operational checklists."
           actions={
-            <Button variant="light" onClick={handleRefresh}>
-              Sync
-            </Button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <Button variant="light" onClick={handleRefresh}>
+                Sync
+              </Button>
+              {canManage && (
+                <Button variant="primary" onClick={openCreate}>
+                  New Article
+                </Button>
+              )}
+            </div>
           }
         />
 
@@ -504,15 +691,38 @@ function HelpLibrary() {
 
         {/* Article Detail Drawer */}
         <Drawer
-          open={Boolean(articleId)}
+          open={Boolean(articleId && !editorMode)}
           onOpenChange={(open) => {
             if (!open) setArticleId(null);
           }}
           title={article ? article.title : 'Guide'}
           footer={
-            <Button variant="light" onClick={() => setArticleId(null)}>
-              {selectedTopic ? 'Back to topic' : 'Close'}
-            </Button>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', width: '100%' }}>
+              <Button variant="light" onClick={() => setArticleId(null)}>
+                {selectedTopic ? 'Back to topic' : 'Close'}
+              </Button>
+              {canManage && article && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  <Button variant="light" onClick={() => openEdit(article)}>
+                    Edit
+                  </Button>
+                  {article.status !== 'published' && (
+                    <Button variant="primary" onClick={() => setStatusAction('published')}>
+                      Publish
+                    </Button>
+                  )}
+                  {article.status !== 'archived' ? (
+                    <Button variant="light" onClick={() => setStatusAction('archived')}>
+                      Archive
+                    </Button>
+                  ) : (
+                    <Button variant="light" onClick={() => setStatusAction('draft')}>
+                      Restore to Draft
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
           }
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, fontSize: 13 }}>
@@ -565,6 +775,294 @@ function HelpLibrary() {
             )}
           </div>
         </Drawer>
+        {/* Create / Edit Article Drawer */}
+        <Drawer
+          open={Boolean(editorMode)}
+          onOpenChange={(open) => {
+            if (!open && !saving) setEditorMode(null);
+          }}
+          title={editorMode?.mode === 'edit' ? `Edit: ${editorMode.article.title}` : 'New Help Article'}
+          description="Published articles with a non-admin audience appear on the public /help center."
+          footer={
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', width: '100%' }}>
+              <Button variant="light" disabled={saving} onClick={() => setEditorMode(null)}>
+                Cancel
+              </Button>
+              <Button variant="primary" loading={saving} type="submit" form="admin-help-article-form">
+                {saving ? 'Saving…' : editorMode?.mode === 'edit' ? 'Save Changes' : 'Create Article'}
+              </Button>
+            </div>
+          }
+        >
+          <form
+            id="admin-help-article-form"
+            onSubmit={submitEditor}
+            style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13 }}
+          >
+            <div>
+              <label htmlFor="help-ed-title" style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>
+                Title
+              </label>
+              <input
+                id="help-ed-title"
+                type="text"
+                maxLength={200}
+                value={formTitle}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setFormTitle(val);
+                  if (!slugTouched && editorMode?.mode === 'create') {
+                    setFormSlug(slugifyTitle(val));
+                  }
+                }}
+                style={{
+                  width: '100%',
+                  height: 38,
+                  padding: '0 10px',
+                  borderRadius: 'var(--fm-r-sm)',
+                  border: '1px solid var(--fm-border)',
+                  background: 'var(--fm-surface)',
+                }}
+              />
+              {formErrors.title && (
+                <span role="alert" style={{ fontSize: 12, color: '#B42318' }}>{formErrors.title}</span>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="help-ed-slug" style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>
+                Slug
+              </label>
+              <input
+                id="help-ed-slug"
+                type="text"
+                maxLength={120}
+                value={formSlug}
+                onChange={(e) => {
+                  setSlugTouched(true);
+                  setFormSlug(e.target.value.toLowerCase());
+                }}
+                placeholder="e.g. startup-workspace-setup"
+                style={{
+                  width: '100%',
+                  height: 38,
+                  padding: '0 10px',
+                  borderRadius: 'var(--fm-r-sm)',
+                  border: '1px solid var(--fm-border)',
+                  background: 'var(--fm-surface)',
+                  fontFamily: 'monospace',
+                  fontSize: 12,
+                }}
+              />
+              {formErrors.slug && (
+                <span role="alert" style={{ fontSize: 12, color: '#B42318' }}>{formErrors.slug}</span>
+              )}
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div>
+                <label htmlFor="help-ed-audience" style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>
+                  Audience
+                </label>
+                <select
+                  id="help-ed-audience"
+                  value={formAudience}
+                  onChange={(e) => setFormAudience(e.target.value as '' | ArticleAudience)}
+                  style={{
+                    width: '100%',
+                    height: 38,
+                    padding: '0 10px',
+                    borderRadius: 'var(--fm-r-sm)',
+                    border: '1px solid var(--fm-border)',
+                    background: 'var(--fm-surface)',
+                  }}
+                >
+                  {AUDIENCE_OPTIONS.map((opt) => (
+                    <option key={opt.value || 'all'} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                {formErrors.audience && (
+                  <span role="alert" style={{ fontSize: 12, color: '#B42318' }}>{formErrors.audience}</span>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="help-ed-topic" style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>
+                  Topic (optional)
+                </label>
+                <input
+                  id="help-ed-topic"
+                  type="text"
+                  maxLength={40}
+                  list="help-topic-suggestions"
+                  value={formTopic}
+                  onChange={(e) => setFormTopic(e.target.value.toLowerCase())}
+                  placeholder="e.g. getting-started"
+                  style={{
+                    width: '100%',
+                    height: 38,
+                    padding: '0 10px',
+                    borderRadius: 'var(--fm-r-sm)',
+                    border: '1px solid var(--fm-border)',
+                    background: 'var(--fm-surface)',
+                  }}
+                />
+                <datalist id="help-topic-suggestions">
+                  {HELP_TOPICS.map((t) => (
+                    <option key={t.key} value={t.key}>
+                      {t.label}
+                    </option>
+                  ))}
+                  <option value="getting-started" />
+                  <option value="data-room" />
+                  <option value="mentorship" />
+                  <option value="investing" />
+                  <option value="hiring" />
+                </datalist>
+                {formErrors.topic && (
+                  <span role="alert" style={{ fontSize: 12, color: '#B42318' }}>{formErrors.topic}</span>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="help-ed-status" style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>
+                Status
+              </label>
+              <select
+                id="help-ed-status"
+                value={formStatus}
+                onChange={(e) => setFormStatus(e.target.value as 'draft' | 'published' | 'archived')}
+                style={{
+                  width: '100%',
+                  height: 38,
+                  padding: '0 10px',
+                  borderRadius: 'var(--fm-r-sm)',
+                  border: '1px solid var(--fm-border)',
+                  background: 'var(--fm-surface)',
+                }}
+              >
+                <option value="draft">Draft (hidden from /help)</option>
+                <option value="published">Published (live)</option>
+                {editorMode?.mode === 'edit' && <option value="archived">Archived</option>}
+              </select>
+              {formErrors.status && (
+                <span role="alert" style={{ fontSize: 12, color: '#B42318' }}>{formErrors.status}</span>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="help-ed-summary" style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>
+                Summary (card excerpt, optional)
+              </label>
+              <textarea
+                id="help-ed-summary"
+                rows={2}
+                maxLength={300}
+                value={formSummary}
+                onChange={(e) => setFormSummary(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: 10,
+                  borderRadius: 'var(--fm-r-sm)',
+                  border: '1px solid var(--fm-border)',
+                  background: 'var(--fm-surface)',
+                }}
+              />
+              {formErrors.summary && (
+                <span role="alert" style={{ fontSize: 12, color: '#B42318' }}>{formErrors.summary}</span>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="help-ed-body" style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>
+                Body (plain text / Markdown)
+              </label>
+              <textarea
+                id="help-ed-body"
+                rows={7}
+                maxLength={50000}
+                value={formBody}
+                onChange={(e) => setFormBody(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: 10,
+                  borderRadius: 'var(--fm-r-sm)',
+                  border: '1px solid var(--fm-border)',
+                  background: 'var(--fm-surface)',
+                  resize: 'vertical',
+                }}
+              />
+              {formErrors.body && (
+                <span role="alert" style={{ fontSize: 12, color: '#B42318' }}>{formErrors.body}</span>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="help-ed-reason" style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>
+                Audit Reason
+              </label>
+              <input
+                id="help-ed-reason"
+                type="text"
+                maxLength={500}
+                value={formReason}
+                onChange={(e) => setFormReason(e.target.value)}
+                placeholder="Why are you creating or updating this article?"
+                style={{
+                  width: '100%',
+                  height: 38,
+                  padding: '0 10px',
+                  borderRadius: 'var(--fm-r-sm)',
+                  border: '1px solid var(--fm-border)',
+                  background: 'var(--fm-surface)',
+                }}
+              />
+              {formErrors.reason && (
+                <span role="alert" style={{ fontSize: 12, color: '#B42318' }}>{formErrors.reason}</span>
+              )}
+            </div>
+
+            {formError && (
+              <Banner>
+                <strong>Error:</strong> {formError}
+              </Banner>
+            )}
+          </form>
+        </Drawer>
+
+        {/* Quick Status Change Reason Drawer */}
+        {statusAction && article && (
+          <ReasonDrawer
+            open={Boolean(statusAction)}
+            title={
+              statusAction === 'published'
+                ? `Publish "${article.title}"`
+                : statusAction === 'archived'
+                  ? `Archive "${article.title}"`
+                  : `Move "${article.title}" to Draft`
+            }
+            description={
+              statusAction === 'published'
+                ? 'This article will become visible immediately on /help (unless audience is admin).'
+                : 'This article will no longer appear on the public /help center.'
+            }
+            confirmLabel={
+              statusAction === 'published'
+                ? 'Publish'
+                : statusAction === 'archived'
+                  ? 'Archive'
+                  : 'Move to Draft'
+            }
+            messageLabel="Audit Reason"
+            messagePlaceholder="Record why you are changing this article's status…"
+            messageRequired
+            onSubmit={submitStatusChange}
+            onClose={() => setStatusAction(null)}
+          />
+        )}
       </div>
     </AppShell>
   );

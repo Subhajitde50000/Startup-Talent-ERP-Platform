@@ -4540,6 +4540,26 @@ STEP15H_ARTICLES = [
      "Download or delete your data, and change your consent choices.",
      "You can ask for a copy of your data or ask us to delete your account from Settings. You can "
      "also withdraw optional consents at any time; this does not affect your account."),
+    ("startup-workspace-setup", "Setting up your startup workspace & readiness", "getting-started", "startup", "published",
+     "Complete your startup profile, invite team members, and track stage readiness.",
+     "Open Startup Profile to add your company details, pitch summary, and stage. Use Team to invite "
+     "co-founders or members, and Readiness to submit evidence for mentor and admin sign-off."),
+    ("startup-data-room-sharing", "Sharing your data room with investors", "data-room", "startup", "published",
+     "Organize folders, set NDA requirements, and approve investor access requests.",
+     "Upload pitch decks and financials under Documents. When an investor requests access, review "
+     "their firm details and approve or revoke access at any time."),
+    ("mentor-sessions-and-availability", "Managing mentor availability & sessions", "mentorship", "mentor", "published",
+     "Set your weekly slots, accept requests, and record session deliverables.",
+     "Update your expertise, cadence, and availability in Mentor Profile. Once you accept a startup "
+     "request, schedule sessions and log action items directly in the workspace."),
+    ("investor-dealflow-and-diligence", "Discovering startups & requesting data rooms", "investing", "investor", "published",
+     "Filter startups by stage, save searches, and request NDA-protected data rooms.",
+     "Use Discover Startups to filter by sector and readiness. Shortlist promising teams and send "
+     "intro or data room access requests directly from their profile."),
+    ("employer-hiring-pipeline", "Posting roles & managing your hiring pipeline", "hiring", "employer", "published",
+     "Publish jobs, review applicants with scorecards, and send offers.",
+     "Create a job under Hiring, configure screening questions, and move candidates through stages. "
+     "Use structured scorecards to compare finalists before issuing an offer."),
 ]
 
 # (number, subject, requester, role, channel, category key, priority, status,
@@ -4592,6 +4612,7 @@ async def seed_step15h(db) -> tuple[int, int]:
     """Idempotent: articles only while ``help_articles`` is empty, tickets only
     while no ``TCK-2026-D…`` demo ticket exists. Also makes sure the support
     categories exist (same vocabulary as the bootstrap script)."""
+    from app.models.admin import AdminMember
     from app.models.support import (
         HelpArticle,
         SupportTicket,
@@ -4609,6 +4630,15 @@ async def seed_step15h(db) -> tuple[int, int]:
             await db.execute(select(User).where(User.primary_email == email))
         ).scalar_one_or_none()
 
+    async def admin_by(email: str) -> User | None:
+        return (
+            await db.execute(
+                select(User)
+                .join(AdminMember, AdminMember.user_id == User.id)
+                .where(User.primary_email == email)
+            )
+        ).scalar_one_or_none()
+
     existing = set((await db.execute(select(SupportTicketCategory.key))).scalars())
     for key, label in DEFAULT_CATEGORIES:
         if key not in existing:
@@ -4618,7 +4648,7 @@ async def seed_step15h(db) -> tuple[int, int]:
 
     articles_added = tickets_added = 0
     if not (await db.execute(select(HelpArticle.id).limit(1))).first():
-        editor = await user_by("admin-manager@forma.dev")
+        editor = await admin_by("admin-manager@forma.dev")
         for i, (slug, title, topic, audience, status, summary, body) in enumerate(STEP15H_ARTICLES):
             stamp = now - timedelta(days=i + 1)
             db.add(HelpArticle(
@@ -4637,7 +4667,7 @@ async def seed_step15h(db) -> tuple[int, int]:
             if user is None:
                 continue
             created = now - timedelta(hours=hours)
-            staff = await user_by(assignee) if assignee else None
+            staff = await admin_by(assignee) if assignee else None
             ticket = SupportTicket(
                 ticket_number=number, requester_id=user.id, requester_role=role, channel=channel,
                 subject=subject, category_id=categories.get(category), priority=priority,

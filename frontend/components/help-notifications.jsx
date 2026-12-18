@@ -42,6 +42,8 @@ const STATUS_CLASS = {
   closed: 'bg-slate-100 text-slate-600',
 };
 
+const PUBLIC_AUDIENCE_ROLES = new Set(['startup', 'mentor', 'investor', 'employer', 'jobseeker']);
+
 const ROLE_LABELS = {
   startup: 'Startup',
   mentor: 'Mentor',
@@ -191,7 +193,16 @@ export function HelpPage({ page = 'help', view = 'articles', ticketId }) {
           <LoadingBlock label="Checking your session" />
         ) : (
           <>
-            {view === 'articles' && <Articles userRole={user?.primary_role || null} />}
+            {view === 'articles' && (
+              <Articles
+                userRole={
+                  user?.primary_role && PUBLIC_AUDIENCE_ROLES.has(user.primary_role)
+                    ? user.primary_role
+                    : null
+                }
+                authLoading={authLoading}
+              />
+            )}
             {view === 'tickets' && <MyTickets />}
             {view === 'new' && <NewTicketPage userRole={user?.primary_role || null} />}
             {view === 'ticket' && <TicketThread ticketId={ticketId} />}
@@ -202,7 +213,7 @@ export function HelpPage({ page = 'help', view = 'articles', ticketId }) {
   );
 }
 
-function Articles({ userRole }) {
+function Articles({ userRole, authLoading }) {
   const [queryInput, setQueryInput] = useState('');
   const [query, setQuery] = useState('');
   const [selectedTopic, setSelectedTopic] = useState('');
@@ -220,6 +231,7 @@ function Articles({ userRole }) {
   }, [queryInput]);
 
   useEffect(() => {
+    if (authLoading) return undefined;
     const controller = new AbortController();
     setError('');
     const audience = !allRoles && userRole ? userRole : undefined;
@@ -238,7 +250,7 @@ function Articles({ userRole }) {
         if (err?.name !== 'AbortError') setError(err?.message || 'Could not load the help articles.');
       });
     return () => controller.abort();
-  }, [allRoles, query, reloadKey, selectedTopic, userRole]);
+  }, [allRoles, authLoading, query, reloadKey, selectedTopic, userRole]);
 
   useEffect(() => {
     if (!openSlug) return undefined;
