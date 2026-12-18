@@ -2,6 +2,7 @@
 
 import React from 'react';
 import '@/styles/forma.css';
+import { Icon } from './Icon';
 
 export interface AvatarProps {
   name?: string;
@@ -11,9 +12,9 @@ export interface AvatarProps {
 }
 
 function getInitials(name?: string): string {
-  if (!name) return '?';
+  if (!name) return '';
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '?';
+  if (parts.length === 0) return '';
   return parts
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() ?? '')
@@ -22,6 +23,7 @@ function getInitials(name?: string): string {
 
 export function Avatar({ name, src, size = 38, className = '' }: AvatarProps) {
   const fontSize = Math.max(12, Math.round(size * 0.34));
+  const initials = getInitials(name);
   return (
     <span
       className={`fm-avatar ${className}`.trim()}
@@ -31,8 +33,10 @@ export function Avatar({ name, src, size = 38, className = '' }: AvatarProps) {
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt={name || 'User avatar'} width={size} height={size} />
+      ) : initials ? (
+        initials
       ) : (
-        getInitials(name)
+        <Icon name="users" size={Math.max(14, Math.round(size * 0.46))} />
       )}
     </span>
   );

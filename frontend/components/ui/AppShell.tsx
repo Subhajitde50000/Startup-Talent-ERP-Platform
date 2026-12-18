@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import '@/styles/forma.css';
 import { formaFontClassName } from '@/lib/fonts';
+import { useAdminAuth, useAuth } from '@/lib/auth-context';
 import type { IconName } from '@/lib/icons';
 import { Icon } from './Icon';
 import { Avatar } from './Avatar';
@@ -168,6 +169,31 @@ export function AppShell({
 }: AppShellProps) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { user } = useAuth() as unknown as {
+    user?: {
+      display_name?: string | null;
+      full_name?: string | null;
+      name?: string | null;
+      avatar_url?: string | null;
+    } | null;
+  };
+  const adminAuth = useAdminAuth() as unknown as {
+    admin?: {
+      display_name?: string | null;
+      avatar_url?: string | null;
+    } | null;
+  } | null;
+
+  const resolvedName =
+    userName ||
+    (role === 'admin'
+      ? adminAuth?.admin?.display_name
+      : user?.display_name || user?.full_name || user?.name) ||
+    undefined;
+  const resolvedAvatarUrl =
+    userAvatarUrl !== undefined
+      ? userAvatarUrl
+      : (role === 'admin' ? adminAuth?.admin?.avatar_url : user?.avatar_url) ?? null;
 
   const navItems = ROLE_NAV_ITEMS[role];
   const settingsHref = ROLE_SETTINGS_HREF[role];
@@ -234,9 +260,14 @@ export function AppShell({
                 <Icon name="help" size={20} />
               </Link>
             </Tooltip>
-            <Tooltip content={userName || 'Profile'} side="right">
-              <Link href={profileHref} aria-label={userName ? `${userName} profile` : 'Profile'}>
-                <Avatar name={userName} src={userAvatarUrl} size={38} />
+            <Tooltip content={resolvedName || 'Profile'} side="right">
+              <Link
+                href={profileHref}
+                className="fm-rail__item"
+                aria-label={resolvedName ? `${resolvedName} profile` : 'Profile'}
+                aria-current={pathname?.startsWith(profileHref) ? 'page' : undefined}
+              >
+                <Avatar name={resolvedName} src={resolvedAvatarUrl} size={38} />
               </Link>
             </Tooltip>
           </div>
@@ -318,6 +349,14 @@ export function AppShell({
             >
               <Icon name="help" size={18} />
               <span>Help</span>
+            </Link>
+            <Link
+              href={profileHref}
+              onClick={() => setMobileMenuOpen(false)}
+              style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 44, padding: '0 12px' }}
+            >
+              <Avatar name={resolvedName} src={resolvedAvatarUrl} size={24} />
+              <span>{resolvedName || 'Profile'}</span>
             </Link>
           </div>
         </Drawer>
