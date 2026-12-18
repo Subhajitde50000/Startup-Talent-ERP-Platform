@@ -250,6 +250,8 @@ export type AdminTicketDetail = components["schemas"]["AdminTicketDetail"];
 export type AdminTicketMessage = components["schemas"]["AdminTicketMessage"];
 export type StaffTicketMessage = components["schemas"]["StaffTicketMessage"];
 export type TicketUpdate = components["schemas"]["TicketUpdate"];
+export type TicketAttachmentRead = components["schemas"]["TicketAttachmentRead"];
+export type TicketAttachmentDownloadRead = components["schemas"]["TicketAttachmentDownloadRead"];
 // Step 15i: data-rights and authority requests, consent notices and decisions.
 export type DataRequestType = components["schemas"]["DataRequestType"];
 export type DataRequestStatus = components["schemas"]["DataRequestStatus"];
@@ -761,6 +763,7 @@ export interface AdminTicketQuery {
   open_only?: boolean;
   priority?: TicketPriority;
   category_id?: string;
+  role?: components["schemas"]["UserRole"];
   sla?: TicketSlaState;
   assigned?: "me" | "unassigned";
   requester_id?: string;
@@ -1497,7 +1500,7 @@ export type FileDownloadRead = components["schemas"]["FileDownloadRead"];
 export const FILE_ACCEPT: Record<FileKind, string> = {
   logo: ".png,.jpg,.jpeg,.webp", image: ".png,.jpg,.jpeg,.webp",
   resume: ".pdf,.docx", pitch_deck: ".pdf,.pptx", financial_model: ".pdf,.xlsx,.csv",
-  legal: ".pdf,.docx", document: ".pdf,.docx,.txt", other: ".pdf,.docx,.txt",
+  legal: ".pdf,.docx", document: ".pdf,.docx,.txt", support_attachment: ".png,.jpg,.jpeg,.webp,.pdf,.txt,.csv,.docx", other: ".pdf,.docx,.txt",
 };
 const FILE_MIME: Record<string, string> = {
   png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp",
@@ -1990,7 +1993,7 @@ export function browserStorageUrl(value: string): string {
 async function uploadPrivateFile(path: string, kind: FileKind, file: File, signal?: AbortSignal): Promise<FileRead> {
   const extension = file.name.split(".").pop()?.toLowerCase() || "";
   const mime = FILE_MIME[extension];
-  const maxMiB = kind === "image" || kind === "logo" ? 5 : kind === "resume" ? 10 : 25;
+  const maxMiB = kind === "image" || kind === "logo" ? 5 : kind === "resume" || kind === "support_attachment" ? 10 : 25;
   if (!mime || !FILE_ACCEPT[kind].split(",").includes(`.${extension}`) || file.size <= 0 || file.size > maxMiB * 1024 * 1024) {
     throw new ApiError(422, { code: "VALIDATION_ERROR", message: `Choose a supported ${kind.replaceAll("_", " ")} file (maximum ${maxMiB} MiB).`, details: [{ loc: ["body", "file_name"], msg: `Supported: ${FILE_ACCEPT[kind]}; maximum ${maxMiB} MiB.` }] });
   }
@@ -2635,6 +2638,20 @@ export const api = {
     list: (query: MyTicketQuery = {}, signal?: AbortSignal) =>
       apiRequest<MyTicketPage>("/support/tickets", { query: { ...query }, signal }),
     get: (id: string, signal?: AbortSignal) => apiRequest<MyTicketDetail>(`/support/tickets/${id}`, { signal }),
+    poll: async (id: string, opts: { since?: string } = {}, signal?: AbortSignal): Promise<MyTicketDetail | null> => {
+      try {
+        return await apiRequest<MyTicketDetail>(`/support/tickets/${id}`, {
+          query: opts.since ? { since: opts.since } : undefined,
+          signal,
+        });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 304) return null;
+        throw err;
+      }
+    },
+    downloadAttachment: (ticketId: string, fileId: string, signal?: AbortSignal) =>
+      apiRequest<TicketAttachmentDownloadRead>(`/support/tickets/${ticketId}/attachments/${fileId}/download`, { signal })
+        .then((res) => ({ ...res, download_url: browserStorageUrl(res.download_url) })),
     create: (body: TicketCreate) => apiRequest<MyTicketDetail>("/support/tickets", { method: "POST", body }),
     reply: (id: string, body: TicketReply) =>
       apiRequest<MyTicketDetail>(`/support/tickets/${id}/messages`, { method: "POST", body }),
@@ -5603,6 +5620,10 @@ export const api = {
           method: "POST",
           body,
         }),
+
+      downloadAttachment: (ticketId: string, fileId: string, signal?: AbortSignal) =>
+        adminRequest<TicketAttachmentDownloadRead>(`/admin/support/tickets/${ticketId}/attachments/${fileId}/download`, { signal })
+          .then((res) => ({ ...res, download_url: browserStorageUrl(res.download_url) })),
     },
 
     /** Step 15h: help articles and internal runbooks (analyst+ reads; manager+ writes). */
