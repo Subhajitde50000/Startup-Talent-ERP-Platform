@@ -1,5 +1,931 @@
+'use client';
+
+import React, { Suspense, useMemo, useState } from 'react';
+import Link from 'next/link';
+import {
+  AppShell,
+  Badge,
+  Banner,
+  Button,
+  Card,
+  Drawer,
+  EmptyState,
+  FilterChips,
+  Icon,
+  PageHeader,
+  ToastProvider,
+  useToast,
+} from '@/components/ui/index';
+import { AdminManualSkeletonContent } from './loading';
+
+type ManualTab = 'catalog' | 'inventory' | 'workflows' | 'compliance' | 'glossary' | 'pdf-reader';
+
+interface ManualAction {
+  control: string;
+  description: string;
+}
+
+interface ManualPageEntry {
+  num: number;
+  name: string;
+  url: string;
+  screenshot: string;
+  purpose: string;
+  used_for: string[];
+  main_features: string[];
+  actions: ManualAction[];
+  steps: string[];
+  related_pages: string[];
+  limitations: string;
+  moduleId?: string;
+  moduleNumber?: number;
+  moduleName?: string;
+}
+
+interface ManualModule {
+  id: string;
+  number: number;
+  name: string;
+  description: string;
+  pages: ManualPageEntry[];
+}
+
+interface ManualWorkflow {
+  id: string;
+  num: number;
+  title: string;
+  objective: string;
+  involved_pages: string[];
+  steps: string[];
+}
+
+interface ManualGlossaryItem {
+  term: string;
+  definition: string;
+}
+
+function AdminManualContent() {
+  const { toast } = useToast();
+  const [activeTab, setActiveTab] = useState<ManualTab>('catalog');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedModule, setSelectedModule] = useState('all');
+  const [selectedPage, setSelectedPage] = useState<ManualPageEntry | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const allPages = useMemo<ManualPageEntry[]>(() => {
+    return MANUAL_MODULES.flatMap((m) =>
+      m.pages.map((p) => ({
+        ...p,
+        moduleId: m.id,
+        moduleNumber: m.number,
+        moduleName: m.name,
+      }))
+    );
+  }, []);
+
+  const filteredPages = useMemo(() => {
+    return allPages.filter((p) => {
+      const matchesModule = selectedModule === 'all' || p.moduleId === selectedModule;
+      if (!matchesModule) return false;
+      if (!searchQuery.trim()) return true;
+
+      const q = searchQuery.toLowerCase();
+      const matchName = p.name.toLowerCase().includes(q);
+      const matchUrl = p.url.toLowerCase().includes(q);
+      const matchPurpose = p.purpose.toLowerCase().includes(q);
+      const matchModule = (p.moduleName || '').toLowerCase().includes(q);
+      const matchTasks = p.used_for.some((t) => t.toLowerCase().includes(q));
+      const matchActions = p.actions.some(
+        (a) =>
+          a.control.toLowerCase().includes(q) || a.description.toLowerCase().includes(q)
+      );
+
+      return matchName || matchUrl || matchPurpose || matchModule || matchTasks || matchActions;
+    });
+  }, [allPages, selectedModule, searchQuery]);
+
+  const handleOpenPageDossier = (page: ManualPageEntry) => {
+    setSelectedPage(page);
+    setDrawerOpen(true);
+  };
+
+  const handleCopyLink = () => {
+    if (typeof window !== 'undefined') {
+      void navigator.clipboard?.writeText(window.location.href);
+      setCopied(true);
+      toast({ title: 'Manual link copied to clipboard' });
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
+  const tabs: Array<{ value: ManualTab; label: string; count?: number }> = [
+    { value: 'catalog', label: 'Browse Pages & Screenshots', count: allPages.length },
+    { value: 'inventory', label: 'Master Route Inventory', count: 49 },
+    { value: 'workflows', label: 'Standard SOP Workflows', count: 7 },
+    { value: 'compliance', label: 'Compliance & Legal Frameworks' },
+    { value: 'glossary', label: 'Platform Glossary & Terms', count: MANUAL_GLOSSARY.length },
+    { value: 'pdf-reader', label: 'Embedded PDF Reader' },
+  ];
+
+  return (
+    <AppShell role="admin">
+      <div className="fm-manual-page" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <PageHeader
+          breadcrumbs={[
+            { label: 'Admin', href: '/admin/dashboard' },
+            { label: 'Manual' },
+          ]}
+          title={MANUAL_METADATA.title}
+          subtitle="Complete operational reference, route inventory, compliance baselines, and SOP workflows across all 11 enterprise modules."
+          actions={
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <Button variant="ghost" onClick={handleCopyLink}>
+                <Icon name={copied ? 'done' : 'documents'} size={14} />
+                <span>{copied ? 'Copied' : 'Share'}</span>
+              </Button>
+              <a href={MANUAL_METADATA.pdfUrl} target="_blank" rel="noopener noreferrer">
+                <Button variant="light">
+                  <Icon name="openElsewhere" size={14} />
+                  <span>View PDF</span>
+                </Button>
+              </a>
+              <a href={MANUAL_METADATA.pdfUrl} download="ADMIN_USER_MANUAL.pdf">
+                <Button variant="primary">
+                  <Icon name="download" size={14} />
+                  <span>Download PDF ({MANUAL_METADATA.pdfSize})</span>
+                </Button>
+              </a>
+            </div>
+          }
+        />
+
+        {/* Hero Release Card */}
+        <Card variant="hero">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+              <Badge variant="warn">{MANUAL_METADATA.version} Enterprise Release</Badge>
+              <Badge variant="neutral">{MANUAL_METADATA.classification}</Badge>
+            </div>
+            <p style={{ margin: 0, fontSize: 13, opacity: 0.9, lineHeight: 1.55 }}>
+              Documents every accessible route, user interface control, compliance policy, and standard operating procedure across all {MANUAL_METADATA.totalModules} enterprise functional modules.
+            </p>
+            <div className="fm-row">
+              {[
+                { label: 'Total Verified Routes', val: '49 Routes', sub: '100% Active (HTTP 200)' },
+                { label: 'Functional Modules', val: '11 Modules', sub: 'Forma Design Tokens' },
+                { label: 'SOP Workflows', val: '7 SOPs', sub: 'End-to-End Execution' },
+                { label: 'Compliance Baseline', val: 'DPDP Act', sub: 'RBI Escrow & TDS Sec 194J' },
+              ].map((m) => (
+                <div key={m.label} className="fm-col-3">
+                  <div
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 12,
+                      background: 'rgba(255, 255, 255, 0.08)',
+                    }}
+                  >
+                    <div style={{ fontSize: 10, opacity: 0.75, textTransform: 'uppercase', fontWeight: 600 }}>
+                      {m.label}
+                    </div>
+                    <div style={{ fontSize: 18, fontWeight: 700, marginTop: 2 }}>{m.val}</div>
+                    <div style={{ fontSize: 11, opacity: 0.85, marginTop: 2 }}>{m.sub}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </Card>
+
+        {/* Main Tab Navigation */}
+        <div>
+          <FilterChips
+            options={tabs}
+            value={activeTab}
+            onChange={(v) => setActiveTab(v as ManualTab)}
+            ariaLabel="Admin manual sections"
+          />
+        </div>
+
+        {/* TAB 1: BROWSE PAGES & SCREENSHOTS */}
+        {activeTab === 'catalog' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <Card>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
+                <div style={{ position: 'relative', flex: 1, minWidth: 240 }}>
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search across 49 pages, URLs, buttons, or tasks (e.g. 'verification', 'payout', 'escrow')…"
+                    aria-label="Search manual pages"
+                    className="fm-input"
+                    style={{ paddingLeft: 36 }}
+                  />
+                  <span
+                    style={{
+                      position: 'absolute',
+                      left: 12,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      color: 'var(--text-muted)',
+                      pointerEvents: 'none',
+                      display: 'inline-flex',
+                    }}
+                  >
+                    <Icon name="search" size={16} />
+                  </span>
+                </div>
+
+                <select
+                  value={selectedModule}
+                  onChange={(e) => setSelectedModule(e.target.value)}
+                  aria-label="Filter pages by functional module"
+                  className="fm-input"
+                  style={{ width: 'auto', minWidth: 240 }}
+                >
+                  <option value="all">All Modules (11 Modules / 49 Pages)</option>
+                  {MANUAL_MODULES.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      Module {m.number}: {m.name} ({m.pages.length})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  marginTop: 12,
+                  fontSize: 12,
+                  color: 'var(--text-muted)',
+                }}
+              >
+                <span>
+                  Showing <strong>{filteredPages.length}</strong> of <strong>{allPages.length}</strong> administrative pages
+                  {selectedModule !== 'all' &&
+                    ` in Module ${MANUAL_MODULES.find((m) => m.id === selectedModule)?.number}`}
+                </span>
+                {(searchQuery || selectedModule !== 'all') && (
+                  <Button
+                    variant="sm"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSelectedModule('all');
+                    }}
+                  >
+                    Reset Filters
+                  </Button>
+                )}
+              </div>
+            </Card>
+
+            {filteredPages.length === 0 ? (
+              <Card>
+                <EmptyState
+                  icon="search"
+                  title="No matching pages found"
+                  description="Try adjusting your search terms or selecting 'All Modules' from the filter dropdown."
+                  actionLabel="Reset All Filters"
+                  onAction={() => {
+                    setSearchQuery('');
+                    setSelectedModule('all');
+                  }}
+                />
+              </Card>
+            ) : (
+              <div className="fm-row">
+                {filteredPages.map((page) => (
+                  <div key={page.num} className="fm-col-4">
+                    <Card style={{ height: '100%', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenPageDossier(page)}
+                        style={{
+                          position: 'relative',
+                          width: '100%',
+                          aspectRatio: '16 / 9',
+                          borderRadius: 10,
+                          overflow: 'hidden',
+                          border: '1px solid var(--border-subtle)',
+                          background: 'var(--bg-muted)',
+                          padding: 0,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={`/docs/screenshots/${page.screenshot}`}
+                          alt={page.name}
+                          loading="lazy"
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top' }}
+                        />
+                      </button>
+
+                      <div style={{ flex: 1 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 6 }}>
+                          <Badge variant="neutral">#{page.num} · M{page.moduleNumber}</Badge>
+                          <Badge variant="soft">HTTP 200</Badge>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenPageDossier(page)}
+                          style={{
+                            background: 'none',
+                            border: 0,
+                            padding: 0,
+                            textAlign: 'left',
+                            fontSize: 14,
+                            fontWeight: 700,
+                            color: 'var(--text-primary)',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {page.name}
+                        </button>
+                        <div
+                          style={{
+                            marginTop: 4,
+                            fontSize: 11,
+                            fontFamily: 'var(--font-mono, monospace)',
+                            color: 'var(--text-muted)',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                          title={page.url}
+                        >
+                          {page.url}
+                        </div>
+                        <p
+                          style={{
+                            margin: '8px 0 0',
+                            fontSize: 12,
+                            color: 'var(--text-muted)',
+                            lineHeight: 1.5,
+                          }}
+                        >
+                          {page.purpose}
+                        </p>
+                      </div>
+
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                          paddingTop: 10,
+                          borderTop: '1px solid var(--border-subtle)',
+                        }}
+                      >
+                        <Button variant="sm" onClick={() => handleOpenPageDossier(page)}>
+                          <span>Read Guide</span>
+                          <Icon name="chevronRight" size={13} />
+                        </Button>
+                        <Link href={page.url.replace(/\[.*?\]/g, 'usr_01')}>
+                          <Button variant="ghost">
+                            <span>Go to Page</span>
+                            <Icon name="openElsewhere" size={12} />
+                          </Button>
+                        </Link>
+                      </div>
+                    </Card>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 2: MASTER ROUTE INVENTORY */}
+        {activeTab === 'inventory' && (
+          <Card>
+            <h2 style={{ margin: '0 0 6px', fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
+              Complete Admin Route &amp; Page Inventory (49 Routes)
+            </h2>
+            <p style={{ margin: '0 0 14px', fontSize: 12, color: 'var(--text-muted)' }}>
+              Master census of all verified routes in the production build. Click any row or action to open the detailed page dossier or navigate directly.
+            </p>
+
+            <div className="fm-manual-desktop" style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 12 }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-muted)' }}>
+                    {['#', 'Page Name', 'Relative URL', 'Module', 'Status', 'Actions'].map((h) => (
+                      <th key={h} style={{ padding: '10px 8px', fontSize: 11, fontWeight: 700, textTransform: 'uppercase' }}>
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {allPages.map((page) => (
+                    <tr key={page.num} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                      <td style={{ padding: '10px 8px', fontFamily: 'var(--font-mono, monospace)', color: 'var(--text-muted)' }}>
+                        {page.num}
+                      </td>
+                      <td style={{ padding: '10px 8px', fontWeight: 600 }}>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenPageDossier(page)}
+                          style={{
+                            background: 'none',
+                            border: 0,
+                            padding: 0,
+                            textAlign: 'left',
+                            color: 'var(--text-primary)',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {page.name}
+                        </button>
+                      </td>
+                      <td style={{ padding: '10px 8px', fontFamily: 'var(--font-mono, monospace)', color: 'var(--text-muted)' }}>
+                        {page.url}
+                      </td>
+                      <td style={{ padding: '10px 8px' }}>
+                        <Badge variant="neutral">
+                          M{page.moduleNumber}: {page.moduleName}
+                        </Badge>
+                      </td>
+                      <td style={{ padding: '10px 8px' }}>
+                        <Badge variant="soft">100% Verified</Badge>
+                      </td>
+                      <td style={{ padding: '10px 8px', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <Button variant="sm" onClick={() => handleOpenPageDossier(page)}>
+                            Dossier
+                          </Button>
+                          <Link href={page.url.replace(/\[.*?\]/g, 'usr_01')}>
+                            <Button variant="sm">Open</Button>
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="fm-manual-mobile" style={{ display: 'none', flexDirection: 'column', gap: 10 }}>
+              {allPages.map((page) => (
+                <div
+                  key={page.num}
+                  style={{
+                    padding: 12,
+                    borderRadius: 12,
+                    background: 'var(--bg-muted)',
+                    border: '1px solid var(--border-subtle)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                    fontSize: 12,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <strong>
+                      #{page.num} {page.name}
+                    </strong>
+                    <Badge variant="soft">Verified</Badge>
+                  </div>
+                  <div style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: 11, color: 'var(--text-muted)' }}>
+                    {page.url}
+                  </div>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <Button variant="sm" onClick={() => handleOpenPageDossier(page)}>
+                      Dossier
+                    </Button>
+                    <Link href={page.url.replace(/\[.*?\]/g, 'usr_01')}>
+                      <Button variant="sm">Open</Button>
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
+
+        {/* TAB 3: STANDARD SOP WORKFLOWS */}
+        {activeTab === 'workflows' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {MANUAL_WORKFLOWS.map((wf) => (
+              <Card key={wf.id}>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'flex-start',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    paddingBottom: 12,
+                    marginBottom: 12,
+                    borderBottom: '1px solid var(--border-subtle)',
+                  }}
+                >
+                  <div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                      <Badge variant="neutral">SOP #{wf.num}</Badge>
+                      <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
+                        {wf.title}
+                      </h2>
+                    </div>
+                    <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>{wf.objective}</p>
+                  </div>
+
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {wf.involved_pages.map((path) => (
+                      <Link key={path} href={path.replace(/\[.*?\]/g, 'usr_01')}>
+                        <Button variant="sm">
+                          <span>{path}</span>
+                          <Icon name="openElsewhere" size={11} />
+                        </Button>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {wf.steps.map((step, idx) => (
+                    <div
+                      key={idx}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: 10,
+                        fontSize: 12,
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      <Badge variant="neutral">{idx + 1}</Badge>
+                      <span style={{ lineHeight: 1.5 }}>{step.replace(/^Step \d+:\s*/, '')}</span>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            ))}
+          </div>
+        )}
+
+        {/* TAB 4: COMPLIANCE & LEGAL FRAMEWORKS */}
+        {activeTab === 'compliance' && (
+          <div className="fm-row">
+            {[
+              {
+                title: '1. DPDP Act 2023 (Digital Personal Data Protection)',
+                bullets: [
+                  ['Mandatory 30-Day SLA:', 'Dedicated countdown timers and alert badges on /admin/data-requests to guarantee responses within the statutory window.'],
+                  ['Cryptographic Erasure:', 'Automated SHA-256 anonymization of candidate profiles, resumes, and communications while isolating exempt tax ledgers.'],
+                  ['Consent Logging:', 'Timestamped records of user opt-ins, terms acceptances, and verifiable withdrawal receipts.'],
+                ],
+              },
+              {
+                title: '2. RBI Payout & Escrow Guidelines',
+                bullets: [
+                  ['Nodal Escrow Segregation:', 'Milestone contract funds are securely sequestered in commercial bank escrow accounts prior to work delivery.'],
+                  ['Penny-Drop Banking Validation:', 'Pre-disbursement automated verification checks destination IFSC and beneficiary names.'],
+                  ['Dual-Authorization Threshold:', 'Payout batches exceeding INR 10,00,000 mandate dual-administrator sign-off.'],
+                ],
+              },
+              {
+                title: '3. Statutory TDS Withholding (Sections 194J & 206AA)',
+                bullets: [
+                  ['Section 194J Withholding:', 'Automated 10% statutory tax deduction computed on every talent invoice payout.'],
+                  ['Section 206AA Higher Rate:', 'Accounts lacking a verified PAN card are automatically withheld at the maximum 20% rate.'],
+                  ['CA Filing Ready:', 'Itemized bank manifests and Form 26Q export archives ready for chartered accountant submission.'],
+                ],
+              },
+              {
+                title: '4. Tamper-Evident Administrative Audit Logging',
+                bullets: [
+                  ['Append-Only SHA-256 Ledger:', 'All administrative verifications, user suspensions, and flag adjustments are immutable.'],
+                  ['Before-and-After JSON Diffs:', 'Granular field-level state delta tracking viewable on /admin/audit.'],
+                  ['Role Segregation:', 'Even Super Administrators cannot delete or retroactively alter audit records.'],
+                ],
+              },
+            ].map((section) => (
+              <div key={section.title} className="fm-col-6">
+                <Card style={{ height: '100%' }}>
+                  <h2 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>
+                    {section.title}
+                  </h2>
+                  <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {section.bullets.map(([head, text]) => (
+                      <li key={head} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 12, color: 'var(--text-muted)' }}>
+                        <Icon name="done" size={14} />
+                        <span>
+                          <strong style={{ color: 'var(--text-primary)' }}>{head}</strong> {text}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* TAB 5: GLOSSARY & TROUBLESHOOTING */}
+        {activeTab === 'glossary' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <Card>
+              <h2 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
+                Operational Troubleshooting Matrix
+              </h2>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 12 }}>
+                  <thead>
+                    <tr style={{ borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-muted)' }}>
+                      <th style={{ padding: '10px 8px' }}>Incident Scenario</th>
+                      <th style={{ padding: '10px 8px' }}>Probable Root Cause</th>
+                      <th style={{ padding: '10px 8px' }}>Immediate Action</th>
+                      <th style={{ padding: '10px 8px' }}>Permanent Resolution</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[
+                      [
+                        'Session Invalidation Loop',
+                        'Expired admin JWT token or client clock skew',
+                        'Clear browser storage; check NTP clock at /admin/system',
+                        'Super Admin resets user session in /admin/staff',
+                      ],
+                      [
+                        'DPIIT Document OCR Failure',
+                        'Low scan resolution (<150 DPI) or distorted angles',
+                        "Click 'Request Correction' in /admin/verifications/[id]",
+                        'Founder uploads native uncompressed PDF from Startup India',
+                      ],
+                      [
+                        'Failed Third-Party Webhook',
+                        'Partner ATS endpoint timeout (>5000ms) or HTTP 500',
+                        'Inspect payload response code at /admin/events',
+                        "Click 'Retry Failed Event' once partner server recovers",
+                      ],
+                      [
+                        'Rejected Bank Payout Line',
+                        'IFSC code changed or invalid beneficiary name',
+                        'Exclude item from batch at /admin/payouts/batches/[id]',
+                        'Place payee hold; notify user to update bank credentials',
+                      ],
+                    ].map(([scenario, cause, immediate, perm]) => (
+                      <tr key={scenario} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                        <td style={{ padding: '10px 8px', fontWeight: 700, color: 'var(--text-primary)' }}>{scenario}</td>
+                        <td style={{ padding: '10px 8px', color: 'var(--text-muted)' }}>{cause}</td>
+                        <td style={{ padding: '10px 8px', color: 'var(--text-primary)' }}>{immediate}</td>
+                        <td style={{ padding: '10px 8px', color: '#286749', fontWeight: 500 }}>{perm}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+
+            <Card>
+              <h2 style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
+                Platform Domain Glossary ({MANUAL_GLOSSARY.length} Terms Defined)
+              </h2>
+              <div className="fm-row">
+                {MANUAL_GLOSSARY.map((g) => (
+                  <div key={g.term} className="fm-col-6">
+                    <div
+                      style={{
+                        padding: 12,
+                        borderRadius: 12,
+                        background: 'var(--bg-muted)',
+                        border: '1px solid var(--border-subtle)',
+                        height: '100%',
+                      }}
+                    >
+                      <h3 style={{ margin: 0, fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
+                        {g.term}
+                      </h3>
+                      <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                        {g.definition}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </div>
+        )}
+
+        {/* TAB 6: EMBEDDED PDF READER */}
+        {activeTab === 'pdf-reader' && (
+          <Card>
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                marginBottom: 14,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <strong style={{ fontSize: 14, color: 'var(--text-primary)' }}>ADMIN_USER_MANUAL.pdf</strong>
+                <Badge variant="neutral">{MANUAL_METADATA.pdfSize}</Badge>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <a href={MANUAL_METADATA.pdfUrl} target="_blank" rel="noopener noreferrer">
+                  <Button variant="light">
+                    <Icon name="openElsewhere" size={14} />
+                    <span>Open in New Window</span>
+                  </Button>
+                </a>
+                <a href={MANUAL_METADATA.pdfUrl} download="ADMIN_USER_MANUAL.pdf">
+                  <Button variant="primary">
+                    <Icon name="download" size={14} />
+                    <span>Download PDF</span>
+                  </Button>
+                </a>
+              </div>
+            </div>
+
+            <div
+              style={{
+                borderRadius: 12,
+                border: '1px solid var(--border-subtle)',
+                overflow: 'hidden',
+                background: 'var(--bg-muted)',
+              }}
+            >
+              <iframe
+                src={`${MANUAL_METADATA.pdfUrl}#toolbar=1`}
+                title="Admin User Manual PDF"
+                style={{ width: '100%', height: 750, border: 0 }}
+              />
+            </div>
+          </Card>
+        )}
+      </div>
+
+      {/* Page Dossier Drawer */}
+      <Drawer
+        open={drawerOpen}
+        onOpenChange={setDrawerOpen}
+        title={selectedPage ? `${selectedPage.num}. ${selectedPage.name}` : 'Page Dossier'}
+        description={
+          selectedPage
+            ? `Module ${selectedPage.moduleNumber}: ${selectedPage.moduleName}`
+            : undefined
+        }
+        footer={
+          selectedPage ? (
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, width: '100%' }}>
+              <Link href={selectedPage.url.replace(/\[.*?\]/g, 'usr_01')}>
+                <Button variant="primary">
+                  <span>Open Route in Admin Portal</span>
+                  <Icon name="openElsewhere" size={14} />
+                </Button>
+              </Link>
+              <Button variant="ghost" onClick={() => setDrawerOpen(false)}>
+                Close
+              </Button>
+            </div>
+          ) : undefined
+        }
+      >
+        {selectedPage && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, fontSize: 12 }}>
+            <div
+              style={{
+                padding: 12,
+                borderRadius: 12,
+                background: 'var(--bg-muted)',
+                border: '1px solid var(--border-subtle)',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <Badge variant="soft">Active (HTTP 200)</Badge>
+                <span style={{ fontFamily: 'var(--font-mono, monospace)', color: 'var(--text-muted)' }}>
+                  {selectedPage.url}
+                </span>
+              </div>
+              <p style={{ margin: 0, color: 'var(--text-primary)', lineHeight: 1.5 }}>{selectedPage.purpose}</p>
+            </div>
+
+            <div
+              style={{
+                borderRadius: 10,
+                border: '1px solid var(--border-subtle)',
+                overflow: 'hidden',
+              }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={`/docs/screenshots/${selectedPage.screenshot}`}
+                alt={selectedPage.name}
+                style={{ width: '100%', maxHeight: 220, objectFit: 'cover', objectPosition: 'top' }}
+              />
+            </div>
+
+            <div>
+              <strong style={{ display: 'block', marginBottom: 6 }}>Primary Administrative Tasks</strong>
+              <ul style={{ margin: 0, paddingLeft: 18, color: 'var(--text-muted)', lineHeight: 1.6 }}>
+                {selectedPage.used_for.map((task, i) => (
+                  <li key={i}>{task}</li>
+                ))}
+              </ul>
+            </div>
+
+            <div>
+              <strong style={{ display: 'block', marginBottom: 6 }}>Key Components &amp; Data Points</strong>
+              <ul style={{ margin: 0, paddingLeft: 18, color: 'var(--text-muted)', lineHeight: 1.6 }}>
+                {selectedPage.main_features.map((feat, i) => (
+                  <li key={i}>{feat}</li>
+                ))}
+              </ul>
+            </div>
+
+            <div>
+              <strong style={{ display: 'block', marginBottom: 6 }}>Available Actions &amp; UI Controls</strong>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {selectedPage.actions.map((act, i) => (
+                  <div
+                    key={i}
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      background: 'var(--bg-muted)',
+                      border: '1px solid var(--border-subtle)',
+                    }}
+                  >
+                    <strong style={{ color: 'var(--text-primary)' }}>{act.control}</strong>
+                    <div style={{ color: 'var(--text-muted)', marginTop: 2 }}>{act.description}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <strong style={{ display: 'block', marginBottom: 6 }}>Standard Operational Steps</strong>
+              <div
+                style={{
+                  padding: 12,
+                  borderRadius: 10,
+                  background: 'var(--bg-muted)',
+                  border: '1px solid var(--border-subtle)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 4,
+                }}
+              >
+                {selectedPage.steps.map((step, i) => (
+                  <div key={i}>{step}</div>
+                ))}
+              </div>
+            </div>
+
+            <Banner>{selectedPage.limitations}</Banner>
+
+            <div>
+              <strong style={{ display: 'block', marginBottom: 6 }}>Related Pages</strong>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {selectedPage.related_pages.map((path) => (
+                  <Link key={path} href={path.replace(/\[.*?\]/g, 'usr_01')}>
+                    <Button variant="sm">{path}</Button>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </Drawer>
+
+      <style jsx>{`
+        @media (max-width: 767px) {
+          .fm-manual-desktop {
+            display: none !important;
+          }
+          .fm-manual-mobile {
+            display: flex !important;
+          }
+        }
+      `}</style>
+    </AppShell>
+  );
+}
+
+export default function AdminManualPage() {
+  return (
+    <ToastProvider>
+      <Suspense fallback={<AdminManualSkeletonContent />}>
+        <AdminManualContent />
+      </Suspense>
+    </ToastProvider>
+  );
+}
+
 // Generated Manual Data for /admin/manual
-export const MANUAL_METADATA = {
+const MANUAL_METADATA = {
   title: 'Admin Portal Operational User Manual & Master Route Inventory',
   subtitle: 'Complete Operational Reference, Route Inventory, and System Administration Guide',
   version: 'v4.2.0-PROD',
@@ -13,7 +939,7 @@ export const MANUAL_METADATA = {
   author: 'Enterprise Technical Writing & QA Engineering Team',
 };
 
-export const MANUAL_MODULES = [
+const MANUAL_MODULES: ManualModule[] = [
   {
     "id": "module-1",
     "number": 1,
@@ -2578,7 +3504,7 @@ export const MANUAL_MODULES = [
   }
 ];
 
-export const MANUAL_WORKFLOWS = [
+const MANUAL_WORKFLOWS: ManualWorkflow[] = [
   {
     "id": "wf-1",
     "num": 1,
@@ -2728,7 +3654,7 @@ export const MANUAL_WORKFLOWS = [
   }
 ];
 
-export const MANUAL_GLOSSARY = [
+const MANUAL_GLOSSARY: ManualGlossaryItem[] = [
   {
     "term": "DPIIT",
     "definition": "Department for Promotion of Industry and Internal Trade (Ministry of Commerce and Industry, Government of India). The nodal government body responsible for official recognition of Indian startups."
@@ -2810,3 +3736,4 @@ export const MANUAL_GLOSSARY = [
     "definition": "The platform's proprietary luxury-technical design language characterized by slate navy (#0F1B2D), warm alabaster (#FAF8F4), antique brass (#B8955A), high information density, and refined micro-interactions."
   }
 ];
+
