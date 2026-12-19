@@ -59,27 +59,27 @@ const REVENUE_RANGES = [
 ];
 
 // Onboarding stage ids <-> startup_profiles.stage (Step 5a D1).
-const TO_API_STAGE = { 'early-revenue': 'early_revenue', scaling: 'growth' };
-const FROM_API_STAGE = { early_revenue: 'early-revenue', growth: 'scaling' };
+const TO_API_STAGE: Record<string, string> = { 'early-revenue': 'early_revenue', scaling: 'growth' };
+const FROM_API_STAGE: Record<string, string> = { early_revenue: 'early-revenue', growth: 'scaling' };
 const ONBOARDING_STAGE_IDS = ['idea', 'prototype', 'early-revenue', 'scaling'];
 
 export default function StartupOnboarding() {
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser } = useAuth() as any;
   const [step, setStep] = useState(() => initialStepFor(user, STEPS));
   const [showCelebration, setShowCelebration] = useState(false);
   const [saving, setSaving] = useState(false);
   const [ready, setReady] = useState(false);
   const [saveError, setSaveError] = useState('');
-  const [uploadOrg, setUploadOrg] = useState(null);
-  const [deckFileId, setDeckFileId] = useState(undefined);
-  const [deckFile, setDeckFile] = useState(null);
+  const [uploadOrg, setUploadOrg] = useState<any>(null);
+  const [deckFileId, setDeckFileId] = useState<string | null | undefined>(undefined);
+  const [deckFile, setDeckFile] = useState<any>(null);
   const [deckError, setDeckError] = useState('');
   const [fileBusy, setFileBusy] = useState(false);
   const [isInvitedMember, setIsInvitedMember] = useState(false);
   const [invitedOrgName, setInvitedOrgName] = useState('');
 
   // Form State
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<any>({
     startupName: '',
     tagline: '',
     legalEntity: 'Private Limited (Pvt Ltd)',
@@ -117,7 +117,7 @@ export default function StartupOnboarding() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      let server = null;
+      let server: Record<string, any> | null = null;
       try {
         const orgs = await api.organizations.mine();
         const startup = orgs.find((o) => o.type === 'startup');
@@ -160,7 +160,7 @@ export default function StartupOnboarding() {
         const saved = localStorage.getItem('forma_onboarding_startup');
         if (saved) draft = JSON.parse(saved);
       } catch {}
-      setFormData((prev) => {
+      setFormData((prev: any) => {
         const clean = server
           ? Object.fromEntries(Object.entries(server).filter(([, v]) => v !== '' && v != null))
           : {};
@@ -195,7 +195,7 @@ export default function StartupOnboarding() {
       }
       const profile = await api.startupProfile.get(startup.id);
       setUploadOrg(startup); setDeckFileId(profile.pitch_deck_file_id);
-    } catch (error) {
+    } catch (error: any) {
       setDeckError(Object.values(fileFieldErrors(error)).join(' ') || error.message || 'Could not save the startup for uploading.');
     } finally { setFileBusy(false); }
   };
@@ -207,26 +207,26 @@ export default function StartupOnboarding() {
     } catch {}
   }, [formData]);
 
-  const handleChange = (field, value) => {
-    setFormData((prev) => ({ ...prev, [field]: value }));
+  const handleChange = (field: string, value: any) => {
+    setFormData((prev: any) => ({ ...prev, [field]: value }));
   };
 
-  const toggleGoal = (goal) => {
-    setFormData((prev) => {
+  const toggleGoal = (goal: string) => {
+    setFormData((prev: any) => {
       const exists = prev.goals.includes(goal);
       return {
         ...prev,
-        goals: exists ? prev.goals.filter((g) => g !== goal) : [...prev.goals, goal],
+        goals: exists ? prev.goals.filter((g: string) => g !== goal) : [...prev.goals, goal],
       };
     });
   };
 
-  const handleNext = async (e) => {
+  const handleNext = async (e: React.FormEvent) => {
     e.preventDefault();
     if (fileBusy || saving) return;
     setSaveError('');
     if (step < STEPS.length && !isInvitedMember) {
-      setStep((prev) => prev + 1);
+      setStep((prev: number) => prev + 1);
       saveOnboardingStep(STEPS[step].id);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
@@ -239,7 +239,7 @@ export default function StartupOnboarding() {
           const orgs = await api.organizations.mine();
           let startup = orgs.find((o) => o.type === 'startup') || null;
           if (startup) {
-            const orgPatch = {};
+            const orgPatch: Record<string, any> = {};
             if (formData.startupName.trim()) orgPatch.name = formData.startupName.trim();
             orgPatch.website = formData.website.trim() || null;
             startup = await api.organizations.update(startup.id, orgPatch);
@@ -257,7 +257,7 @@ export default function StartupOnboarding() {
           await api.startupProfile.update(startup.id, {
             tagline: formData.tagline.trim() || null,
             sector: formData.sector || null,
-            stage: TO_API_STAGE[formData.stage] || 'prototype',
+            stage: (TO_API_STAGE[formData.stage] || 'prototype') as any,
             problem: formData.problemStatement.trim() || null,
             market: formData.targetMarket || null,
             business_model: formData.revenueModel || null,
@@ -302,7 +302,7 @@ export default function StartupOnboarding() {
   const handleBack = () => {
     if (isInvitedMember) return;
     if (step > 1) {
-      setStep((prev) => prev - 1);
+      setStep((prev: number) => prev - 1);
       saveOnboardingStep(STEPS[step - 2].id);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -651,12 +651,12 @@ export default function StartupOnboarding() {
                       <span className="break-all">Selected private deck: {deckFile.file_name}</span>
                       <button type="button" disabled={fileBusy} className="ml-2 underline disabled:opacity-50" onClick={async () => {
                         try { const link = await api.files.download(deckFile.id); window.location.assign(link.url); }
-                        catch (error) { setDeckError(error.message || 'Could not download the deck.'); }
+                        catch (error: any) { setDeckError(error.message || 'Could not download the deck.'); }
                       }}>Download</button>
                       {uploadOrg && ['owner', 'admin', 'member'].includes(uploadOrg.my_role) && <button type="button" disabled={fileBusy} className="ml-2 underline disabled:opacity-50" onClick={async () => {
                         setFileBusy(true); setDeckError('');
                         try { await api.startupProfile.update(uploadOrg.id, {pitch_deck_file_id: null}); setDeckFileId(null); setDeckFile(null); }
-                        catch (error) { setDeckError(Object.values(fileFieldErrors(error)).join(' ') || error.message || 'Could not unselect the deck.'); }
+                        catch (error: any) { setDeckError(Object.values(fileFieldErrors(error)).join(' ') || error.message || 'Could not unselect the deck.'); }
                         finally { setFileBusy(false); }
                       }}>Unselect deck</button>}
                     </div>}

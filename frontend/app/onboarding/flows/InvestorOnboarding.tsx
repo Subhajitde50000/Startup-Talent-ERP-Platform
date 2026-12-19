@@ -58,7 +58,7 @@ const STAGE_TO_API = {
   'Series B+': 'mature',
 };
 
-const INVESTOR_TYPE_TO_API = {
+const INVESTOR_TYPE_TO_API: Record<string, any> = {
   'Venture Capital Firm (VC)': 'fund',
   'Angel Investor / High Net Worth': 'angel',
   'Family Office': 'fund',
@@ -66,7 +66,7 @@ const INVESTOR_TYPE_TO_API = {
   'Angel Syndicate / Micro-Fund': 'angel_group',
 };
 
-const CHECK_SIZE_TO_BOUNDS = {
+const CHECK_SIZE_TO_BOUNDS: Record<string, [string, string | null]> = {
   '₹10 Lakhs – ₹30 Lakhs ($15k – $35k Angel)': ['1000000', '3000000'],
   '₹30 Lakhs – ₹1.5 Crores ($35k – $180k Pre-Seed)': ['3000000', '15000000'],
   '₹1.5 Crores – ₹5 Crores ($180k – $600k Seed)': ['15000000', '50000000'],
@@ -75,13 +75,13 @@ const CHECK_SIZE_TO_BOUNDS = {
 };
 
 export default function InvestorOnboarding() {
-  const { user, refreshUser } = useAuth();
-  const [step, setStep] = useState(() => initialStepFor(user, STEPS));
+  const { user, refreshUser } = useAuth() as any;
+  const [step, setStep] = useState<number>(() => initialStepFor(user, STEPS));
   const [showCelebration, setShowCelebration] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
 
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<any>({
     investorName: '',
     investorType: 'Venture Capital Firm (VC)',
     firmName: '',
@@ -105,13 +105,13 @@ export default function InvestorOnboarding() {
   useEffect(() => {
     try {
       const saved = localStorage.getItem('forma_onboarding_investor');
-      if (saved) setFormData((prev) => ({ ...prev, ...JSON.parse(saved) }));
+      if (saved) setFormData((prev: any) => ({ ...prev, ...JSON.parse(saved) }));
     } catch {}
   }, []);
 
   useEffect(() => {
     if (!user) return;
-    setFormData((prev) => ({
+    setFormData((prev: any) => ({
       ...prev,
       investorName: prev.investorName || user.display_name || '',
     }));
@@ -124,7 +124,7 @@ export default function InvestorOnboarding() {
         const orgs = await api.organizations.mine();
         const firm = orgs.find((o) => o.type === 'investor_firm');
         if (cancelled || !firm) return;
-        setFormData((prev) => ({
+        setFormData((prev: any) => ({
           ...prev,
           firmName: prev.firmName || firm.name || '',
           website: prev.website || firm.website || '',
@@ -144,22 +144,22 @@ export default function InvestorOnboarding() {
     } catch {}
   }, [formData]);
 
-  const handleChange = (field, value) => {
-    setFormData((prev) => ({ ...prev, [field]: value }));
+  const handleChange = (field: string, value: any) => {
+    setFormData((prev: any) => ({ ...prev, [field]: value }));
   };
 
-  const toggleArrayItem = (field, item) => {
-    setFormData((prev) => {
+  const toggleArrayItem = (field: string, item: string) => {
+    setFormData((prev: any) => {
       const list = prev[field] || [];
       const exists = list.includes(item);
       return {
         ...prev,
-        [field]: exists ? list.filter((i) => i !== item) : [...list, item],
+        [field]: exists ? list.filter((i: string) => i !== item) : [...list, item],
       };
     });
   };
 
-  const handleNext = async (e) => {
+  const handleNext = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaveError('');
     if (step < STEPS.length) {
@@ -195,17 +195,17 @@ export default function InvestorOnboarding() {
 
       const [minTicket, maxTicket] = CHECK_SIZE_TO_BOUNDS[formData.checkSize] || [null, null];
       const stageFocus = Array.from(
-        new Set(formData.stages.map((s) => STAGE_TO_API[s]).filter(Boolean))
+        new Set(formData.stages.map((s: string) => (STAGE_TO_API as Record<string, any>)[s]).filter(Boolean))
       );
       await api.investorPreferences.update({
         investor_type: INVESTOR_TYPE_TO_API[formData.investorType] || 'other',
         sectors: formData.sectors,
-        stage_focus: stageFocus,
+        stage_focus: stageFocus as any,
         min_ticket: minTicket,
         max_ticket: maxTicket,
       });
 
-      const userPatch = {
+      const userPatch: Record<string, any> = {
         onboarding_step: 'completed',
       };
       if (formData.investorName.trim()) {

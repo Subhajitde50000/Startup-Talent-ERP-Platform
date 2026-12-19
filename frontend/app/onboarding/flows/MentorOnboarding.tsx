@@ -42,14 +42,14 @@ const ADVISORY_PILLARS = [
 
 const STAGES = ['Idea & Problem Validation', 'Prototype / Seed Stage', 'Series A Growth & Scale'];
 
-const YEARS_EXP_MAP = {
+const YEARS_EXP_MAP: Record<string, number> = {
   '5–7 years': 5,
   '8–10 years': 8,
   '11–15 years': 11,
   '16+ years (Veteran Executive)': 16,
 };
 
-function yearsExpLabel(years) {
+function yearsExpLabel(years: number | null | undefined) {
   if (years == null) return null;
   if (years >= 16) return '16+ years (Veteran Executive)';
   if (years >= 11) return '11–15 years';
@@ -58,13 +58,13 @@ function yearsExpLabel(years) {
 }
 
 export default function MentorOnboarding() {
-  const { user, refreshUser } = useAuth();
-  const [step, setStep] = useState(() => initialStepFor(user, STEPS));
+  const { user, refreshUser } = useAuth() as any;
+  const [step, setStep] = useState<number>(() => initialStepFor(user, STEPS));
   const [showCelebration, setShowCelebration] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<any>({
     fullName: '',
     headline: '',
     currentCompany: '',
@@ -86,7 +86,7 @@ export default function MentorOnboarding() {
   });
 
   useEffect(() => {
-    let draft = {};
+    let draft: Record<string, any> = {};
     try {
       const saved = localStorage.getItem('forma_onboarding_mentor');
       if (saved) draft = JSON.parse(saved);
@@ -101,7 +101,7 @@ export default function MentorOnboarding() {
         // Best-effort prefill; user may not have a mentor_profiles row yet.
       }
       if (cancelled) return;
-      setFormData((prev) => ({
+      setFormData((prev: any) => ({
         ...prev,
         fullName: draft.fullName ?? user?.display_name ?? prev.fullName,
         currentCompany: draft.currentCompany ?? user?.prior_role ?? prev.currentCompany,
@@ -142,22 +142,22 @@ export default function MentorOnboarding() {
     } catch {}
   }, [formData]);
 
-  const handleChange = (field, value) => {
-    setFormData((prev) => ({ ...prev, [field]: value }));
+  const handleChange = (field: string, value: any) => {
+    setFormData((prev: any) => ({ ...prev, [field]: value }));
   };
 
-  const toggleArrayItem = (field, item) => {
-    setFormData((prev) => {
+  const toggleArrayItem = (field: string, item: string) => {
+    setFormData((prev: any) => {
       const list = prev[field] || [];
       const exists = list.includes(item);
       return {
         ...prev,
-        [field]: exists ? list.filter((i) => i !== item) : [...list, item],
+        [field]: exists ? list.filter((i: string) => i !== item) : [...list, item],
       };
     });
   };
 
-  const handleNext = async (e) => {
+  const handleNext = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
     setError('');
@@ -177,7 +177,7 @@ export default function MentorOnboarding() {
         linkedin_url: formData.linkedin.trim() || null,
         onboarding_step: 'completed',
       });
-      const mentorPayload = {
+      const mentorPayload: Record<string, any> = {
         headline: formData.headline.trim() || null,
         bio: formData.philosophy.trim() || null,
         expertise: formData.expertise,

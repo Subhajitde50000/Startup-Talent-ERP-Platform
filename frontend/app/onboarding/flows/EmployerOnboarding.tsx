@@ -52,13 +52,13 @@ const PERKS_OPTIONS = [
 ];
 
 export default function EmployerOnboarding() {
-  const { user, refreshUser } = useAuth();
-  const [step, setStep] = useState(() => initialStepFor(user, STEPS));
+  const { user, refreshUser } = useAuth() as any;
+  const [step, setStep] = useState<number>(() => initialStepFor(user, STEPS));
   const [showCelebration, setShowCelebration] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
 
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<any>({
     companyName: '',
     sector: 'B2B SaaS',
     companySize: '11–50 employees',
@@ -88,13 +88,13 @@ export default function EmployerOnboarding() {
   useEffect(() => {
     try {
       const saved = localStorage.getItem('forma_onboarding_employer');
-      if (saved) setFormData((prev) => ({ ...prev, ...JSON.parse(saved) }));
+      if (saved) setFormData((prev: any) => ({ ...prev, ...JSON.parse(saved) }));
     } catch {}
   }, []);
 
   useEffect(() => {
     if (!user) return;
-    setFormData((prev) => ({
+    setFormData((prev: any) => ({
       ...prev,
       recruiterName: prev.recruiterName || user.display_name || '',
       workEmail: prev.workEmail || user.email || '',
@@ -109,7 +109,7 @@ export default function EmployerOnboarding() {
         const orgs = await api.organizations.mine();
         const employer = orgs.find((o) => o.type === 'employer');
         if (cancelled || !employer) return;
-        setFormData((prev) => ({
+        setFormData((prev: any) => ({
           ...prev,
           companyName: prev.companyName || employer.name || '',
           headquarters: prev.headquarters || employer.city || '',
@@ -131,22 +131,22 @@ export default function EmployerOnboarding() {
     } catch {}
   }, [formData]);
 
-  const handleChange = (field, value) => {
-    setFormData((prev) => ({ ...prev, [field]: value }));
+  const handleChange = (field: string, value: any) => {
+    setFormData((prev: any) => ({ ...prev, [field]: value }));
   };
 
-  const toggleArrayItem = (field, item) => {
-    setFormData((prev) => {
+  const toggleArrayItem = (field: string, item: string) => {
+    setFormData((prev: any) => {
       const list = prev[field] || [];
       const exists = list.includes(item);
       return {
         ...prev,
-        [field]: exists ? list.filter((i) => i !== item) : [...list, item],
+        [field]: exists ? list.filter((i: string) => i !== item) : [...list, item],
       };
     });
   };
 
-  const handleNext = async (e) => {
+  const handleNext = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaveError('');
     if (step < STEPS.length) {
@@ -182,7 +182,7 @@ export default function EmployerOnboarding() {
         });
       }
 
-      const userPatch = {
+      const userPatch: Record<string, any> = {
         onboarding_step: 'completed',
       };
       if (formData.recruiterName.trim()) {

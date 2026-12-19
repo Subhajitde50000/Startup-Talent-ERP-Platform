@@ -51,12 +51,12 @@ const SKILL_SUGGESTIONS = [
 ];
 
 export default function JobseekerOnboarding() {
-  const { user } = useAuth();
-  const [step, setStep] = useState(() => initialStepFor(user, STEPS));
+  const { user } = useAuth() as any;
+  const [step, setStep] = useState<number>(() => initialStepFor(user, STEPS));
   const [showCelebration, setShowCelebration] = useState(false);
-  const [skillSuggestions, setSkillSuggestions] = useState(SKILL_SUGGESTIONS);
+  const [skillSuggestions, setSkillSuggestions] = useState<string[]>(SKILL_SUGGESTIONS);
 
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<any>({
     fullName: '',
     phone: '',
     targetTitle: 'Senior Full Stack Engineer',
@@ -84,7 +84,7 @@ export default function JobseekerOnboarding() {
   useEffect(() => {
     try {
       const saved = localStorage.getItem('forma_onboarding_jobseeker');
-      if (saved) setFormData((prev) => ({ ...prev, ...JSON.parse(saved) }));
+      if (saved) setFormData((prev: any) => ({ ...prev, ...JSON.parse(saved) }));
     } catch {}
   }, []);
 
@@ -110,25 +110,25 @@ export default function JobseekerOnboarding() {
     } catch {}
   }, [formData]);
 
-  const handleChange = (field, value) => {
-    setFormData((prev) => ({ ...prev, [field]: value }));
+  const handleChange = (field: string, value: any) => {
+    setFormData((prev: any) => ({ ...prev, [field]: value }));
   };
 
-  const toggleSkill = (skill) => {
-    setFormData((prev) => {
+  const toggleSkill = (skill: string) => {
+    setFormData((prev: any) => {
       const exists = prev.skills.includes(skill);
       return {
         ...prev,
-        skills: exists ? prev.skills.filter((s) => s !== skill) : [...prev.skills, skill],
+        skills: exists ? prev.skills.filter((s: string) => s !== skill) : [...prev.skills, skill],
       };
     });
   };
 
-  const addCustomSkill = (e) => {
+  const addCustomSkill = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.customSkill.trim()) return;
     if (!formData.skills.includes(formData.customSkill.trim())) {
-      setFormData((prev) => ({
+      setFormData((prev: any) => ({
         ...prev,
         skills: [...prev.skills, prev.customSkill.trim()],
         customSkill: '',
@@ -136,7 +136,7 @@ export default function JobseekerOnboarding() {
     }
   };
 
-  const handleNext = (e) => {
+  const handleNext = (e: React.FormEvent) => {
     e.preventDefault();
     if (step < STEPS.length) {
       setStep((prev) => prev + 1);

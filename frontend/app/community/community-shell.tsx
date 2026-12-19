@@ -15,6 +15,10 @@ import CommunityRightRail from './components/community-right-rail';
 import ComposeModal from './components/compose-modal';
 import ThreadDrawer from './components/thread-drawer';
 import ReportModal from './components/report-modal';
+
+const TypedSidebar = CommunitySidebar as any;
+const TypedFeed = CommunityFeed as any;
+const TypedComposeModal = ComposeModal as any;
 import { ROLE_COMMUNITY_CONFIG } from './community-data';
 import { api } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
@@ -27,28 +31,24 @@ import {
   postTypeValue,
 } from './community-api';
 
-import {
-  StartupShell,
-  MentorShell,
-  InvestorShell,
-  EmployerShell,
-  JobSeekerShell,
-  AdminShell,
-} from '@/components';
+import { AppShell, Icon, type FormaRole } from '@/components/ui/index';
 
 export default function CommunityShell({
   role = 'startup',
-  shellMode = 'none', // 'none' | 'startup' | 'mentor' | 'investor' | 'employer' | 'jobseeker' | 'admin'
+  shellMode = 'none',
+}: {
+  role?: string;
+  shellMode?: 'none' | FormaRole;
 }) {
-  const roleConfig = ROLE_COMMUNITY_CONFIG[role] || ROLE_COMMUNITY_CONFIG.startup;
+  const roleConfig = (ROLE_COMMUNITY_CONFIG as Record<string, any>)[role] || ROLE_COMMUNITY_CONFIG.startup;
   const router = useRouter();
 
   // The posting identity is the real signed-in account (Step 10a-10d wiring);
   // the old demo persona switcher is gone.
-  const { user, loading: authLoading } = useAuth();
-  const [myStats, setMyStats] = useState(null);
+  const { user, loading: authLoading } = useAuth() as any;
+  const [myStats, setMyStats] = useState<any>(null);
   const activePersona = useMemo(() => {
-    const viewer =
+    const viewer: any =
       viewerFromUser(user, role) ||
       { name: '', role: '', roleKey: null, avatar: '', roles: [] };
     if (myStats) {
@@ -59,7 +59,7 @@ export default function CommunityShell({
   }, [user, role, myStats]);
 
   // Contribution counters for the sidebar persona card (10e) + community notifications.
-  const [notifications, setNotifications] = useState([]);
+  const [notifications, setNotifications] = useState<any[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifOpen, setNotifOpen] = useState(false);
 
@@ -89,17 +89,17 @@ export default function CommunityShell({
   }, [user, loadNotifications]);
 
   // Spaces (10a) and the feed (10e) come from the real API.
-  const [spaces, setSpaces] = useState([]);
+  const [spaces, setSpaces] = useState<any[]>([]);
   const [spacesLoading, setSpacesLoading] = useState(true);
-  const [spacesError, setSpacesError] = useState(null);
-  const [posts, setPosts] = useState([]);
-  const [pinnedPosts, setPinnedPosts] = useState([]);
+  const [spacesError, setSpacesError] = useState<string | null>(null);
+  const [posts, setPosts] = useState<any[]>([]);
+  const [pinnedPosts, setPinnedPosts] = useState<any[]>([]);
   const [postsLoading, setPostsLoading] = useState(true);
-  const [postsError, setPostsError] = useState(null);
-  const [nextCursor, setNextCursor] = useState(null);
+  const [postsError, setPostsError] = useState<string | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   // The moderator/admin flagged queue (10h) is a separate list of reports.
-  const [reportedItems, setReportedItems] = useState([]);
+  const [reportedItems, setReportedItems] = useState<any[]>([]);
   const [reportedLoaded, setReportedLoaded] = useState(false);
 
   const loadSpaces = useCallback(async () => {
@@ -108,7 +108,7 @@ export default function CommunityShell({
     try {
       const out = await api.community.listSpaces();
       setSpaces(out.items.map(mapSpace));
-    } catch (err) {
+    } catch (err: any) {
       setSpacesError(err?.message || 'Could not load spaces.');
     } finally {
       setSpacesLoading(false);
@@ -121,7 +121,7 @@ export default function CommunityShell({
 
   // Filter States
   const [selectedSpaceSlug, setSelectedSpaceSlug] = useState('all');
-  const [selectedTag, setSelectedTag] = useState(null);
+  const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState('for-you'); // 'for-you' | 'joined' | 'unanswered' | 'top' | 'reported'
   const [postTypeFilter, setPostTypeFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -133,7 +133,7 @@ export default function CommunityShell({
   }, [searchQuery]);
 
   const [toastMessage, setToastMessage] = useState('');
-  const showToast = (msg) => {
+  const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(''), 3000);
   };
@@ -154,7 +154,7 @@ export default function CommunityShell({
         setNextCursor(null);
       } else {
         const out = await api.community.getFeed({
-          tab: activeTab,
+          tab: activeTab as any,
           space: selectedSpaceSlug !== 'all' ? selectedSpaceSlug : undefined,
           tag: selectedTag || undefined,
           q: debouncedQuery || undefined,
@@ -164,7 +164,7 @@ export default function CommunityShell({
         setPinnedPosts((out.pinned || []).map(mapPost));
         setNextCursor(out.has_more ? out.next_cursor : null);
       }
-    } catch (err) {
+    } catch (err: any) {
       setPostsError(err?.message || 'Could not load the feed.');
     } finally {
       setPostsLoading(false);
@@ -180,7 +180,7 @@ export default function CommunityShell({
     setLoadingMore(true);
     try {
       const out = await api.community.getFeed({
-        tab: activeTab,
+        tab: activeTab as any,
         space: selectedSpaceSlug !== 'all' ? selectedSpaceSlug : undefined,
         tag: selectedTag || undefined,
         q: debouncedQuery || undefined,
@@ -192,7 +192,7 @@ export default function CommunityShell({
         return [...prev, ...out.items.map(mapPost).filter((p) => !seen.has(p.id))];
       });
       setNextCursor(out.has_more ? out.next_cursor : null);
-    } catch (err) {
+    } catch (err: any) {
       showToast(err?.message || 'Could not load more posts.');
     } finally {
       setLoadingMore(false);
@@ -202,9 +202,9 @@ export default function CommunityShell({
   // Modals & Drawers
   const [composeOpen, setComposeOpen] = useState(false);
   const [composeInitialType, setComposeInitialType] = useState('Question');
-  const [editingPost, setEditingPost] = useState(null);
-  const [selectedThread, setSelectedThread] = useState(null);
-  const [reportPost, setReportPost] = useState(null);
+  const [editingPost, setEditingPost] = useState<any>(null);
+  const [selectedThread, setSelectedThread] = useState<any>(null);
+  const [reportPost, setReportPost] = useState<any>(null);
 
   const openComposeWithType = (type = 'Question') => {
     setComposeInitialType(type);
@@ -212,18 +212,18 @@ export default function CommunityShell({
   };
 
   // Upvote Post Handler (10d API; the feed itself is 10e).
-  const handleUpvote = async (postId) => {
+  const handleUpvote = async (postId: string) => {
     const target = posts.find((p) => p.id === postId) || selectedThread;
     const wasUpvoted = Boolean(target?.userUpvoted);
     try {
       if (wasUpvoted) await api.community.removePostReaction(postId, 'helpful');
       else await api.community.addPostReaction(postId, 'helpful');
-    } catch (err) {
+    } catch (err: any) {
       showToast(err?.message || 'Could not record the vote.');
       return;
     }
 
-    const apply = (p) => {
+    const apply = (p: any) => {
       const alreadyUpvoted = p.userUpvoted;
       const newHelpfulVotes = alreadyUpvoted ? Math.max(0, p.helpfulVotes - 1) : p.helpfulVotes + 1;
       return {
@@ -238,12 +238,12 @@ export default function CommunityShell({
     setPosts((prev) => prev.map((p) => (p.id === postId ? apply(p) : p)));
     setPinnedPosts((prev) => prev.map((p) => (p.id === postId ? apply(p) : p)));
     if (selectedThread && selectedThread.id === postId) {
-      setSelectedThread((prev) => apply(prev));
+      setSelectedThread((prev: any) => apply(prev));
     }
     showToast('Vote recorded');
   };
 
-  const handleOpenNotification = async (n) => {
+  const handleOpenNotification = async (n: any) => {
     if (n.unread) {
       api.community.markNotificationRead(n.id).catch(() => {});
       setNotifications((prev) =>
@@ -265,7 +265,7 @@ export default function CommunityShell({
     }
   };
 
-  const handleToggleJoinDiscussion = async (postId) => {
+  const handleToggleJoinDiscussion = async (postId: string) => {
     const target =
       posts.find((p) => p.id === postId) ||
       pinnedPosts.find((p) => p.id === postId) ||
@@ -275,7 +275,7 @@ export default function CommunityShell({
       const updated = wasJoined
         ? await api.community.leaveDiscussion(postId)
         : await api.community.joinDiscussion(postId);
-      const apply = (p) =>
+      const apply = (p: any) =>
         p.id === postId
           ? {
               ...p,
@@ -286,29 +286,29 @@ export default function CommunityShell({
       setPosts((prev) => prev.map(apply));
       setPinnedPosts((prev) => prev.map(apply));
       if (selectedThread && selectedThread.id === postId) {
-        setSelectedThread((prev) => (prev ? apply(prev) : prev));
+        setSelectedThread((prev: any) => (prev ? apply(prev) : prev));
       }
       if (activeTab === 'joined' && !updated.is_joined) {
         setPosts((prev) => prev.filter((p) => p.id !== postId));
       }
       showToast(updated.is_joined ? 'Joined topic discussion' : 'Left topic discussion');
-    } catch (err) {
+    } catch (err: any) {
       showToast(err?.message || 'Could not update topic membership.');
     }
   };
 
   // Toggle Bookmark Handler (10d API).
-  const handleToggleBookmark = async (postId) => {
+  const handleToggleBookmark = async (postId: string) => {
     const target = posts.find((p) => p.id === postId);
     const wasBookmarked = Boolean(target?.userBookmarked);
     try {
       if (wasBookmarked) await api.community.removeBookmark(postId);
       else await api.community.addBookmark(postId);
-    } catch (err) {
+    } catch (err: any) {
       showToast(err?.message || 'Could not update the bookmark.');
       return;
     }
-    const apply = (p) => {
+    const apply = (p: any) => {
       if (p.id !== postId) return p;
       const newStatus = !p.userBookmarked;
       return { ...p, userBookmarked: newStatus, isSavedByMe: newStatus };
@@ -320,18 +320,18 @@ export default function CommunityShell({
 
   // Poll Vote Handler (10f API). One vote per member, final; the server
   // returns the poll with the results now visible.
-  const handlePollVote = async (postId, optionId) => {
+  const handlePollVote = async (postId: string, optionId: string) => {
     try {
       const updatedPoll = await api.community.votePoll(postId, optionId);
       const mapped = mapPoll(updatedPoll);
-      const apply = (p) => (p.id === postId ? { ...p, pollData: mapped } : p);
+      const apply = (p: any) => (p.id === postId ? { ...p, pollData: mapped } : p);
       setPosts((prev) => prev.map(apply));
       setPinnedPosts((prev) => prev.map(apply));
       if (selectedThread && selectedThread.id === postId) {
-        setSelectedThread((prev) => ({ ...prev, pollData: mapped }));
+        setSelectedThread((prev: any) => ({ ...prev, pollData: mapped }));
       }
       showToast('Your poll vote has been counted');
-    } catch (err) {
+    } catch (err: any) {
       showToast(err?.message || 'Could not record the poll vote.');
     }
   };
@@ -339,13 +339,13 @@ export default function CommunityShell({
   // Create Post Handler — real API call (10b). On success we navigate to the
   // real post page; the demo feed (10e) is not touched. Errors propagate to
   // the compose modal, which renders the server message and field errors.
-  const handleCreatePost = async (newPostData) => {
+  const handleCreatePost = async (newPostData: any) => {
     const targetSpace = spaces.find((s) => s.id === newPostData.spaceId);
     const allowedRoles = targetSpace?.allowedRoles || ['all'];
     const heldRoles = activePersona.roles || [];
     const authorRole =
       !allowedRoles.includes('all') && !allowedRoles.includes(activePersona.roleKey)
-        ? heldRoles.find((r) => allowedRoles.includes(r)) || activePersona.roleKey
+        ? heldRoles.find((r: string) => allowedRoles.includes(r)) || activePersona.roleKey
         : activePersona.roleKey;
 
     const created = await api.community.createPost({
@@ -372,7 +372,7 @@ export default function CommunityShell({
     router.push(`/community/posts/${created.id}`);
   };
 
-  const handleSaveEditedPost = async (formData) => {
+  const handleSaveEditedPost = async (formData: any) => {
     if (!editingPost) return;
     const updated = await api.community.updatePost(editingPost.id, {
       title: formData.title,
@@ -380,18 +380,18 @@ export default function CommunityShell({
       tags: formData.tags || [],
     });
     const mapped = mapPost(updated);
-    const apply = (p) => (p.id === mapped.id ? { ...p, ...mapped } : p);
+    const apply = (p: any) => (p.id === mapped.id ? { ...p, ...mapped } : p);
     setPosts((prev) => prev.map(apply));
     setPinnedPosts((prev) => prev.map(apply));
     if (selectedThread && selectedThread.id === mapped.id) {
-      setSelectedThread((prev) => (prev ? { ...prev, ...mapped } : prev));
+      setSelectedThread((prev: any) => (prev ? { ...prev, ...mapped } : prev));
     }
     setEditingPost(null);
     showToast('Post updated');
   };
 
   // Toggle Space Join Handler — real API call (10a).
-  const handleToggleJoinSpace = async (spaceId) => {
+  const handleToggleJoinSpace = async (spaceId: string) => {
     const space = spaces.find((s) => s.id === spaceId);
     if (!space) return;
     try {
@@ -401,7 +401,7 @@ export default function CommunityShell({
       const mapped = mapSpace(updated);
       setSpaces((prev) => prev.map((s) => (s.id === spaceId ? mapped : s)));
       showToast(mapped.isJoined ? `Joined #${mapped.name}` : `Left #${mapped.name}`);
-    } catch (err) {
+    } catch (err: any) {
       showToast(err?.message || 'Could not update the space membership.');
     }
   };
@@ -409,7 +409,7 @@ export default function CommunityShell({
   // Report Post Handler (10g API). Errors propagate to the report modal,
   // which renders the server message (409 SELF_REPORT / DUPLICATE_REPORT,
   // 422 validation) next to the fields.
-  const handleReportPost = async (post, category, description) => {
+  const handleReportPost = async (post: any, category: any, description: string) => {
     await api.userReports.create({
       target_type: 'post',
       target_id: post.id,
@@ -422,7 +422,7 @@ export default function CommunityShell({
 
   // Moderator/admin: clear a flag by restoring the content to published
   // (10h). The report row itself stays with Trust & Safety triage (15e).
-  const handleDismissFlag = async (post) => {
+  const handleDismissFlag = async (post: any) => {
     const meta = post.queueMeta;
     try {
       if (meta?.targetType === 'comment') {
@@ -431,7 +431,7 @@ export default function CommunityShell({
         await api.community.restorePost(meta?.targetId || post.id);
       }
       showToast('Content restored to published.');
-    } catch (err) {
+    } catch (err: any) {
       showToast(err?.message || 'Could not restore the content.');
       return;
     }
@@ -440,7 +440,7 @@ export default function CommunityShell({
 
   // Moderator/admin: remove violating content with a reason the author
   // can read (10h).
-  const handleRemovePost = async (post, reason = 'Violates community guidelines') => {
+  const handleRemovePost = async (post: any, reason = 'Violates community guidelines') => {
     const meta = post.queueMeta;
     try {
       if (meta?.targetType === 'comment') {
@@ -449,7 +449,7 @@ export default function CommunityShell({
         await api.community.removePostAsModerator(meta?.targetId || post.id, reason);
       }
       showToast('Content removed from the community feed.');
-    } catch (err) {
+    } catch (err: any) {
       showToast(err?.message || 'Could not remove the content.');
       return;
     }
@@ -468,7 +468,7 @@ export default function CommunityShell({
     );
     if (!activePersona || !activePersona.roleKey) return unanswered.slice(0, 3);
 
-    const roleKeywords = {
+    const roleKeywords: Record<string, string[]> = {
       mentor: ['architecture', 'tech', 'nextjs', 'websockets', 'performance', 'distributed', 'scaling', 'engineering'],
       investor: ['safe', 'fundraising', 'valuation', 'equity', 'cap table', 'investor', 'due-diligence'],
       startup: ['gst', 'finance', 'export', 'taxes', 'stripe', 'invoicing', 'banking', 'incorporation'],
@@ -493,7 +493,7 @@ export default function CommunityShell({
   const filteredPosts = useMemo(() => {
     if (activeTab === 'reported') return reportedItems;
 
-    const matches = (post) => {
+    const matches = (post: any) => {
       if (postTypeFilter !== 'all' && post.type !== postTypeFilter) {
         return false;
       }
@@ -660,7 +660,7 @@ export default function CommunityShell({
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* LEFT COLUMN: Sidebar (3 cols) */}
           <div className="lg:col-span-3">
-            <CommunitySidebar
+            <TypedSidebar
               activePersona={activePersona}
               spaces={spaces}
               spacesLoading={spacesLoading}
@@ -670,14 +670,14 @@ export default function CommunityShell({
               onSelectSpace={setSelectedSpaceSlug}
               postsCount={posts.length}
               onShowToast={showToast}
-              roleHelpQuestions={shellMode !== 'none' ? roleHelpQuestions : null}
+              roleHelpQuestions={shellMode !== 'none' ? roleHelpQuestions : undefined}
               onOpenThread={setSelectedThread}
             />
           </div>
 
           {/* MIDDLE COLUMN: Feed (9 cols inside ERP shells, 6 cols standalone) */}
           <div className={shellMode !== 'none' ? 'lg:col-span-9' : 'lg:col-span-6'}>
-            <CommunityFeed
+            <TypedFeed
               posts={filteredPosts}
               spaces={spaces}
               activePersona={activePersona}
@@ -730,7 +730,7 @@ export default function CommunityShell({
 
       {/* Compose Modal */}
       {composeOpen && (
-        <ComposeModal
+        <TypedComposeModal
           activePersona={activePersona}
           spaces={spaces}
           initialPostType={composeInitialType}
@@ -741,7 +741,7 @@ export default function CommunityShell({
 
       {/* Edit Published Post Modal */}
       {editingPost && (
-        <ComposeModal
+        <TypedComposeModal
           activePersona={activePersona}
           spaces={spaces}
           initialDraft={{
@@ -779,7 +779,7 @@ export default function CommunityShell({
         <ReportModal
           post={reportPost}
           onClose={() => setReportPost(null)}
-          onSubmitReport={(category, description) =>
+          onSubmitReport={(category: any, description: string) =>
             handleReportPost(reportPost, category, description)
           }
         />
@@ -787,68 +787,24 @@ export default function CommunityShell({
     </div>
   );
 
-  // Return wrapped in appropriate Shell based on shellMode
-  switch (shellMode) {
-    case 'startup':
-      return (
-        <StartupShell
-          active="Community"
-          title="Community Discussion"
-          description="Open knowledge sharing, peer founder support, and verified role lounges."
-        >
-          {communityContent}
-        </StartupShell>
-      );
-    case 'mentor':
-      return (
-        <MentorShell
-          active="Community"
-          activeNav="Community"
-          title="Mentor Community"
-          description="Answer startup roadblocks, share architecture playbooks, and host live AMAs."
-        >
-          {communityContent}
-        </MentorShell>
-      );
-    case 'investor':
-      return (
-        <InvestorShell
-          active="Community"
-          title="Investor Community Forum"
-          description="Connect with fellow angels, discuss due diligence frameworks, and review startup achievements."
-        >
-          {communityContent}
-        </InvestorShell>
-      );
-    case 'employer':
-      return (
-        <EmployerShell
-          active="Community"
-          activeNav="Community"
-        >
-          {communityContent}
-        </EmployerShell>
-      );
-    case 'jobseeker':
-      return (
-        <JobSeekerShell
-          active="Community"
-          title="Talent & Careers Hub"
-          description="Peer interview practice, confidential offer reviews, salary transparency, and developer discussions."
-        >
-          {communityContent}
-        </JobSeekerShell>
-      );
-    case 'admin':
-      return (
-        <AdminShell
-          active="Community Forum"
-          activeNav="Community Forum"
-        >
-          {communityContent}
-        </AdminShell>
-      );
-    default:
-      return communityContent;
+  // Wrap in Warm Bento AppShell for role routes; 'none' renders standalone.
+  if (
+    shellMode === 'startup' ||
+    shellMode === 'mentor' ||
+    shellMode === 'investor' ||
+    shellMode === 'employer' ||
+    shellMode === 'jobseeker' ||
+    shellMode === 'admin'
+  ) {
+    return (
+      <AppShell
+        role={shellMode as FormaRole}
+        userName={user?.display_name || undefined}
+        userAvatarUrl={user?.avatar_url || undefined}
+      >
+        {communityContent}
+      </AppShell>
+    );
   }
+  return communityContent;
 }

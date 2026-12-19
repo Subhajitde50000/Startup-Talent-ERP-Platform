@@ -1,13 +1,21 @@
 'use client';
-import { useEffect, useState } from 'react';
+
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { InvestorShell } from '@/components';
 import { useAuth } from '@/lib/auth-context';
 import { api, ApiError } from '@/lib/api/client';
-import { LoadingBlock, EmptyBlock, ErrorBlock } from '@/components/async-state';
-import { InvestorDisclaimer } from '../investor-data';
+import {
+  AppShell,
+  Badge,
+  Banner,
+  Card,
+  EmptyState,
+  PageHeader,
+  ToastProvider,
+} from '@/components/ui/index';
+import { InvestorCompareSkeleton } from './loading';
 
-const PIPELINE_STAGE_LABELS = {
+const PIPELINE_STAGE_LABELS: Record<string, string> = {
   interested: 'Interested',
   intro: 'Intro',
   meeting: 'Meeting',
@@ -17,25 +25,26 @@ const PIPELINE_STAGE_LABELS = {
   committed: 'Committed',
 };
 
-function stageLabel(stage: string) {
-  return (PIPELINE_STAGE_LABELS as Record<string, string>)[stage] || stage;
+function stageLabel(stage: string): string {
+  return PIPELINE_STAGE_LABELS[stage] || stage;
 }
 
-function formatMoney(value: any, currency = 'INR') {
+function formatMoney(value: unknown, currency = 'INR'): string {
   if (value === null || value === undefined || value === '') return '—';
   const num = Number(value);
   if (Number.isNaN(num)) return '—';
-  const sym = currency === 'INR' ? '₹' : currency + ' ';
-  if (num >= 1e7) return sym + (num / 1e7).toFixed(2).replace(/\.?0+$/, '') + ' Cr';
-  if (num >= 1e5) return sym + (num / 1e5).toFixed(2).replace(/\.?0+$/, '') + ' L';
-  return sym + num.toLocaleString('en-IN');
+  const sym = currency === 'INR' ? '₹' : `${currency} `;
+  if (num >= 1e7) return `${sym}${(num / 1e7).toFixed(2).replace(/\.?0+$/, '')} Cr`;
+  if (num >= 1e5) return `${sym}${(num / 1e5).toFixed(2).replace(/\.?0+$/, '')} L`;
+  return `${sym}${num.toLocaleString('en-IN')}`;
 }
 
-export default function InvestorComparePage() {
-  const { user } = useAuth() as any;
-  const [phase, setPhase] = useState('loading'); // loading|ready|error
+function InvestorCompareContent() {
+  const { user } = useAuth() as { user: { id?: string; display_name?: string | null; avatar_url?: string | null } | null };
+  const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [deals, setDeals] = useState<any[]>([]);
   const [error, setError] = useState('');
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -45,9 +54,9 @@ export default function InvestorComparePage() {
       try {
         const page = await api.investorDeals.list({ limit: 50 });
         if (cancelled) return;
-        setDeals(page.items);
+        setDeals(page.items || []);
         setPhase('ready');
-      } catch (err: any) {
+      } catch (err) {
         if (cancelled) return;
         setPhase('error');
         setError(err instanceof ApiError ? err.message : 'Could not load deals to compare.');
@@ -56,11 +65,11 @@ export default function InvestorComparePage() {
     return () => {
       cancelled = true;
     };
-  }, [user?.id]);
+  }, [user?.id, reload]);
 
   const comparison = deals.slice(0, 3);
 
-  const row = (label: string, value: any[]) => [label, ...value];
+  const row = (label: string, values: string[]) => [label, ...values];
 
   const rows = comparison.length
     ? [
@@ -68,9 +77,7 @@ export default function InvestorComparePage() {
         row(
           'Readiness',
           comparison.map((d) =>
-            d.startup_readiness_score != null
-              ? `${d.startup_readiness_score}/100`
-              : 'Not shared'
+            d.startup_readiness_score != null ? `${d.startup_readiness_score}/100` : 'Not shared'
           )
         ),
         row(
@@ -88,9 +95,7 @@ export default function InvestorComparePage() {
         row('Pipeline stage', comparison.map((d) => stageLabel(d.stage))),
         row(
           'Probability',
-          comparison.map((d) =>
-            d.probability != null ? `${d.probability}%` : '—'
-          )
+          comparison.map((d) => (d.probability != null ? `${d.probability}%` : '—'))
         ),
         row(
           'Last activity',
@@ -101,69 +106,74 @@ export default function InvestorComparePage() {
       ]
     : [];
 
-  const LegacyShell = InvestorShell as any;
-  const LegacyError = ErrorBlock as any;
-  const LegacyEmpty = EmptyBlock as any;
-
   return (
-    <LegacyShell
-      active="Pipeline"
-      module="Deal flow"
-      title="Compare startups"
-      description="Review shared facts and readiness metrics side-by-side using the same objective criteria."
+    <AppShell
+      role="investor"
+      userName={user?.display_name || undefined}
+      userAvatarUrl={user?.avatar_url || undefined}
     >
-      {({ notify }: { notify: any }) => (
-        <>
-          <div className="mb-6 rounded-lg bg-[#FFF8E8] p-3 text-xs text-[#806236] border border-[#E7D4B0]">
-            These startups are at different stages and operate in different sectors. Metric
-            comparability is subject to data disclosed by founders.
-          </div>
+      {phase === 'loading' ? (
+        <InvestorCompareSkeleton />
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--fm-gap)' }}>
+          <PageHeader
+            breadcrumbs={[
+              { label: 'Investor', href: '/investor/dashboard' },
+              { label: 'Pipeline', href: '/investor/pipeline' },
+              { label: 'Compare startups' },
+            ]}
+            title="Compare startups"
+            subtitle="Review shared facts and readiness metrics side-by-side using the same objective criteria."
+            actions={
+              <Link href="/investor/pipeline" className="fm-btn fm-btn--ghost">
+                Back to pipeline
+              </Link>
+            }
+          />
 
-          {phase === 'loading' && <LoadingBlock label="Loading deals to compare…" />}
+          <Banner>
+            These startups are at different stages and operate in different sectors. Metric comparability is subject to data disclosed by founders.
+          </Banner>
 
-          {phase === 'error' && <LegacyError message={error} />}
-
-          {phase === 'ready' && deals.length === 0 && (
-            <LegacyEmpty
-              title="Nothing to compare yet"
-              description="Add startups to your pipeline from Discover, then compare the ones you're actively evaluating here."
-              action={
-                <Link
-                  href="/investor/discover"
-                  className="rounded-lg bg-ink px-4 py-2 text-xs font-semibold text-white hover:bg-[#1C2B42]"
-                >
-                  Go to Discover
-                </Link>
-              }
+          {phase === 'error' ? (
+            <EmptyState
+              icon="warning"
+              title="Could not load deals to compare"
+              description={error}
+              actionLabel="Retry"
+              onAction={() => setReload((n) => n + 1)}
             />
-          )}
-
-          {phase === 'ready' && deals.length > 0 && comparison.length > 0 && (
-            <>
-              <div className="overflow-x-auto rounded-xl border border-[#E5E1D8] bg-white">
-                <table className="w-full min-w-[850px] text-left text-xs">
+          ) : deals.length === 0 ? (
+            <EmptyState
+              icon="pipeline"
+              title="Nothing to compare yet"
+              description="Add startups to your pipeline from Discover, then compare the ones you are actively evaluating here."
+              actionLabel="Go to Discover"
+              actionHref="/investor/discover"
+            />
+          ) : (
+            <Card variant="lg">
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', minWidth: 720, borderCollapse: 'collapse', textAlign: 'left', fontSize: 13 }}>
                   <thead>
-                    <tr className="sticky top-0 bg-[#F3EBDD] text-ink">
-                      <th className="p-3 font-semibold text-xs">Criteria</th>
+                    <tr style={{ borderBottom: '1px solid var(--fm-border)', background: 'var(--fm-bg)' }}>
+                      <th style={{ padding: '12px 10px', fontSize: 12, fontWeight: 600, color: 'var(--fm-muted)' }}>Criteria</th>
                       {comparison.map((d) => (
-                        <th key={d.id} className="p-3 font-semibold text-xs">
-                          <Link
-                            href={`/investor/startups/${d.startup_slug}`}
-                            className="text-sm font-bold text-ink hover:underline"
-                          >
-                            {d.startup_logo_initials || '·'} {d.startup_name}
+                        <th key={d.id} style={{ padding: '12px 10px', fontSize: 13, fontWeight: 700, color: 'var(--fm-ink)' }}>
+                          <Link href={`/investor/startups/${d.startup_slug}`} style={{ color: 'var(--fm-ink)', textDecoration: 'none' }}>
+                            {d.startup_name}
                           </Link>
                         </th>
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E5E1D8]">
+                  <tbody>
                     {rows.map((r) => (
-                      <tr key={r[0]} className="hover:bg-[#FAF8F4]/50">
-                        <th className="p-3 font-medium text-[#4A5568]">{r[0]}</th>
+                      <tr key={r[0]} style={{ borderBottom: '1px solid var(--fm-border)' }}>
+                        <th style={{ padding: '12px 10px', fontWeight: 600, color: 'var(--fm-muted)' }}>{r[0]}</th>
                         {r.slice(1).map((val, i) => (
-                          <td key={i} className="p-3 text-ink">
-                            {val}
+                          <td key={i} style={{ padding: '12px 10px', color: 'var(--fm-ink)' }}>
+                            {r[0] === 'Pipeline stage' ? <Badge variant="soft">{val}</Badge> : val}
                           </td>
                         ))}
                       </tr>
@@ -171,18 +181,23 @@ export default function InvestorComparePage() {
                   </tbody>
                 </table>
               </div>
-
-              <p className="mt-4 text-xs text-[#4A5568]">
-                Data shown only where startups explicitly opted in to share it with verified
-                investors. Compares the {comparison.length} deals with the most recent activity in
-                your pipeline.
+              <p className="fm-muted" style={{ margin: '14px 0 0', fontSize: 12 }}>
+                Data shown only where startups explicitly opted in to share it with verified investors. Compares the {comparison.length} deal{comparison.length === 1 ? '' : 's'} with the most recent activity in your pipeline.
               </p>
-            </>
+            </Card>
           )}
-
-          <InvestorDisclaimer onLearnMore={() => notify('Platform disclaimer opened.')} />
-        </>
+        </div>
       )}
-    </LegacyShell>
+    </AppShell>
+  );
+}
+
+export default function InvestorComparePage() {
+  return (
+    <ToastProvider>
+      <Suspense fallback={<AppShell role="investor"><InvestorCompareSkeleton /></AppShell>}>
+        <InvestorCompareContent />
+      </Suspense>
+    </ToastProvider>
   );
 }
