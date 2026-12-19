@@ -18,7 +18,33 @@ import {
   UserX,
   X,
 } from "lucide-react";
-import { EmployerBtn, EmployerCard, StageChip } from "@/components";
+import { Badge, Button, Card } from "@/components/ui/index";
+
+function EmployerBtn({ primary, secondary, small, children, ...props }) {
+  return (
+    <Button variant={primary ? "primary" : small ? "sm" : secondary ? "light" : "ghost"} {...props}>
+      {children}
+    </Button>
+  );
+}
+
+function EmployerCard({ title, action, children }) {
+  return (
+    <Card variant="lg">
+      {(title || action) && (
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 12 }}>
+          {title ? <div style={{ fontSize: 15, fontWeight: 700, color: "var(--fm-ink)" }}>{title}</div> : <div />}
+          {action}
+        </div>
+      )}
+      {children}
+    </Card>
+  );
+}
+
+function StageChip({ stage }) {
+  return <Badge variant="neutral">{stage}</Badge>;
+}
 import { ErrorBlock } from "@/components/async-state";
 import {
   api,

@@ -1,18 +1,67 @@
 'use client';
 
-import { ComponentProps, FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { FileText } from 'lucide-react';
 import { api, ApiError, OrganizationRead, PublicDocumentRead, RoomPage, FolderRead } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { LoadingBlock, ErrorBlock as LegacyError, EmptyBlock as LegacyEmpty, FieldError, fieldErrorsFrom as legacyFieldErrors } from '@/components/async-state';
-import { Card as LegacyCard, InvestorShell as LegacyShell } from '@/components';
+import { AppShell, Card as WarmCard, PageHeader, ToastProvider } from '@/components/ui/index';
 
-// Scoped typed adapters for legacy JavaScript UI components (no global UI changes).
 export function EmptyBlock({ title, hint, children }: { title: string; hint?: string; children?: ReactNode }) { return <LegacyEmpty title={title} hint={hint}>{children}</LegacyEmpty>; }
 export function ErrorBlock({ message, onRetry }: { message: string; onRetry?: () => void }) { return <LegacyError message={message} onRetry={onRetry} />; }
-export function Card({ title, action, children }: { title: ReactNode; action?: ReactNode; children: ReactNode }) { return <LegacyCard id={undefined} title={title} action={action}>{children}</LegacyCard>; }
-type ShellProps = Omit<ComponentProps<typeof LegacyShell>, 'actions' | 'subNav'> & { actions?: ReactNode; subNav?: ReactNode };
-export function RoomShell({ actions, subNav, ...props }: ShellProps) { return <LegacyShell {...props} actions={actions} subNav={subNav} />; }
+export function Card({ title, action, children }: { title: ReactNode; action?: ReactNode; children: ReactNode }) {
+  return (
+    <WarmCard variant="lg">
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
+        <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--fm-ink)' }}>{title}</div>
+        {action}
+      </div>
+      {children}
+    </WarmCard>
+  );
+}
+type ShellProps = {
+  active?: string;
+  module?: string;
+  title: string;
+  description?: string;
+  backHref?: string;
+  backLabel?: string;
+  actions?: ReactNode;
+  subNav?: ReactNode;
+  children: ReactNode;
+};
+export function RoomShell({ title, description, backHref, backLabel, actions, children }: ShellProps) {
+  return (
+    <ToastProvider>
+      <AppShell role="investor">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--fm-gap)' }}>
+          <PageHeader
+            breadcrumbs={[
+              { label: 'Investor', href: '/investor/dashboard' },
+              ...(backHref ? [{ label: backLabel?.replace(/^←\s*/, '') || 'Data rooms', href: backHref }] : [{ label: 'Data rooms' }]),
+              { label: title },
+            ]}
+            title={title}
+            subtitle={description}
+            actions={
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                {backHref && (
+                  <Link href={backHref} className="fm-btn fm-btn--ghost">
+                    {backLabel || 'Back'}
+                  </Link>
+                )}
+                {actions}
+              </div>
+            }
+          />
+          {children}
+        </div>
+      </AppShell>
+    </ToastProvider>
+  );
+}
 export function fieldErrorsFrom(error: unknown): Record<string, string> { return legacyFieldErrors(error) as Record<string, string>; }
 
 export const inputClass = 'mt-1 w-full rounded-lg border border-[#E5E1D8] bg-white p-2.5 text-xs disabled:opacity-50';

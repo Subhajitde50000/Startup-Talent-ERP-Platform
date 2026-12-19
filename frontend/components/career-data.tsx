@@ -10,7 +10,30 @@ import {
   type ApplicationRead,
   type UserMeRead,
 } from '@/lib/api/client';
-import { JobBtn, JobCard } from './jobseeker-ui';
+import { Badge, Button, Card } from '@/components/ui/index';
+
+function JobBtn({
+  primary,
+  secondary,
+  small,
+  children,
+  ...props
+}: {
+  primary?: boolean;
+  secondary?: boolean;
+  small?: boolean;
+  children: ReactNode;
+  [key: string]: any;
+}) {
+  return (
+    <Button
+      variant={primary ? 'primary' : small ? 'sm' : secondary ? 'light' : 'ghost'}
+      {...props}
+    >
+      {children}
+    </Button>
+  );
+}
 
 export { api };
 export const stageLabels = {
@@ -273,12 +296,25 @@ export function ApplicationAction({
 }
 
 export function CareerJobCard({ job }: { job: MarketplaceJob }) {
+  const v = jobView(job);
   return (
-    <JobCard
-      job={jobView(job)}
-      liveData
-      applicationAction={<ApplicationAction job={job} />}
-    />
+    <Card>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+        <div style={{ minWidth: 0, flex: '1 1 240px' }}>
+          <Link href={`/jobseeker/jobs/${job.id}`} style={{ fontWeight: 700, fontSize: 15, color: 'var(--fm-ink)', textDecoration: 'none' }}>
+            {v.title}
+          </Link>
+          <div className="fm-muted" style={{ fontSize: 12, marginTop: 4 }}>
+            {v.company.name} · {v.location} · {v.mode}
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+            <Badge variant="neutral">{v.salary}</Badge>
+            <Badge variant="soft">{v.type}</Badge>
+          </div>
+        </div>
+        <ApplicationAction job={job} />
+      </div>
+    </Card>
   );
 }
 

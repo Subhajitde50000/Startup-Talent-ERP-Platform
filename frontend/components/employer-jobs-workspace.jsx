@@ -3,7 +3,19 @@
 import React, { createContext, Suspense, useCallback, useContext, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { EmployerShell, EmployerBtn } from '@/components';
+import { AppShell, Button } from '@/components/ui/index';
+
+function EmployerShell({ children }) {
+  return <AppShell role="employer">{children}</AppShell>;
+}
+
+function EmployerBtn({ primary, secondary, small, children, ...props }) {
+  return (
+    <Button variant={primary ? 'primary' : small ? 'sm' : secondary ? 'light' : 'ghost'} {...props}>
+      {children}
+    </Button>
+  );
+}
 import { api, ApiError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 
