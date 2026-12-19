@@ -48,12 +48,12 @@ const STATUS_CHIPS = [
   { value: 'Deactivated', label: 'Deactivated' },
 ];
 
-const roleToDisplay = (r) => ({ owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer' }[r] || r);
-const roleToApi = (r) => ({ Owner: 'owner', Admin: 'admin', Member: 'member', Viewer: 'viewer' }[r] || 'member');
-const deptToDisplay = (d) => (d ? d.charAt(0).toUpperCase() + d.slice(1) : 'Other');
-const deptToApi = (d) => (d || 'Other').toLowerCase();
+const roleToDisplay = (r: string) => ({ owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer' } as Record<string, string>)[r] || r;
+const roleToApi = (r: string) => ({ Owner: 'owner', Admin: 'admin', Member: 'member', Viewer: 'viewer' } as Record<string, string>)[r] || 'member';
+const deptToDisplay = (d: string) => (d ? d.charAt(0).toUpperCase() + d.slice(1) : 'Other');
+const deptToApi = (d: string) => (d || 'Other').toLowerCase();
 
-function statusBadgeVariant(status) {
+function statusBadgeVariant(status: string) {
   if (status === 'Active') return 'soft';
   if (status === 'Pending') return 'warn';
   return 'neutral';
@@ -61,12 +61,12 @@ function statusBadgeVariant(status) {
 
 function TeamDirectoryInner() {
   const { toast } = useToast();
-  const { user } = useAuth();
+  const { user } = useAuth() as any;
 
-  const [people, setPeople] = useState([]);
-  const [invites, setInvites] = useState([]);
-  const [summary, setSummary] = useState(null);
-  const [permissions, setPermissions] = useState(null);
+  const [people, setPeople] = useState<any[]>([]);
+  const [invites, setInvites] = useState<any[]>([]);
+  const [summary, setSummary] = useState<any>(null);
+  const [permissions, setPermissions] = useState<any>(null);
   const [total, setTotal] = useState(0);
   const [query, setQuery] = useState('');
   const [role, setRole] = useState('All roles');
@@ -74,8 +74,8 @@ function TeamDirectoryInner() {
   const [department, setDepartment] = useState('All departments');
   const [view, setView] = useState('Table');
   const [sort, setSort] = useState('Name');
-  const [selected, setSelected] = useState([]);
-  const [member, setMember] = useState(null);
+  const [selected, setSelected] = useState<any[]>([]);
+  const [member, setMember] = useState<any>(null);
   const [invite, setInvite] = useState(false);
   const [emails, setEmails] = useState('');
   const [inviteRole, setInviteRole] = useState('Member');
@@ -83,17 +83,17 @@ function TeamDirectoryInner() {
   const [inviteDept, setInviteDept] = useState('Other');
   const [inviteMessage, setInviteMessage] = useState('');
   const [publicInvite, setPublicInvite] = useState(true);
-  const [confirm, setConfirm] = useState(null);
+  const [confirm, setConfirm] = useState<any>(null);
   const [showPermissions, setShowPermissions] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState({});
+  const [fieldErrors, setFieldErrors] = useState<Record<string, any>>({});
 
-  const [orgId, setOrgId] = useState(null);
+  const [orgId, setOrgId] = useState<any>(null);
   const [orgName, setOrgName] = useState('');
   const [teamStatus, setTeamStatus] = useState('loading');
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
 
-  const notify = (msg, variant = 'default') => {
+  const notify = (msg: string, variant: 'default' | 'warn' = 'default') => {
     toast({ title: msg, variant });
   };
 
@@ -101,10 +101,10 @@ function TeamDirectoryInner() {
   const canManage =
     people.some((p) => p.can_manage) || summary?.my_role === 'owner' || summary?.my_role === 'admin';
   const canExport = manageActions.some(
-    (a) => a.key === 'export_team' && a.roles.includes(summary?.my_role)
+    (a: any) => a.key === 'export_team' && a.roles.includes(summary?.my_role)
   );
 
-  const rowFromMember = (m) => ({
+  const rowFromMember = (m: any) => ({
     id: m.user_id,
     name: m.display_name || (m.email || '').split('@')[0],
     email: m.email || '',
@@ -134,9 +134,9 @@ function TeamDirectoryInner() {
     isInvite: false,
   });
 
-  const rowFromInvite = (inv) => ({
+  const rowFromInvite = (inv: any) => ({
     id: inv.id,
-    name: inv.email.split('@')[0].replace(/[._-]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+    name: inv.email.split('@')[0].replace(/[._-]/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()),
     email: inv.email,
     title: inv.title || 'Team member',
     role: roleToDisplay(inv.role),
@@ -155,8 +155,8 @@ function TeamDirectoryInner() {
   });
 
   const apiQuery = () => {
-    const q = {};
-    const apiRole = { Owner: 'owner', Admin: 'admin', Member: 'member', Viewer: 'viewer' }[role];
+    const q: Record<string, string> = {};
+    const apiRole = ({ Owner: 'owner', Admin: 'admin', Member: 'member', Viewer: 'viewer' } as Record<string, string>)[role];
     if (apiRole) q.role = apiRole;
     if (status === 'Deactivated') q.status = 'deactivated';
     else if (status === 'Pending') q.status = 'invited';
@@ -183,7 +183,7 @@ function TeamDirectoryInner() {
       const [page, pendingInvites, teamSummary] = await Promise.all([
         api.organizations.members(startup.id, {
           ...apiQuery(),
-          status: status === 'All statuses' ? 'all' : apiQuery().status,
+          status: (status === 'All statuses' ? 'all' : apiQuery().status) as any,
           limit: 100,
         }),
         isManager ? api.organizations.invites(startup.id).catch(() => []) : Promise.resolve([]),
@@ -194,7 +194,7 @@ function TeamDirectoryInner() {
       setInvites(pendingInvites || []);
       setSummary(teamSummary);
       setTeamStatus('ready');
-    } catch (err) {
+    } catch (err: any) {
       const msg = err instanceof ApiError ? err.message : 'Could not load the team.';
       setTeamStatus('error');
       setActionError(msg);
@@ -248,14 +248,14 @@ function TeamDirectoryInner() {
     [rows, query, role, status, department]
   );
 
-  const patchMember = async (userId, body) => {
+  const patchMember = async (userId: string, body: any) => {
     if (!orgId) return;
     setActionError('');
     try {
       const row = await api.organizations.updateMember(orgId, userId, body);
       setPeople((prev) => prev.map((p) => (p.id === userId ? rowFromMember(row) : p)));
       if (member && member.id === userId) setMember(rowFromMember(row));
-    } catch (err) {
+    } catch (err: any) {
       const msg = err instanceof ApiError ? err.message : 'Could not update the member.';
       setActionError(msg);
       notify(msg, 'warn');
@@ -270,11 +270,11 @@ function TeamDirectoryInner() {
     try {
       await api.organizations.updateMember(orgId, member.id, {
         title: member.title || null,
-        department: deptToApi(member.dept),
+        department: deptToApi(member.dept) as any,
       });
       notify('Member details saved.');
       await loadTeam();
-    } catch (err) {
+    } catch (err: any) {
       const msg = err instanceof ApiError ? err.message : 'Could not save the member.';
       setActionError(msg);
       notify(msg, 'warn');
@@ -283,7 +283,7 @@ function TeamDirectoryInner() {
     }
   };
 
-  const inviteSubmit = async (e) => {
+  const inviteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const list = [...new Set(emails.split(/[;,\n]+/).map((x) => x.trim()).filter(Boolean))];
     setFieldErrors({});
@@ -311,9 +311,9 @@ function TeamDirectoryInner() {
       for (const email of list) {
         await api.organizations.createInvite(orgId, {
           email,
-          role: roleToApi(inviteRole),
+          role: roleToApi(inviteRole) as any,
           title: inviteTitle || null,
-          department: deptToApi(inviteDept),
+          department: deptToApi(inviteDept) as any,
           message: inviteMessage || null,
           is_public: publicInvite,
         });
@@ -323,9 +323,9 @@ function TeamDirectoryInner() {
       setInvite(false);
       notify(`Invite sent to ${list.length === 1 ? list[0] : `${list.length} people`}.`);
       await loadTeam();
-    } catch (err) {
+    } catch (err: any) {
       if (err instanceof ApiError && err.status === 422 && Array.isArray(err.details)) {
-        const mapped = {};
+        const mapped: Record<string, string> = {};
         for (const d of err.details) {
           const field = Array.isArray(d.loc) ? d.loc[d.loc.length - 1] : null;
           if (field) mapped[field === 'email' ? 'emails' : field] = d.msg || 'Invalid value';
@@ -340,14 +340,14 @@ function TeamDirectoryInner() {
     }
   };
 
-  const resendInvite = async (inviteId) => {
+  const resendInvite = async (inviteId: string) => {
     setBusy(true);
     setActionError('');
     try {
       await api.organizations.resendInvite(orgId, inviteId);
       notify('Invite resent with a fresh link.');
       await loadTeam();
-    } catch (err) {
+    } catch (err: any) {
       const msg = err instanceof ApiError ? err.message : 'Could not resend the invite.';
       setActionError(msg);
       notify(msg, 'warn');
@@ -356,7 +356,7 @@ function TeamDirectoryInner() {
     }
   };
 
-  const revokeInvite = async (inviteId) => {
+  const revokeInvite = async (inviteId: string) => {
     setBusy(true);
     setActionError('');
     try {
@@ -364,7 +364,7 @@ function TeamDirectoryInner() {
       notify('Invite revoked.');
       setMember(null);
       await loadTeam();
-    } catch (err) {
+    } catch (err: any) {
       const msg = err instanceof ApiError ? err.message : 'Could not revoke the invite.';
       setActionError(msg);
       notify(msg, 'warn');
@@ -373,7 +373,7 @@ function TeamDirectoryInner() {
     }
   };
 
-  const deactivateMember = async (userId) => {
+  const deactivateMember = async (userId: string) => {
     setBusy(true);
     setActionError('');
     try {
@@ -381,7 +381,7 @@ function TeamDirectoryInner() {
       notify('Member access deactivated.');
       setMember(null);
       await loadTeam();
-    } catch (err) {
+    } catch (err: any) {
       const msg = err instanceof ApiError ? err.message : 'Could not deactivate the member.';
       setActionError(msg);
       notify(msg, 'warn');
@@ -390,7 +390,7 @@ function TeamDirectoryInner() {
     }
   };
 
-  const reactivateMember = async (userId) => {
+  const reactivateMember = async (userId: string) => {
     setBusy(true);
     setActionError('');
     try {
@@ -398,7 +398,7 @@ function TeamDirectoryInner() {
       notify('Member reactivated.');
       setMember(null);
       await loadTeam();
-    } catch (err) {
+    } catch (err: any) {
       const msg = err instanceof ApiError ? err.message : 'Could not reactivate the member.';
       setActionError(msg);
       notify(msg, 'warn');
@@ -407,7 +407,7 @@ function TeamDirectoryInner() {
     }
   };
 
-  const changeRole = async (id, newRole) => {
+  const changeRole = async (id: string, newRole: string) => {
     if (!orgId) return;
     if (newRole === 'Owner') {
       notify('To make someone an owner, use transfer ownership.');
@@ -418,10 +418,10 @@ function TeamDirectoryInner() {
     setPeople(people.map((p) => (p.id === id ? { ...p, role: newRole } : p)));
     if (member && member.id === id) setMember({ ...member, role: newRole });
     try {
-      await api.organizations.updateMember(orgId, id, { role: roleToApi(newRole) });
+      await api.organizations.updateMember(orgId, id, { role: roleToApi(newRole) as any });
       notify('Access role updated.');
       await loadTeam();
-    } catch (err) {
+    } catch (err: any) {
       setPeople(prev);
       if (member && member.id === id) setMember({ ...member, role: member.role });
       const msg = err instanceof ApiError ? err.message : 'Could not update the role.';
@@ -430,7 +430,7 @@ function TeamDirectoryInner() {
     }
   };
 
-  const remove = async (id) => {
+  const remove = async (id: string) => {
     const p = rows.find((x) => x.id === id);
     setBusy(true);
     setActionError('');
@@ -442,7 +442,7 @@ function TeamDirectoryInner() {
       setMember(null);
       notify(`${p?.name} removed from the team.`);
       await loadTeam();
-    } catch (err) {
+    } catch (err: any) {
       const msg = err instanceof ApiError ? err.message : 'Could not remove from the team.';
       setActionError(msg);
       notify(msg, 'warn');
@@ -451,7 +451,7 @@ function TeamDirectoryInner() {
     }
   };
 
-  const bulkAction = async (action) => {
+  const bulkAction = async (action: any) => {
     if (!orgId || !selected.length) return;
     setBusy(true);
     setActionError('');
@@ -464,7 +464,7 @@ function TeamDirectoryInner() {
       setConfirm(null);
       notify(`${res.affected} member(s) updated.`);
       await loadTeam();
-    } catch (err) {
+    } catch (err: any) {
       const msg = err instanceof ApiError ? err.message : 'Could not apply the change.';
       setActionError(msg);
       notify(msg, 'warn');
@@ -484,21 +484,21 @@ function TeamDirectoryInner() {
       a.click();
       URL.revokeObjectURL(a.href);
       notify('Team list exported as CSV.');
-    } catch (err) {
+    } catch (err: any) {
       const msg = err instanceof ApiError ? err.message : 'Could not export the team.';
       setActionError(msg);
       notify(msg, 'warn');
     }
   };
 
-  const toggleSelected = (id) =>
+  const toggleSelected = (id: string) =>
     setSelected(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
   const selectable = filtered.filter((x) => !x.isInvite && x.canManage);
   const selectAll = () =>
     setSelected(selected.length === selectable.length ? [] : selectable.map((x) => x.id));
 
-  const actionItemsFor = (p) => {
-    const items = [
+  const actionItemsFor = (p: any) => {
+    const items: any[] = [
       { id: 'view', label: 'View profile', icon: 'info', onSelect: () => setMember(p) },
     ];
     if (p.status === 'Pending') {
@@ -530,14 +530,13 @@ function TeamDirectoryInner() {
         id: 'remove',
         label: 'Remove from team',
         icon: 'delete',
-        separatorBefore: true,
         onSelect: () => setConfirm(p),
       });
     }
     return items;
   };
 
-  const actionMenu = (p) => (
+  const actionMenu = (p: any) => (
     <DropdownMenu
       trigger={
         <button
@@ -565,7 +564,7 @@ function TeamDirectoryInner() {
       {teamStatus === 'loading' ? (
         <TeamDirectorySkeleton />
       ) : teamStatus === 'none' ? (
-        <NoStartupOrg title="No startup team found" />
+        <NoStartupOrg title="No startup team found" subtitle="Create or join a startup workspace to manage your team." />
       ) : teamStatus === 'error' ? (
         <>
           <PageHeader
@@ -1005,13 +1004,13 @@ function TeamDirectoryInner() {
                   Roles at a glance
                 </h2>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  {(permissions?.roles ?? ['owner', 'admin', 'member', 'viewer']).map((r) => (
+                  {(permissions?.roles ?? ['owner', 'admin', 'member', 'viewer']).map((r: string) => (
                     <div key={r}>
                       <div style={{ fontWeight: 600, fontSize: 13 }}>{roleToDisplay(r)}</div>
                       <div style={{ fontSize: 12, color: 'var(--fm-muted)', marginTop: 2 }}>
                         {(permissions?.actions ?? [])
-                          .filter((a) => a.roles.includes(r))
-                          .map((a) => a.label)
+                          .filter((a: any) => a.roles.includes(r))
+                          .map((a: any) => a.label)
                           .join(' · ') || 'Read-only access.'}
                       </div>
                     </div>
@@ -1248,8 +1247,8 @@ function TeamDirectoryInner() {
                   <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--fm-muted)' }}>
                     <strong>{member.role}:</strong>{' '}
                     {(permissions?.actions ?? [])
-                      .filter((a) => a.roles.includes(roleToApi(member.role)))
-                      .map((a) => a.label)
+                      .filter((a: any) => a.roles.includes(roleToApi(member.role)))
+                      .map((a: any) => a.label)
                       .join(' · ') || 'Read-only access.'}
                   </p>
                   <Switch
@@ -1400,16 +1399,16 @@ function TeamDirectoryInner() {
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--fm-border)', color: 'var(--fm-muted)' }}>
                     <th style={{ padding: '8px 0' }}>Area</th>
-                    {(permissions?.roles ?? []).map((x) => (
+                    {(permissions?.roles ?? []).map((x: string) => (
                       <th key={x} style={{ padding: '8px' }}>{roleToDisplay(x)}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {(permissions?.actions ?? []).map((action) => (
+                  {(permissions?.actions ?? []).map((action: any) => (
                     <tr key={action.key} style={{ borderBottom: '1px solid var(--fm-track)' }}>
                       <th style={{ padding: '8px 12px 8px 0', fontWeight: 600 }}>{action.label}</th>
-                      {(permissions?.roles ?? []).map((r) => (
+                      {(permissions?.roles ?? []).map((r: string) => (
                         <td key={r} style={{ padding: '8px', color: 'var(--fm-muted)' }}>
                           {action.roles.includes(r) ? (
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--fm-green)' }}>

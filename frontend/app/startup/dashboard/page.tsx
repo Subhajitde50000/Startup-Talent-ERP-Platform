@@ -30,7 +30,7 @@ import NotificationDropdown from '@/components/notification-dropdown';
 // Step 5g: the dashboard reads one aggregate payload. The stage labels and
 // order mirror the backend enum (idea -> mature).
 const STAGE_ORDER = ['idea', 'prototype', 'early_revenue', 'growth', 'mature'];
-const STAGE_LABEL = {
+const STAGE_LABEL: Record<string, string> = {
   idea: 'Idea',
   prototype: 'Prototype',
   early_revenue: 'Early revenue',
@@ -39,7 +39,7 @@ const STAGE_LABEL = {
 };
 const STAGE_STEPS = STAGE_ORDER.map((id) => ({ id, label: STAGE_LABEL[id] }));
 
-const fmtMoney = (value, currency) => {
+const fmtMoney = (value: any, currency?: string) => {
   const n = Number(value);
   if (!Number.isFinite(n)) return null;
   try {
@@ -54,16 +54,16 @@ const fmtMoney = (value, currency) => {
   }
 };
 
-const fmtRunway = (v) => {
+const fmtRunway = (v: any) => {
   const n = Number(v);
   if (!Number.isFinite(n)) return null;
   return `${n % 1 === 0 ? n : n.toFixed(1)} months`;
 };
 
-const metricOf = (metrics, key) => (metrics || []).find((m) => m.metric_key === key) || null;
-const fmtCount = (n) => (typeof n === 'number' ? n : 0);
+const metricOf = (metrics: any[], key: string) => (metrics || []).find((m: any) => m.metric_key === key) || null;
+const fmtCount = (n: any) => (typeof n === 'number' ? n : 0);
 
-const relativeTime = (iso) => {
+const relativeTime = (iso: any) => {
   if (!iso) return '';
   const then = new Date(iso).getTime();
   if (Number.isNaN(then)) return '';
@@ -78,16 +78,16 @@ const relativeTime = (iso) => {
   return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 };
 
-const fmtDay = (iso) => {
+const fmtDay = (iso: any) => {
   if (!iso) return '';
   const d = new Date(`${iso}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
 };
 
-const isSignedOff = (s) => s === 'signed_off';
+const isSignedOff = (s: string) => s === 'signed_off';
 
-const STATUS_LABEL = {
+const STATUS_LABEL: Record<string, string> = {
   todo: 'To do',
   in_progress: 'In progress',
   in_review: 'In review',
@@ -95,7 +95,7 @@ const STATUS_LABEL = {
   done: 'Done',
 };
 
-const CRITERIA_STATUS_META = {
+const CRITERIA_STATUS_META: Record<string, { label: string; variant: 'soft' | 'warn' | 'neutral' }> = {
   signed_off: { label: 'Signed off', variant: 'soft' },
   submitted: { label: 'Awaiting sign-off', variant: 'warn' },
   rejected: { label: 'Needs work', variant: 'warn' },
@@ -103,24 +103,24 @@ const CRITERIA_STATUS_META = {
   not_started: { label: 'Not started', variant: 'neutral' },
 };
 
-function greetingForHour(hour) {
+function greetingForHour(hour: number) {
   if (hour < 12) return 'Good morning';
   if (hour < 17) return 'Good afternoon';
   return 'Good evening';
 }
 
 export default function StartupDashboard() {
-  const { user } = useAuth();
+  const { user } = useAuth() as any;
   const [search, setSearch] = useState('');
   const [orgChecked, setOrgChecked] = useState(false);
   const [hasOrg, setHasOrg] = useState(true);
   const [orgName, setOrgName] = useState('');
 
-  const [summary, setSummary] = useState(null);
+  const [summary, setSummary] = useState<any>(null);
   const [summaryStatus, setSummaryStatus] = useState('loading');
   const [summaryError, setSummaryError] = useState('');
 
-  const [criteria, setCriteria] = useState([]);
+  const [criteria, setCriteria] = useState<any[]>([]);
   const [criteriaStatus, setCriteriaStatus] = useState('idle');
   const [criteriaError, setCriteriaError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
@@ -135,7 +135,7 @@ export default function StartupDashboard() {
       try {
         const orgs = await api.organizations.mine();
         startup = orgs.find((o) => o.type === 'startup') || null;
-      } catch (err) {
+      } catch (err: any) {
         if (!alive) return;
         setHasOrg(true);
         setSummaryError(err instanceof ApiError ? err.message : 'Could not load your organization.');
@@ -164,12 +164,12 @@ export default function StartupDashboard() {
           if (!alive) return;
           setCriteria(board.items.filter((i) => i.is_exit_criterion));
           setCriteriaStatus('ready');
-        } catch (err) {
+        } catch (err: any) {
           if (!alive) return;
           setCriteriaError(err instanceof ApiError ? err.message : 'Could not load the stage checklist.');
           setCriteriaStatus('error');
         }
-      } catch (err) {
+      } catch (err: any) {
         if (!alive) return;
         setSummaryError(err instanceof ApiError ? err.message : 'Could not load your dashboard.');
         setSummaryStatus('error');
@@ -202,14 +202,14 @@ export default function StartupDashboard() {
   const teamMembers = summary?.team?.members || [];
 
   const q = search.trim().toLowerCase();
-  const taskItems = (summary?.tasks?.items || []).filter((t) =>
+  const taskItems = (summary?.tasks?.items || []).filter((t: any) =>
     q ? (t.title || '').toLowerCase().includes(q) : true
   );
-  const activity = (summary?.recent_activity || []).filter((a) =>
+  const activity = (summary?.recent_activity || []).filter((a: any) =>
     q ? `${a.summary || ''} ${a.actor_name || ''}`.toLowerCase().includes(q) : true
   );
 
-  const unavailableReason = (key) => (summary?.unavailable || []).find((u) => u.key === key) || null;
+  const unavailableReason = (key: string) => (summary?.unavailable || []).find((u: any) => u.key === key) || null;
   const stageCriteriaDone = criteria.filter((c) => isSignedOff(c.status)).length;
   const checklistPct = criteria.length ? Math.round((stageCriteriaDone / criteria.length) * 100) : 0;
 
@@ -220,7 +220,7 @@ export default function StartupDashboard() {
     <ToastProvider>
       <AppShell role="startup" userName={user?.display_name} userAvatarUrl={user?.avatar_url}>
         {orgChecked && !hasOrg ? (
-          <NoStartupOrg title="No active startup organization" />
+          <NoStartupOrg title="No active startup organization" subtitle="Create or join a startup workspace to get started." />
         ) : summaryStatus === 'loading' ? (
           <StartupDashboardSkeleton />
         ) : summaryStatus === 'error' ? (
@@ -519,7 +519,7 @@ export default function StartupDashboard() {
                             />
                           ) : (
                             <div>
-                              {taskItems.map((t) => (
+                              {taskItems.map((t: any) => (
                                 <Link
                                   key={t.id}
                                   href="/startup/tasks"
@@ -594,7 +594,7 @@ export default function StartupDashboard() {
                     />
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column' }}>
-                      {activity.map((a, i) => {
+                      {activity.map((a: any, i: number) => {
                         const isPositive =
                           a.event_type.includes('sign_off') || a.event_type.includes('completed');
                         const iconName = isPositive
@@ -659,7 +659,7 @@ export default function StartupDashboard() {
                     <>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          {teamMembers.slice(0, 5).map((m) => (
+                          {teamMembers.slice(0, 5).map((m: any) => (
                             <Avatar key={m.user_id} name={m.display_name || 'Member'} size={34} />
                           ))}
                           {teamMembers.length > 5 && (
@@ -673,7 +673,7 @@ export default function StartupDashboard() {
                       </div>
 
                       <div>
-                        {teamMembers.slice(0, 4).map((m) => (
+                        {teamMembers.slice(0, 4).map((m: any) => (
                           <div key={m.user_id} className="fm-check" style={{ justifyContent: 'space-between' }}>
                             <span style={{ fontWeight: 500, fontSize: 13 }}>{m.display_name || 'Member'}</span>
                             <Badge variant="neutral" style={{ textTransform: 'capitalize' }}>

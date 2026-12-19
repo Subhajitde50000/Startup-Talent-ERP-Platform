@@ -59,13 +59,13 @@ const VIEW_CHIPS = [
   { value: 'Public preview', label: 'Public preview' },
 ];
 
-function PublicDocumentsPreview({ orgId }) {
+function PublicDocumentsPreview({ orgId }: { orgId: string }) {
   const loadList = useCallback(
-    (signal) => api.dataRooms.orgPublicDocuments(orgId, { limit: 20 }, signal),
+    (signal: AbortSignal): Promise<any> => api.dataRooms.orgPublicDocuments(orgId, { limit: 20 }, signal),
     [orgId]
   );
   const loadContent = useCallback(
-    (docId, signal) => api.dataRooms.content(docId, undefined, signal),
+    (docId: string, signal: AbortSignal): Promise<any> => api.dataRooms.content(docId, undefined, signal),
     []
   );
   return (
@@ -77,7 +77,7 @@ function PublicDocumentsPreview({ orgId }) {
   );
 }
 
-const STAGE_LABELS = {
+const STAGE_LABELS: Record<string, string> = {
   idea: 'Idea',
   prototype: 'Prototype',
   early_revenue: 'Early revenue',
@@ -85,18 +85,18 @@ const STAGE_LABELS = {
   mature: 'Mature',
 };
 
-const ROLE_LABELS = { owner: 'Founder', admin: 'Admin', member: 'Member', viewer: 'Viewer' };
+const ROLE_LABELS: Record<string, string> = { owner: 'Founder', admin: 'Admin', member: 'Member', viewer: 'Viewer' };
 const EDIT_ROLES = ['owner', 'admin', 'member'];
 
-const FORM_KEY_BY_SERVER = {
+const FORM_KEY_BY_SERVER: Record<string, string> = {
   city: 'location',
   founded_year: 'year',
   business_model: 'business',
   legal_entity: 'legalEntity',
 };
 
-function errorsFrom(err) {
-  const out = {};
+function errorsFrom(err: any) {
+  const out: Record<string, string> = {};
   if (err instanceof ApiError && Array.isArray(err.details)) {
     for (const d of err.details) {
       const loc = Array.isArray(d.loc) ? d.loc : [];
@@ -112,38 +112,38 @@ function errorsFrom(err) {
 
 function StartupProfileInner() {
   const { toast } = useToast();
-  const { user } = useAuth();
+  const { user } = useAuth() as any;
 
   const [view, setView] = useState('Edit');
-  const [data, setData] = useState(emptyData);
-  const [saved, setSaved] = useState(emptyData);
+  const [data, setData] = useState<Record<string, any>>(emptyData);
+  const [saved, setSaved] = useState<Record<string, any>>(emptyData);
   const [dirty, setDirty] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState({});
+  const [fieldErrors, setFieldErrors] = useState<Record<string, any>>({});
   const [visibility, setVisibility] = useState('mentors_and_investors');
   const [shares, setShares] = useState({ traction: true, funding: false, contacts: false });
   const [fileRevision, setFileRevision] = useState(0);
   const [logoError, setLogoError] = useState('');
 
-  const [org, setOrg] = useState(null);
-  const [orgId, setOrgId] = useState(null);
+  const [org, setOrg] = useState<any>(null);
+  const [orgId, setOrgId] = useState<any>(null);
   const [orgStatus, setOrgStatus] = useState('loading');
   const [newOrgName, setNewOrgName] = useState('');
   const [busy, setBusy] = useState(false);
-  const [profile, setProfile] = useState(null);
+  const [profile, setProfile] = useState<any>(null);
   const [profileStatus, setProfileStatus] = useState('loading');
-  const [members, setMembers] = useState([]);
+  const [members, setMembers] = useState<any[]>([]);
   const [membersStatus, setMembersStatus] = useState('loading');
-  const [preview, setPreview] = useState(null);
+  const [preview, setPreview] = useState<any>(null);
   const [previewStatus, setPreviewStatus] = useState('idle');
 
   const canEdit = !!org && EDIT_ROLES.includes(org.my_role);
   const canManageLogo = !!org && ['owner', 'admin'].includes(org.my_role);
 
-  const notify = (msg, variant = 'default') => {
+  const notify = (msg: string, variant: 'default' | 'warn' = 'default') => {
     toast({ title: msg, variant });
   };
 
-  const formFrom = (orgRow, prof) => ({
+  const formFrom = (orgRow: any, prof: any) => ({
     name: orgRow.name || '',
     summary: orgRow.summary || '',
     website: orgRow.website || '',
@@ -158,7 +158,7 @@ function StartupProfileInner() {
     legalEntity: prof?.legal_entity || '',
   });
 
-  const applyProfileState = (prof) => {
+  const applyProfileState = (prof: any) => {
     setProfile(prof);
     setVisibility(prof.profile_visibility);
     setShares({
@@ -168,7 +168,7 @@ function StartupProfileInner() {
     });
   };
 
-  const hydrate = (orgRow, prof) => {
+  const hydrate = (orgRow: any, prof: any) => {
     setOrg(orgRow);
     setOrgId(orgRow.id);
     const form = formFrom(orgRow, prof);
@@ -179,7 +179,7 @@ function StartupProfileInner() {
     setOrgStatus('ready');
   };
 
-  const loadMembers = async (id) => {
+  const loadMembers = async (id: string) => {
     setMembersStatus('loading');
     try {
       const page = await api.organizations.members(id);
@@ -197,7 +197,7 @@ function StartupProfileInner() {
     try {
       const orgs = await api.organizations.mine();
       startup = orgs.find((o) => o.type === 'startup') || null;
-    } catch (err) {
+    } catch (err: any) {
       setOrgStatus('error');
       notify(err instanceof ApiError ? err.message : 'Could not load your organization.', 'warn');
       return;
@@ -212,7 +212,7 @@ function StartupProfileInner() {
     try {
       const prof = await api.startupProfile.get(startup.id);
       hydrate(startup, prof);
-    } catch (err) {
+    } catch (err: any) {
       setProfileStatus('error');
       notify(err instanceof ApiError ? err.message : 'Could not load your startup profile.', 'warn');
       return;
@@ -232,7 +232,7 @@ function StartupProfileInner() {
       const p = await api.startupProfile.preview(orgId);
       setPreview(p);
       setPreviewStatus('ready');
-    } catch (err) {
+    } catch (err: any) {
       setPreviewStatus('error');
       notify(err instanceof ApiError ? err.message : 'Could not load the preview.', 'warn');
     }
@@ -250,14 +250,14 @@ function StartupProfileInner() {
       await api.organizations.create({ name: newOrgName.trim(), type: 'startup' });
       notify('Organization created.');
       await load();
-    } catch (err) {
+    } catch (err: any) {
       notify(err instanceof ApiError ? err.message : 'Could not create the organization.', 'warn');
     } finally {
       setBusy(false);
     }
   };
 
-  const edit = (key, value) => {
+  const edit = (key: string, value: any) => {
     setData({ ...data, [key]: value });
     setDirty(true);
     if (fieldErrors[key]) {
@@ -272,7 +272,7 @@ function StartupProfileInner() {
     setBusy(true);
     setFieldErrors({});
     try {
-      const orgPayload = {
+      const orgPayload: Record<string, any> = {
         name: data.name,
         summary: data.summary || null,
         website: data.website || null,
@@ -293,7 +293,7 @@ function StartupProfileInner() {
       setDirty(false);
       notify('Profile updated.');
       if (previewStatus === 'ready') loadPreview();
-    } catch (err) {
+    } catch (err: any) {
       const errs = errorsFrom(err);
       if (Object.keys(errs).length) setFieldErrors(errs);
       notify(err instanceof ApiError ? err.message : 'Could not save the profile.', 'warn');
@@ -309,27 +309,27 @@ function StartupProfileInner() {
     notify('Changes discarded.');
   };
 
-  const patchProfile = async (fields) => {
+  const patchProfile = async (fields: Record<string, any>) => {
     if (!orgId || !canEdit) return null;
     try {
       const prof = await api.startupProfile.update(orgId, fields);
       applyProfileState(prof);
       if (previewStatus === 'ready') loadPreview();
       return prof;
-    } catch (err) {
+    } catch (err: any) {
       notify(err instanceof ApiError ? err.message : 'Could not update sharing settings.', 'warn');
       return null;
     }
   };
 
-  const setVisibilityValue = async (value) => {
+  const setVisibilityValue = async (value: string) => {
     const prev = visibility;
     setVisibility(value);
     const prof = await patchProfile({ profile_visibility: value });
     if (!prof) setVisibility(prev);
   };
 
-  const setShareValue = async (key) => {
+  const setShareValue = async (key: 'traction' | 'funding' | 'contacts') => {
     const serverField = {
       traction: 'traction_public',
       funding: 'funding_public',
@@ -344,7 +344,7 @@ function StartupProfileInner() {
 
   const isEdit = view === 'Edit';
 
-  const field = (label, key, opts = {}) => {
+  const field = (label: string, key: string, opts: { error?: string; area?: boolean; max?: number; rows?: number } = {}) => {
     const err = opts.error || fieldErrors[key];
     const inputStyle = {
       width: '100%',
@@ -618,7 +618,7 @@ function StartupProfileInner() {
                         setLogoError('');
                         try {
                           setOrg(await api.organizations.update(orgId, { logo_file_id: null }));
-                        } catch (error) {
+                        } catch (error: any) {
                           setLogoError(
                             Object.values(fileFieldErrors(error)).join(' ') ||
                               error.message ||
@@ -744,7 +744,7 @@ function StartupProfileInner() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
                 <ProgressRing value={completenessPct} label={`${completenessPct}%`} size={116} strokeWidth={12} />
                 <div style={{ flex: 1 }}>
-                  {completenessItems.map(([label, ok]) => (
+                  {completenessItems.map(([label, ok]: any) => (
                     <ChecklistRow
                       key={label}
                       label={label}
@@ -932,10 +932,10 @@ function StartupProfileInner() {
                       setProfile(updated);
                     }}
                     onDeleted={(id) => {
-                      setOrg((current) =>
+                      setOrg((current: any) =>
                         current?.logo_file_id === id ? { ...current, logo_file_id: null } : current
                       );
-                      setProfile((current) =>
+                      setProfile((current: any) =>
                         current?.pitch_deck_file_id === id ? { ...current, pitch_deck_file_id: null } : current
                       );
                     }}
@@ -1028,11 +1028,11 @@ function StartupProfileInner() {
 
                   <div style={{ borderTop: '1px solid var(--fm-track)', marginTop: 14, paddingTop: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
                     <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Share these details</div>
-                    {[
+                    {([
                       ['traction', 'Traction numbers'],
                       ['funding', 'Funding details'],
                       ['contacts', 'Team contacts'],
-                    ].map(([key, label]) => (
+                    ] as const).map(([key, label]) => (
                       <Switch
                         key={key}
                         checked={shares[key]}
@@ -1135,7 +1135,7 @@ function StartupProfileInner() {
   );
 }
 
-function disabledBg(canEdit) {
+function disabledBg(canEdit: boolean) {
   return canEdit ? 'var(--fm-surface)' : 'var(--fm-bg)';
 }
 

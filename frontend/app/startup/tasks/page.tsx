@@ -37,17 +37,17 @@ const COLUMN_STATUS = {
   'In review': 'in_review',
   Done: 'done'
 };
-const STATUS_LABEL = {
+const STATUS_LABEL: Record<string, string> = {
   todo: 'To do',
   in_progress: 'In progress',
   in_review: 'In review',
   blocked: 'Blocked',
   done: 'Done'
 };
-const columnOf = t => (t.status === 'blocked' ? 'In progress' : STATUS_LABEL[t.status] || 'To do');
-const PRIORITY_LABEL = {low: 'Low', medium: 'Medium', high: 'High', urgent: 'Urgent'};
-const PRIORITY_API = {Low: 'low', Medium: 'medium', High: 'high', Urgent: 'urgent'};
-const PRIORITY_RANK = {low: 0, medium: 1, high: 2, urgent: 3};
+const columnOf = (t: any) => (t.status === 'blocked' ? 'In progress' : STATUS_LABEL[t.status] || 'To do');
+const PRIORITY_LABEL: Record<string, string> = {low: 'Low', medium: 'Medium', high: 'High', urgent: 'Urgent'};
+const PRIORITY_API: Record<string, string> = {Low: 'low', Medium: 'medium', High: 'high', Urgent: 'urgent'};
+const PRIORITY_RANK: Record<string, number> = {low: 0, medium: 1, high: 2, urgent: 3};
 
 // Today in the server's own date model: the API compares due dates against
 // UTC, so the browser must not shift "today" into a different day.
@@ -58,10 +58,10 @@ const isoToday = () => {
   ).padStart(2, '0')}`;
 };
 
-const initialsOf = name =>
+const initialsOf = (name: any) =>
   (name || '?')
     .split(' ')
-    .map(w => w[0])
+    .map((w: string) => w[0])
     .filter(Boolean)
     .slice(0, 2)
     .join('')
@@ -69,7 +69,7 @@ const initialsOf = name =>
 
 // Step 5b: who may write milestones, status labels and 422 -> field mapping.
 const EDIT_ROLES = ['owner', 'admin', 'member'];
-const MS_STATUS_LABELS = {
+const MS_STATUS_LABELS: Record<string, string> = {
   on_track: 'On track',
   at_risk: 'At risk',
   off_track: 'Off track',
@@ -81,19 +81,19 @@ const MS_STATUS_LABELS = {
 // 6-digit hex; render it as a tinted chip that stays readable when the
 // colour is absent or fails contrast.
 const LABEL_TINTS = ['#EFE9DC', '#E8EDF3', '#E9F0EA', '#F3EBE3', '#EDEAE4'];
-const labelTint = label => {
+const labelTint = (label: any) => {
   if (!label) return '#EFE9DC';
   const i = (label.name || '').length % LABEL_TINTS.length;
   return LABEL_TINTS[i];
 };
 
-const labelStyle = label => ({
+const labelStyle = (label: any) => ({
   backgroundColor: label?.color ? `${label.color}1A` : labelTint(label),
   borderColor: label?.color ? `${label.color}55` : '#D9D3C6',
   color: '#0F1B2D'
 });
 
-const fmtCommentTime = iso => {
+const fmtCommentTime = (iso: any) => {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
@@ -105,8 +105,8 @@ const fmtCommentTime = iso => {
   });
 };
 
-function errorsFrom(err) {
-  const out = {};
+function errorsFrom(err: any) {
+  const out: Record<string, string> = {};
   if (err instanceof ApiError && Array.isArray(err.details)) {
     for (const d of err.details) {
       const loc = Array.isArray(d.loc) ? d.loc : [];
@@ -118,22 +118,22 @@ function errorsFrom(err) {
 }
 
 function TasksPageInner() {
-  const {user} = useAuth();
+  const {user} = useAuth() as any;
   const {toast: showToast} = useToast();
-  const [tasks, setTasks] = useState([]);
+  const [tasks, setTasks] = useState<any[]>([]);
   const [taskStatus, setTaskStatus] = useState('loading'); // loading | ready | error | none
   const [taskError, setTaskError] = useState('');
-  const [busyMove, setBusyMove] = useState(null); // task id currently moving
+  const [busyMove, setBusyMove] = useState<any>(null); // task id currently moving
   const [view, setView] = useState('Board');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('All tasks');
-  const [selected, setSelected] = useState(null);
+  const [selected, setSelected] = useState<any>(null);
   // Local, uncommitted edits for the open drawer (title/description commit
   // on blur; every other control writes immediately).
-  const [drawer, setDrawer] = useState(null);
-  const [drawerErrs, setDrawerErrs] = useState({});
+  const [drawer, setDrawer] = useState<any>(null);
+  const [drawerErrs, setDrawerErrs] = useState<Record<string, any>>({});
   const [deleting, setDeleting] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState<any>(null);
   const [creating, setCreating] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   // Task create form fields (mapped onto TaskCreate).
@@ -143,18 +143,18 @@ function TasksPageInner() {
   const [group, setGroup] = useState('Status');
   const [month, setMonth] = useState(new Date().getUTCMonth());
   // Step 5b: milestones are real API data (the dev seed keeps the panel populated).
-  const [milestones, setMilestones] = useState([]);
+  const [milestones, setMilestones] = useState<any[]>([]);
   const [msStatus, setMsStatus] = useState('loading'); // loading | ready | error | none
   const [msError, setMsError] = useState('');
-  const [org, setOrg] = useState(null); // OrganizationRead (startup, with my_role)
-  const [members, setMembers] = useState([]); // MemberRead[] for owner names/select
+  const [org, setOrg] = useState<any>(null); // OrganizationRead (startup, with my_role)
+  const [members, setMembers] = useState<any[]>([]); // MemberRead[] for owner names/select
   const [reloadKey, setReloadKey] = useState(0);
   const [newDesc, setNewDesc] = useState('');
   const [newDate, setNewDate] = useState('');
-  const [createErrs, setCreateErrs] = useState({});
+  const [createErrs, setCreateErrs] = useState<Record<string, any>>({});
   const [createFormErr, setCreateFormErr] = useState('');
   const [createBusy, setCreateBusy] = useState(false);
-  const [editing, setEditing] = useState(null); // MilestoneRead under edit
+  const [editing, setEditing] = useState<any>(null); // MilestoneRead under edit
   const [editForm, setEditForm] = useState({
     name: '',
     description: '',
@@ -163,29 +163,29 @@ function TasksPageInner() {
     progress: 0,
     owner_id: ''
   });
-  const [editErrs, setEditErrs] = useState({});
+  const [editErrs, setEditErrs] = useState<Record<string, any>>({});
   const [editFormErr, setEditFormErr] = useState('');
   const [editBusy, setEditBusy] = useState(false);
-  const [expandedMilestones, setExpandedMilestones] = useState({});
-  const [milestoneNewTasks, setMilestoneNewTasks] = useState({});
+  const [expandedMilestones, setExpandedMilestones] = useState<Record<string, any>>({});
+  const [milestoneNewTasks, setMilestoneNewTasks] = useState<Record<string, any>>({});
   // --- Step 5d: the org's label catalogue and this task's comments ----------
-  const [labels, setLabels] = useState([]); // TaskLabelRead[]
+  const [labels, setLabels] = useState<any[]>([]); // TaskLabelRead[]
   const [labelStatus, setLabelStatus] = useState('loading'); // loading | ready | error
   const [labelError, setLabelError] = useState('');
-  const [labelBusy, setLabelBusy] = useState(null); // task id being re-labelled
+  const [labelBusy, setLabelBusy] = useState<any>(null); // task id being re-labelled
   const [labelManage, setLabelManage] = useState(false); // catalogue editor open
   const [labelForm, setLabelForm] = useState({name: '', color: '#4A5568'});
-  const [labelErrs, setLabelErrs] = useState({});
+  const [labelErrs, setLabelErrs] = useState<Record<string, any>>({});
   const [labelFormErr, setLabelFormErr] = useState('');
   const [labelSaving, setLabelSaving] = useState(false);
-  const [editingLabel, setEditingLabel] = useState(null); // TaskLabelRead under rename
-  const [comments, setComments] = useState([]); // TaskCommentRead[] for the drawer's task
+  const [editingLabel, setEditingLabel] = useState<any>(null); // TaskLabelRead under rename
+  const [comments, setComments] = useState<any[]>([]); // TaskCommentRead[] for the drawer's task
   const [commentStatus, setCommentStatus] = useState('idle'); // idle | loading | ready | error
   const [commentError, setCommentError] = useState('');
   const [commentBody, setCommentBody] = useState('');
-  const [commentErrs, setCommentErrs] = useState({});
+  const [commentErrs, setCommentErrs] = useState<Record<string, any>>({});
   const [commentBusy, setCommentBusy] = useState(false);
-  const [editingComment, setEditingComment] = useState(null); // {id, body}
+  const [editingComment, setEditingComment] = useState<any>(null); // {id, body}
 
   const canEdit = !!org && EDIT_ROLES.includes(org.my_role);
   // Step 5d: only owner/admin may shape the label catalogue (plan D-7);
@@ -196,18 +196,18 @@ function TasksPageInner() {
   const myInitials = initialsOf(myName);
   const today = isoToday();
 
-  const notify = t => {
+  const notify = (t: string) => {
     showToast({title: t});
   };
 
   // --- Step 5c: tasks ------------------------------------------------------
-  const loadTasks = async id => {
+  const loadTasks = async (id: string) => {
     setTaskStatus('loading');
     try {
       const rows = await api.tasks.listAll(id);
       setTasks(rows);
       setTaskStatus('ready');
-    } catch (err) {
+    } catch (err: any) {
       setTaskError(err instanceof ApiError ? err.message : 'Could not load tasks.');
       setTaskStatus('error');
     }
@@ -217,13 +217,13 @@ function TasksPageInner() {
   loadTasksRef.current = loadTasks;
 
   // --- Step 5b: organization, milestones, members --------------------------
-  const loadMilestones = async id => {
+  const loadMilestones = async (id: string) => {
     setMsStatus('loading');
     try {
       const page = await api.milestones.list(id, {sort: 'target_date', order: 'asc'});
       setMilestones(page.items);
       setMsStatus('ready');
-    } catch (err) {
+    } catch (err: any) {
       setMsError(err instanceof ApiError ? err.message : 'Could not load milestones.');
       setMsStatus('error');
     }
@@ -237,7 +237,7 @@ function TasksPageInner() {
       try {
         const orgs = await api.organizations.mine();
         startup = orgs.find(o => o.type === 'startup') || null;
-      } catch (err) {
+      } catch (err: any) {
         if (!alive) return;
         setMsError(err instanceof ApiError ? err.message : 'Could not load your organization.');
         setMsStatus('error');
@@ -267,7 +267,7 @@ function TasksPageInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadKey]);
 
-  const ownerNameOf = id =>
+  const ownerNameOf = (id: any) =>
     (id && Array.isArray(members) ? members.find(x => x.user_id === id)?.display_name || null : null);
 
   const openCreate = (initialMilestoneId = '') => {
@@ -288,7 +288,7 @@ function TasksPageInner() {
     setCreating(true);
   };
 
-  const openEdit = m => {
+  const openEdit = (m: any) => {
     setEditing(m);
     setEditForm({
       name: m.name,
@@ -302,16 +302,16 @@ function TasksPageInner() {
     setEditFormErr('');
   };
 
-  const removeMilestone = m => {
+  const removeMilestone = (m: any) => {
     if (!org) return;
     setConfirmDelete({kind: 'milestone', item: m, title: m.name});
   };
 
-  const toggleExpandMilestone = id => {
+  const toggleExpandMilestone = (id: string) => {
     setExpandedMilestones(prev => ({...prev, [id]: !prev[id]}));
   };
 
-  const toggleMilestoneAchieved = async m => {
+  const toggleMilestoneAchieved = async (m: any) => {
     if (!org || !canEdit) return;
     const isCurrentlyAchieved = m.status === 'achieved';
     const nextStatus = isCurrentlyAchieved ? 'on_track' : 'achieved';
@@ -323,12 +323,12 @@ function TasksPageInner() {
       });
       setMilestones(prev => prev.map(x => (x.id === m.id ? updated : x)));
       notify(isCurrentlyAchieved ? 'Milestone reopened (on track).' : 'Milestone marked achieved.');
-    } catch (err) {
+    } catch (err: any) {
       notify(err instanceof ApiError ? err.message : 'Could not update milestone.');
     }
   };
 
-  const updateMilestoneStatus = async (m, nextStatus) => {
+  const updateMilestoneStatus = async (m: any, nextStatus: any) => {
     if (!org || !canEdit) return;
     const isAchieving = nextStatus === 'achieved';
     const nextProgress = isAchieving ? 100 : (m.status === 'achieved' && m.progress === 100 ? 50 : m.progress);
@@ -339,12 +339,12 @@ function TasksPageInner() {
       });
       setMilestones(prev => prev.map(x => (x.id === m.id ? updated : x)));
       notify(`Milestone marked ${MS_STATUS_LABELS[nextStatus] || nextStatus}.`);
-    } catch (err) {
+    } catch (err: any) {
       notify(err instanceof ApiError ? err.message : 'Could not update milestone status.');
     }
   };
 
-  const addDeliverable = async (milestoneId, title) => {
+  const addDeliverable = async (milestoneId: string, title: string) => {
     const clean = (title || '').trim();
     if (!clean || !org) return false;
     const ms = milestones.find(m => m.id === milestoneId);
@@ -362,32 +362,32 @@ function TasksPageInner() {
           : 'Deliverable task added to milestone.'
       );
       return true;
-    } catch (err) {
+    } catch (err: any) {
       notify(err instanceof ApiError ? err.message : 'Could not add deliverable task.');
       return false;
     }
   };
 
-  const overdue = t => t.status !== 'done' && !!t.due_on && t.due_on < today;
+  const overdue = (t: any) => t.status !== 'done' && !!t.due_on && t.due_on < today;
   const weekEnd = (() => {
     const d = new Date(`${today}T00:00:00Z`);
     d.setUTCDate(d.getUTCDate() + 7);
     return d.toISOString().slice(0, 10);
   })();
-  const dueThisWeek = t =>
+  const dueThisWeek = (t: any) =>
     t.status !== 'done' && !!t.due_on && t.due_on >= today && t.due_on <= weekEnd;
 
-  const assigneeName = t => ownerNameOf(t.assignee_id);
-  const assigneeInitials = t => {
+  const assigneeName = (t: any) => ownerNameOf(t.assignee_id);
+  const assigneeInitials = (t: any) => {
     const m = t.assignee_id && Array.isArray(members) ? members.find(x => x.user_id === t.assignee_id) : null;
     if (m) return m.avatar_initials || initialsOf(m.display_name);
     if (t.assignee_id && t.assignee_id === myId) return myInitials;
     return '—';
   };
-  const milestoneName = t =>
+  const milestoneName = (t: any) =>
     t.milestone_id ? milestones.find(m => m.id === t.milestone_id)?.name || null : null;
 
-  const matches = t => {
+  const matches = (t: any) => {
     if (query) {
       const hay = `${t.title} ${t.description || ''} ${assigneeName(t) || ''}`.toLowerCase();
       if (!hay.includes(query.toLowerCase())) return false;
@@ -443,19 +443,19 @@ function TasksPageInner() {
   );
 
   // Open tasks per milestone (Milestones view progress line).
-  const milestoneCounts = id => {
+  const milestoneCounts = (id: string) => {
     const linked = tasks.filter(t => t.milestone_id === id && t.status !== 'done');
     return linked.length;
   };
-  const milestoneDone = id => tasks.filter(t => t.milestone_id === id && t.status === 'done').length;
+  const milestoneDone = (id: string) => tasks.filter(t => t.milestone_id === id && t.status === 'done').length;
 
-  const replaceTask = row => {
+  const replaceTask = (row: any) => {
     setTasks(prev => prev.map(t => (t.id === row.id ? row : t)));
-    setSelected(prev => (prev && prev.id === row.id ? row : prev));
+    setSelected((prev: any) => (prev && prev.id === row.id ? row : prev));
   };
 
   // Moving a task is the only writer of status/completed_at/display_order.
-  const moveTask = async (task, body, message) => {
+  const moveTask = async (task: any, body: any, message?: string) => {
     if (!org || busyMove) return false;
     setBusyMove(task.id);
     try {
@@ -463,7 +463,7 @@ function TasksPageInner() {
       replaceTask(row);
       if (message) notify(message);
       return true;
-    } catch (err) {
+    } catch (err: any) {
       notify(err instanceof ApiError ? err.message : 'Could not move the task.');
       // Re-read so the board never shows a move the server rejected.
       await loadTasks(org.id);
@@ -474,7 +474,7 @@ function TasksPageInner() {
   };
 
   // Field patch (title/description/priority/assignee/due/milestone).
-  const patchTask = async (task, body, message) => {
+  const patchTask = async (task: any, body: any, message?: string) => {
     if (!org) return null;
     setDrawerErrs({});
     try {
@@ -482,7 +482,7 @@ function TasksPageInner() {
       replaceTask(row);
       if (message) notify(message);
       return row;
-    } catch (err) {
+    } catch (err: any) {
       if (err instanceof ApiError) {
         const errs = errorsFrom(err);
         setDrawerErrs(errs);
@@ -494,7 +494,7 @@ function TasksPageInner() {
     }
   };
 
-  const removeTask = task => {
+  const removeTask = (task: any) => {
     if (!org || deleting) return;
     setConfirmDelete({kind: 'task', item: task, title: task.title});
   };
@@ -515,7 +515,7 @@ function TasksPageInner() {
         closeTask();
         notify('Task deleted.');
       }
-    } catch (err) {
+    } catch (err: any) {
       notify(
         err instanceof ApiError
           ? err.message
@@ -528,8 +528,8 @@ function TasksPageInner() {
     }
   };
 
-  const setStatus = async (task, column) => {
-    const status = COLUMN_STATUS[column];
+  const setStatus = async (task: any, column: string) => {
+    const status = (COLUMN_STATUS as Record<string, string>)[column];
     if (!status) return;
     // An anchored move keeps the position; a bare column change appends.
     await moveTask(
@@ -539,7 +539,7 @@ function TasksPageInner() {
     );
   };
 
-  const toggleDone = task => {
+  const toggleDone = (task: any) => {
     if (task.status === 'done') {
       return setStatus(task, 'To do');
     }
@@ -547,13 +547,13 @@ function TasksPageInner() {
   };
 
   // --- Step 5d: labels ------------------------------------------------------
-  const loadLabels = async id => {
+  const loadLabels = async (id: string) => {
     setLabelStatus('loading');
     try {
       const page = await api.taskLabels.list(id, {limit: 100, sort: 'name', order: 'asc'});
       setLabels(page.items);
       setLabelStatus('ready');
-    } catch (err) {
+    } catch (err: any) {
       setLabelError(err instanceof ApiError ? err.message : 'Could not load labels.');
       setLabelStatus('error');
     }
@@ -563,17 +563,17 @@ function TasksPageInner() {
 
   // The replace-set endpoint returns the task's full label list; splice it
   // into both the board row and the open drawer so nothing needs a refetch.
-  const setTaskLabels = async (task, labelIds) => {
+  const setTaskLabels = async (task: any, labelIds: any[]) => {
     if (!org || labelBusy) return;
     setLabelBusy(task.id);
     setLabelErrs({});
     try {
       const next = await api.taskLabels.setForTask(org.id, task.id, {label_ids: labelIds});
-      const patch = row => (row.id === task.id ? {...row, labels: next} : row);
+      const patch = (row: any) => (row.id === task.id ? {...row, labels: next} : row);
       setTasks(prev => prev.map(patch));
-      setSelected(prev => (prev && prev.id === task.id ? {...prev, labels: next} : prev));
+      setSelected((prev: any) => (prev && prev.id === task.id ? {...prev, labels: next} : prev));
       notify(labelIds.length ? 'Labels updated.' : 'Labels cleared.');
-    } catch (err) {
+    } catch (err: any) {
       if (err instanceof ApiError) {
         const errs = errorsFrom(err);
         setLabelErrs(errs);
@@ -590,15 +590,15 @@ function TasksPageInner() {
     }
   };
 
-  const toggleTaskLabel = (task, labelId) => {
-    const current = (task.labels || []).map(l => l.id);
+  const toggleTaskLabel = (task: any, labelId: string) => {
+    const current = (task.labels || []).map((l: any) => l.id);
     const next = current.includes(labelId)
-      ? current.filter(id => id !== labelId)
+      ? current.filter((id: any) => id !== labelId)
       : [...current, labelId];
     return setTaskLabels(task, next);
   };
 
-  const saveLabel = async e => {
+  const saveLabel = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!org || labelSaving) return;
     setLabelErrs({});
@@ -620,7 +620,7 @@ function TasksPageInner() {
         setTasks(prev =>
           prev.map(t => ({
             ...t,
-            labels: (t.labels || []).map(l => (l.id === row.id ? row : l))
+            labels: (t.labels || []).map((l: any) => (l.id === row.id ? row : l))
           }))
         );
         notify('Label updated.');
@@ -634,7 +634,7 @@ function TasksPageInner() {
       }
       setEditingLabel(null);
       setLabelForm({name: '', color: '#4A5568'});
-    } catch (err) {
+    } catch (err: any) {
       if (err instanceof ApiError) {
         const errs = errorsFrom(err);
         setLabelErrs(errs);
@@ -652,7 +652,7 @@ function TasksPageInner() {
     }
   };
 
-  const deleteLabel = async label => {
+  const deleteLabel = async (label: any) => {
     if (!org) return;
     setLabelFormErr('');
     try {
@@ -660,14 +660,14 @@ function TasksPageInner() {
       setLabels(prev => prev.filter(l => l.id !== label.id));
       // Links cascade server-side; mirror that locally.
       setTasks(prev =>
-        prev.map(t => ({...t, labels: (t.labels || []).filter(l => l.id !== label.id)}))
+        prev.map(t => ({...t, labels: (t.labels || []).filter((l: any) => l.id !== label.id)}))
       );
       if (editingLabel?.id === label.id) {
         setEditingLabel(null);
         setLabelForm({name: '', color: '#4A5568'});
       }
       notify('Label deleted.');
-    } catch (err) {
+    } catch (err: any) {
       setLabelFormErr(
         err instanceof ApiError ? err.message : 'Could not delete the label.'
       );
@@ -675,7 +675,7 @@ function TasksPageInner() {
   };
 
   // --- Step 5d: comments ----------------------------------------------------
-  const loadComments = async taskId => {
+  const loadComments = async (taskId: string) => {
     if (!org) return;
     setCommentStatus('loading');
     setCommentError('');
@@ -683,7 +683,7 @@ function TasksPageInner() {
       const page = await api.taskComments.list(org.id, taskId, {limit: 100});
       setComments(page.items);
       setCommentStatus('ready');
-    } catch (err) {
+    } catch (err: any) {
       setCommentError(err instanceof ApiError ? err.message : 'Could not load comments.');
       setCommentStatus('error');
     }
@@ -691,7 +691,7 @@ function TasksPageInner() {
 
   // Opening a task loads its thread; closing clears it so a stale thread
   // never flashes into the next task.
-  const openTask = task => {
+  const openTask = (task: any) => {
     setSelected(task);
     setDrawer(null);
     setDrawerErrs({});
@@ -714,7 +714,7 @@ function TasksPageInner() {
     setCommentStatus('idle');
   };
 
-  const addComment = async e => {
+  const addComment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!org || !selected || commentBusy) return;
     setCommentErrs({});
@@ -730,7 +730,7 @@ function TasksPageInner() {
       setCommentBody('');
       setCommentStatus('ready');
       notify('Comment posted.');
-    } catch (err) {
+    } catch (err: any) {
       if (err instanceof ApiError) {
         const errs = errorsFrom(err);
         setCommentErrs(
@@ -746,7 +746,7 @@ function TasksPageInner() {
     }
   };
 
-  const saveComment = async (comment, body) => {
+  const saveComment = async (comment: any, body: string) => {
     if (!org || !selected || commentBusy) return;
     const trimmed = (body || '').trim();
     setCommentErrs({});
@@ -762,7 +762,7 @@ function TasksPageInner() {
       setComments(prev => prev.map(c => (c.id === row.id ? row : c)));
       setEditingComment(null);
       notify('Comment updated.');
-    } catch (err) {
+    } catch (err: any) {
       setCommentErrs({
         edit: err instanceof ApiError ? err.message : 'Could not update the comment.'
       });
@@ -771,7 +771,7 @@ function TasksPageInner() {
     }
   };
 
-  const deleteComment = async comment => {
+  const deleteComment = async (comment: any) => {
     if (!org || !selected) return;
     setCommentErrs({});
     try {
@@ -779,7 +779,7 @@ function TasksPageInner() {
       setComments(prev => prev.filter(c => c.id !== comment.id));
       if (editingComment?.id === comment.id) setEditingComment(null);
       notify('Comment deleted.');
-    } catch (err) {
+    } catch (err: any) {
       setCommentErrs({
         list: err instanceof ApiError ? err.message : 'Could not delete the comment.'
       });
@@ -788,14 +788,14 @@ function TasksPageInner() {
 
   // Reorder inside a column: before/after anchor computed from what is on
   // screen, so the result matches the drop target.
-  const reorder = async (draggedId, column, beforeTaskId) => {
+  const reorder = async (draggedId: string, column: string, beforeTaskId?: string) => {
     const dragged = tasks.find(t => t.id === draggedId);
     if (!dragged || !org) return;
-    const status = COLUMN_STATUS[column];
+    const status = (COLUMN_STATUS as Record<string, string>)[column];
     const siblings = tasks
       .filter(t => columnOf(t) === column && t.id !== draggedId)
       .sort((a, b) => a.display_order - b.display_order || a.created_at.localeCompare(b.created_at));
-    const body = {status};
+    const body: Record<string, any> = {status};
     if (beforeTaskId) {
       body.before_id = beforeTaskId;
     } else if (siblings.length) {
@@ -804,14 +804,14 @@ function TasksPageInner() {
     await moveTask(dragged, body);
   };
 
-  const [dragId, setDragId] = useState(null);
-  const doMove = (id, column) => {
+  const [dragId, setDragId] = useState<any>(null);
+  const doMove = (id: string, column: string) => {
     const t = tasks.find(x => x.id === id);
     setDragId(null);
     if (t) setStatus(t, column);
   };
 
-  const quickAdd = async e => {
+  const quickAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     const title = newTitle.trim();
     if (!title || !org || createBusy) return;
@@ -823,7 +823,7 @@ function TasksPageInner() {
       setTasks(prev => [...prev, row]);
       setNewTitle('');
       notify('Task created.');
-    } catch (err) {
+    } catch (err: any) {
       const errs = errorsFrom(err);
       setCreateErrs(errs);
       setCreateFormErr(
@@ -834,7 +834,7 @@ function TasksPageInner() {
     }
   };
 
-  const dueChip = t => {
+  const dueChip = (t: any) => {
     if (!t.due_on) {
       return (
         <span className="inline-flex items-center gap-1 rounded-full bg-[#F3F4F6] px-2 py-1 text-[10px] font-medium text-[#4A5568]">
@@ -865,7 +865,7 @@ function TasksPageInner() {
     );
   };
 
-  const taskCard = t => (
+  const taskCard = (t: any) => (
     <article
       key={t.id}
       draggable
@@ -906,7 +906,7 @@ function TasksPageInner() {
       </div>
       {(t.labels || []).length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1">
-          {(t.labels || []).map(l => (
+          {(t.labels || []).map((l: any) => (
             <span
               key={l.id}
               style={labelStyle(l)}
@@ -1339,7 +1339,7 @@ function TasksPageInner() {
                       <td style={{padding: '0 12px'}}>
                         {(t.labels || []).length ? (
                           <span style={{display: 'flex', flexWrap: 'wrap', gap: 4}}>
-                            {(t.labels || []).map(l => (
+                            {(t.labels || []).map((l: any) => (
                               <span
                                 key={l.id}
                                 style={labelStyle(l)}
@@ -1450,7 +1450,7 @@ function TasksPageInner() {
                       {canEdit && (
                         <Button
                           variant="ghost"
-                          onClick={openCreate}
+                          onClick={() => openCreate()}
                           aria-label="New milestone"
                           style={{marginLeft: 16, minHeight: 36, width: 36, padding: 0, justifyContent: 'center', borderRadius: 999}}
                         >
@@ -1462,7 +1462,7 @@ function TasksPageInner() {
                 )}
                 <div style={{display: 'flex', justifyContent: 'flex-end'}}>
                   {canEdit && (
-                    <Button variant="dark" onClick={openCreate}>
+                    <Button variant="dark" onClick={() => openCreate()}>
                       <Icon name="add" size={15} /> New milestone
                     </Button>
                   )}
@@ -1502,7 +1502,7 @@ function TasksPageInner() {
                     if (isAchieved) {
                       dateInfo = {text: `Achieved · Target was ${formatted}`, color: '#286749'};
                     } else if (m.target_date < today) {
-                      const diffMs = new Date(`${today}T00:00:00`) - new Date(`${m.target_date}T00:00:00`);
+                      const diffMs = new Date(`${today}T00:00:00`).getTime() - new Date(`${m.target_date}T00:00:00`).getTime();
                       const diffDays = Math.max(1, Math.round(diffMs / (1000 * 60 * 60 * 24)));
                       dateInfo = {
                         text: `Overdue by ${diffDays} day${diffDays === 1 ? '' : 's'} (${formatted})`,
@@ -1511,7 +1511,7 @@ function TasksPageInner() {
                     } else if (m.target_date === today) {
                       dateInfo = {text: `Due today (${formatted})`, color: '#8A5700'};
                     } else {
-                      const diffMs = new Date(`${m.target_date}T00:00:00`) - new Date(`${today}T00:00:00`);
+                      const diffMs = new Date(`${m.target_date}T00:00:00`).getTime() - new Date(`${today}T00:00:00`).getTime();
                       const diffDays = Math.max(1, Math.round(diffMs / (1000 * 60 * 60 * 24)));
                       dateInfo = {
                         text: `Due in ${diffDays} day${diffDays === 1 ? '' : 's'} (${formatted})`,
@@ -2028,7 +2028,7 @@ function TasksPageInner() {
                       description: newDesc.trim() || null,
                       target_date: newDate || null
                     });
-                  } catch (err) {
+                  } catch (err: any) {
                     const errs = errorsFrom(err);
                     setCreateErrs(errs);
                     setCreateFormErr(
@@ -2057,13 +2057,13 @@ function TasksPageInner() {
                   const row = await api.tasks.create(org.id, {
                     title,
                     description: newDesc.trim() || null,
-                    priority: PRIORITY_API[newPriority] || 'medium',
+                    priority: (PRIORITY_API[newPriority] || 'medium') as any,
                     milestone_id: newMilestone || null,
                     assignee_id: newAssignee || null,
                     due_on: newDate || null
                   });
                   setTasks(prev => [...prev, row]);
-                } catch (err) {
+                } catch (err: any) {
                   const errs = errorsFrom(err);
                   setCreateErrs(errs);
                   setCreateFormErr(
@@ -2282,11 +2282,11 @@ function TasksPageInner() {
                     name,
                     description: (editForm.description || '').trim() || null,
                     target_date: editForm.target_date || null,
-                    status: editForm.status,
+                    status: editForm.status as any,
                     progress,
                     owner_id: editForm.owner_id || null
                   });
-                } catch (err) {
+                } catch (err: any) {
                   const errs = errorsFrom(err);
                   setEditErrs(errs);
                   setEditFormErr(
@@ -2370,7 +2370,7 @@ function TasksPageInner() {
                     min="0"
                     max="100"
                     value={editForm.progress}
-                    onChange={e => setEditForm({...editForm, progress: e.target.value})}
+                    onChange={e => setEditForm({...editForm, progress: Number(e.target.value)})}
                     className="mt-2 h-11 w-full rounded-lg border border-[#E5E1D8] px-3"
                   />
                   {editErrs.progress && (
@@ -2532,7 +2532,7 @@ function TasksPageInner() {
                     disabled={!canEdit}
                     onChange={e => {
                       const val = e.target.value || null;
-                      const patch = {milestone_id: val};
+                      const patch: Record<string, any> = {milestone_id: val};
                       if (val && !selected.due_on) {
                         const ms = milestones.find(m => m.id === val);
                         if (ms?.target_date) {
@@ -2637,7 +2637,7 @@ function TasksPageInner() {
               {labelStatus === 'ready' && labels.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {labels.map(l => {
-                    const on = (selected.labels || []).some(x => x.id === l.id);
+                    const on = (selected.labels || []).some((x: any) => x.id === l.id);
                     return (
                       <button
                         key={l.id}

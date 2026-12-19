@@ -28,7 +28,7 @@ import { AnalyticsSkeleton } from './loading';
 
 const TABS = ['Overview', 'Journey', 'Business', 'Market'];
 
-const METRIC_META = {
+const METRIC_META: Record<string, { label: string; money: boolean; suffix?: string }> = {
   mrr: { label: 'MRR', money: true },
   arr: { label: 'ARR', money: true },
   customers: { label: 'Customers', money: false },
@@ -41,7 +41,7 @@ const METRIC_META = {
 
 const METRIC_KEYS = Object.keys(METRIC_META);
 
-const BUSINESS_LABELS = {
+const BUSINESS_LABELS: Record<string, string> = {
   churn_rate: 'Churn rate',
   cac: 'CAC',
   ltv: 'LTV',
@@ -67,16 +67,16 @@ const BUSINESS_EXTRA_KEYS = [
   'ltv',
 ];
 
-const SOURCE_TYPE_LABEL = {
+const SOURCE_TYPE_LABEL: Record<string, string> = {
   team_estimate: 'Team estimate',
   external_report: 'External source',
   calculated: 'Calculated',
   platform: 'Platform',
 };
 
-const CONFIDENCE_LABEL = { high: 'High', medium: 'Medium', low: 'Low' };
+const CONFIDENCE_LABEL: Record<string, string> = { high: 'High', medium: 'Medium', low: 'Low' };
 
-const STAGE_LABEL = {
+const STAGE_LABEL: Record<string, string> = {
   idea: 'Idea',
   prototype: 'Prototype',
   early_revenue: 'Early revenue',
@@ -84,9 +84,9 @@ const STAGE_LABEL = {
   mature: 'Mature',
 };
 
-const MARKET_METRIC_LABEL = { tam: 'TAM', sam: 'SAM', som: 'SOM' };
+const MARKET_METRIC_LABEL: Record<string, string> = { tam: 'TAM', sam: 'SAM', som: 'SOM' };
 
-const MARKET_SCENARIO_LABEL = {
+const MARKET_SCENARIO_LABEL: Record<string, string> = {
   conservative: 'Conservative',
   base: 'Base',
   optimistic: 'Optimistic',
@@ -100,7 +100,7 @@ const PERCENT_KEYS = new Set([
   'growth_mom',
 ]);
 
-const RANGE_MONTHS = {
+const RANGE_MONTHS: Record<string, number> = {
   'Last 30 days': 6,
   'Last 90 days': 6,
   'This quarter': 6,
@@ -108,7 +108,7 @@ const RANGE_MONTHS = {
   Custom: 12,
 };
 
-function formatMoney(value, currency) {
+function formatMoney(value: any, currency?: string) {
   const n = Number(value);
   if (!Number.isFinite(n)) return '—';
   const cur = currency || 'INR';
@@ -120,7 +120,7 @@ function formatMoney(value, currency) {
   return `${symbol}${n.toLocaleString('en-IN')}`;
 }
 
-function formatBizValue(key, item) {
+function formatBizValue(key: string, item: any) {
   if (!item) return '—';
   const n = Number(item.value);
   if (!Number.isFinite(n)) return '—';
@@ -130,7 +130,7 @@ function formatBizValue(key, item) {
   return Number.isInteger(n) ? n.toLocaleString('en-IN') : String(Number(n.toFixed(2)));
 }
 
-function formatMarketValue(entry) {
+function formatMarketValue(entry: any) {
   if (!entry) return '—';
   const n = Number(entry.value);
   if (!Number.isFinite(n)) return '—';
@@ -138,7 +138,7 @@ function formatMarketValue(entry) {
   return formatMoney(n, entry.currency || 'INR');
 }
 
-function formatMetricValue(item) {
+function formatMetricValue(item: any) {
   if (!item) return '—';
   const meta = METRIC_META[item.metric_key];
   if (!meta) return item.value;
@@ -149,19 +149,19 @@ function formatMetricValue(item) {
   return `${body}${meta.suffix || ''}`;
 }
 
-function periodLabel(iso) {
+function periodLabel(iso: string) {
   const d = new Date(`${iso}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
-function shortMonth(iso) {
+function shortMonth(iso: string) {
   const d = new Date(`${iso}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' });
 }
 
-function timeAgo(iso) {
+function timeAgo(iso: string) {
   if (!iso) return '';
   const then = new Date(iso).getTime();
   if (Number.isNaN(then)) return '';
@@ -173,7 +173,7 @@ function timeAgo(iso) {
   return `${Math.round(hours / 24)}d ago`;
 }
 
-function sourceLabel(source) {
+function sourceLabel(source: string) {
   if (source === 'startup_reported') return 'Entered by team';
   if (source === 'calculated') return 'Calculated';
   if (source === 'mentor_verified') return 'Mentor verified';
@@ -181,7 +181,7 @@ function sourceLabel(source) {
   return source;
 }
 
-function normalise(values) {
+function normalise(values: number[]) {
   if (values.length === 0) return [];
   const lo = Math.min(...values);
   const hi = Math.max(...values);
@@ -189,16 +189,28 @@ function normalise(values) {
   return values.map((v) => 8 + ((v - lo) / (hi - lo)) * 84);
 }
 
-function formatChartNum(metricKey, value, currency) {
+function formatChartNum(metricKey: string, value: number, currency?: string | null) {
   if (!Number.isFinite(value)) return '—';
   const meta = METRIC_META[metricKey];
-  if (meta?.money) return formatMoney(value, currency);
+  if (meta?.money) return formatMoney(value, currency || undefined);
   const body = Number.isInteger(value) ? value.toLocaleString('en-IN') : String(Number(value.toFixed(1)));
   return `${body}${meta?.suffix || ''}`;
 }
 
-function LineChart({ points = [], metricKey = 'mrr', unit = '', compare = false, loading = false }) {
-  const [hoverIdx, setHoverIdx] = useState(null);
+function LineChart({
+  points = [],
+  metricKey = 'mrr',
+  unit = '',
+  compare = false,
+  loading = false,
+}: {
+  points?: any[];
+  metricKey?: string;
+  unit?: string;
+  compare?: boolean;
+  loading?: boolean;
+}) {
+  const [hoverIdx, setHoverIdx] = useState<any>(null);
   const gradId = useMemo(() => `fm-area-${metricKey}-${Math.random().toString(36).slice(2, 7)}`, [metricKey]);
   const width = 660;
   const height = 210;
@@ -210,8 +222,8 @@ function LineChart({ points = [], metricKey = 'mrr', unit = '', compare = false,
   const nums = series.map((p) => Number(p.value));
   const scaled = normalise(nums);
   const step = series.length > 1 ? (width - padL - padR) / (series.length - 1) : 0;
-  const x = (i) => (series.length > 1 ? padL + i * step : (padL + width - padR) / 2);
-  const y = (v) => height - padB - (v * (height - padT - padB)) / 100;
+  const x = (i: number) => (series.length > 1 ? padL + i * step : (padL + width - padR) / 2);
+  const y = (v: number) => height - padB - (v * (height - padT - padB)) / 100;
   const path = scaled.map((v, i) => `${i ? 'L' : 'M'} ${x(i)} ${y(v)}`).join(' ');
   const areaPath =
     series.length > 1
@@ -267,7 +279,7 @@ function LineChart({ points = [], metricKey = 'mrr', unit = '', compare = false,
             <strong>{formatChartNum(metricKey, Number(activePoint.value), activePoint.currency || currency)}</strong>
             {unit && <span className="fm-muted">{unit}</span>}
             {activeDeltaPct !== null && (
-              <Badge variant={activeDeltaPct >= 0 ? 'green' : 'warn'}>
+              <Badge variant={activeDeltaPct >= 0 ? 'soft' : 'warn'}>
                 {activeDeltaPct >= 0 ? '+' : ''}
                 {activeDeltaPct.toFixed(1)}% MoM
               </Badge>
@@ -399,17 +411,17 @@ function LineChart({ points = [], metricKey = 'mrr', unit = '', compare = false,
   );
 }
 
-function Bars({ revenue, burn, loading = false }) {
-  const [hoverMonth, setHoverMonth] = useState(null);
+function Bars({ revenue, burn, loading = false }: { revenue: any[]; burn: any[]; loading?: boolean }) {
+  const [hoverMonth, setHoverMonth] = useState<any>(null);
   const rev = revenue || [];
   const brn = burn || [];
-  const months = [...new Set([...rev, ...brn].map((p) => p.period_end))].sort();
-  const revBy = Object.fromEntries(rev.map((p) => [p.period_end, Number(p.value)]));
-  const brnBy = Object.fromEntries(brn.map((p) => [p.period_end, Number(p.value)]));
+  const months = [...new Set([...rev, ...brn].map((p: any) => p.period_end))].sort();
+  const revBy = Object.fromEntries(rev.map((p: any) => [p.period_end, Number(p.value)]));
+  const brnBy = Object.fromEntries(brn.map((p: any) => [p.period_end, Number(p.value)]));
   const currency = rev[0]?.currency || brn[0]?.currency || 'INR';
   const all = months.flatMap((m) => [revBy[m], brnBy[m]]).filter((v) => Number.isFinite(v));
   const peak = all.length ? Math.max(...all.map(Math.abs)) : 0;
-  const pct = (v) => (Number.isFinite(v) && peak > 0 ? Math.max(4, (Math.abs(v) / peak) * 100) : 0);
+  const pct = (v: number) => (Number.isFinite(v) && peak > 0 ? Math.max(4, (Math.abs(v) / peak) * 100) : 0);
 
   const activeMonth = hoverMonth && months.includes(hoverMonth) ? hoverMonth : months[months.length - 1];
   const activeRev = activeMonth ? revBy[activeMonth] : undefined;
@@ -464,7 +476,7 @@ function Bars({ revenue, burn, loading = false }) {
               Burn: <strong>{Number.isFinite(activeBrn) ? formatMoney(activeBrn, currency) : '—'}</strong>
             </span>
             {activeNet !== null && (
-              <Badge variant={activeNet >= 0 ? 'green' : 'warn'}>
+              <Badge variant={activeNet >= 0 ? 'soft' : 'warn'}>
                 {activeNet >= 0 ? `Surplus ${formatMoney(activeNet, currency)}` : `Net burn ${formatMoney(Math.abs(activeNet), currency)}`}
               </Badge>
             )}
@@ -548,8 +560,8 @@ function Bars({ revenue, burn, loading = false }) {
   );
 }
 
-function MarketScaleChart({ entries = [] }) {
-  const byMetric = Object.fromEntries(entries.map((e) => [e.metric, e]));
+function MarketScaleChart({ entries = [] }: { entries?: any[] }) {
+  const byMetric = Object.fromEntries(entries.map((e: any) => [e.metric, e]));
   const tam = Number(byMetric.tam?.value || 0);
   const sam = Number(byMetric.sam?.value || 0);
   const som = Number(byMetric.som?.value || 0);
@@ -592,7 +604,7 @@ function MarketScaleChart({ entries = [] }) {
   );
 }
 
-function EmptyNote({ children }) {
+function EmptyNote({ children }: { children: React.ReactNode }) {
   return (
     <div
       style={{
@@ -611,7 +623,7 @@ function EmptyNote({ children }) {
 }
 
 function AnalyticsContent() {
-  const { user } = useAuth();
+  const { user } = useAuth() as any;
   const { toast } = useToast();
 
   const [tab, setTab] = useState('Overview');
@@ -625,26 +637,26 @@ function AnalyticsContent() {
 
   const [metricsPhase, setMetricsPhase] = useState('loading');
   const [metricsError, setMetricsError] = useState('');
-  const [org, setOrg] = useState(null);
-  const [latest, setLatest] = useState(null);
-  const [history, setHistory] = useState({});
+  const [org, setOrg] = useState<any>(null);
+  const [latest, setLatest] = useState<any>(null);
+  const [history, setHistory] = useState<Record<string, any>>({});
   const [historyLoading, setHistoryLoading] = useState(true);
-  const [readinessScore, setReadinessScore] = useState(null);
+  const [readinessScore, setReadinessScore] = useState<any>(null);
   const [reload, setReload] = useState(0);
 
-  const [biz, setBiz] = useState(null);
+  const [biz, setBiz] = useState<any>(null);
   const [bizPhase, setBizPhase] = useState('loading');
   const [bizError, setBizError] = useState('');
 
-  const [market, setMarket] = useState(null);
+  const [market, setMarket] = useState<any>(null);
   const [marketPhase, setMarketPhase] = useState('loading');
   const [marketError, setMarketError] = useState('');
-  const [competitors, setCompetitors] = useState([]);
+  const [competitors, setCompetitors] = useState<any[]>([]);
   const [competitorTotal, setCompetitorTotal] = useState(0);
   const [competitorPhase, setCompetitorPhase] = useState('loading');
   const [competitorError, setCompetitorError] = useState('');
 
-  const [sizeForm, setSizeForm] = useState(null);
+  const [sizeForm, setSizeForm] = useState<any>(null);
   const [sizeValues, setSizeValues] = useState({
     value: '',
     currency: 'INR',
@@ -654,20 +666,20 @@ function AnalyticsContent() {
     confidence: 'low',
     assumptions: '',
   });
-  const [sizeErrs, setSizeErrs] = useState({});
+  const [sizeErrs, setSizeErrs] = useState<Record<string, any>>({});
   const [sizeFormErr, setSizeFormErr] = useState('');
   const [sizeBusy, setSizeBusy] = useState(false);
 
-  const [compForm, setCompForm] = useState(null);
-  const [compErrs, setCompErrs] = useState({});
+  const [compForm, setCompForm] = useState<any>(null);
+  const [compErrs, setCompErrs] = useState<Record<string, any>>({});
   const [compFormErr, setCompFormErr] = useState('');
   const [compBusy, setCompBusy] = useState(false);
 
-  const [stageName, setStageName] = useState(null);
+  const [stageName, setStageName] = useState<any>(null);
 
   const [entryOpen, setEntryOpen] = useState(false);
   const [entry, setEntry] = useState({ metric_key: 'mrr', value: '', period_end: '', unit: '', currency: 'INR' });
-  const [entryErrs, setEntryErrs] = useState({});
+  const [entryErrs, setEntryErrs] = useState<Record<string, any>>({});
   const [entryFormErr, setEntryFormErr] = useState('');
   const [entryBusy, setEntryBusy] = useState(false);
 
@@ -689,7 +701,7 @@ function AnalyticsContent() {
       try {
         const orgs = await api.organizations.mine();
         startup = orgs.find((o) => o.type === 'startup') || null;
-      } catch (err) {
+      } catch (err: any) {
         if (!alive.current) return;
         setMetricsError(err instanceof ApiError ? err.message : 'Could not load your organization.');
         setMetricsPhase('error');
@@ -709,7 +721,7 @@ function AnalyticsContent() {
         if (!alive.current) return;
         setLatest(read);
         setMetricsPhase('ready');
-      } catch (err) {
+      } catch (err: any) {
         if (!alive.current) return;
         setMetricsError(err instanceof ApiError ? err.message : 'Could not load your metrics.');
         setMetricsPhase('error');
@@ -722,10 +734,10 @@ function AnalyticsContent() {
       try {
         const keys = ['mrr', 'burn', 'customers', 'growth_mom', 'headcount', 'active_users'];
         const reads = await Promise.all(
-          keys.map((key) => api.metrics.history(startup.id, key, { limit: months }).catch(() => null))
+          keys.map((key) => api.metrics.history(startup.id, key as any, { limit: months }).catch(() => null))
         );
         if (!alive.current) return;
-        const next = {};
+        const next: Record<string, any> = {};
         reads.forEach((read, i) => {
           if (read) next[keys[i]] = read.items;
         });
@@ -756,7 +768,7 @@ function AnalyticsContent() {
         if (cancelled) return;
         setBiz(data);
         setBizPhase('ready');
-      } catch (err) {
+      } catch (err: any) {
         if (cancelled) return;
         setBizError(err instanceof ApiError ? err.message : 'Could not load the business metrics.');
         setBizPhase('error');
@@ -778,7 +790,7 @@ function AnalyticsContent() {
         if (cancelled) return;
         setMarket(board);
         setMarketPhase('ready');
-      } catch (err) {
+      } catch (err: any) {
         if (cancelled) return;
         setMarketError(err instanceof ApiError ? err.message : 'Could not load your market size.');
         setMarketPhase('error');
@@ -794,7 +806,7 @@ function AnalyticsContent() {
         setCompetitors(page.items);
         setCompetitorTotal(page.total);
         setCompetitorPhase('ready');
-      } catch (err) {
+      } catch (err: any) {
         if (cancelled) return;
         setCompetitorError(err instanceof ApiError ? err.message : 'Could not load your competitors.');
         setCompetitorPhase('error');
@@ -824,15 +836,15 @@ function AnalyticsContent() {
 
   const METRIC_EDIT_ROLES = ['owner', 'admin', 'member'];
   const canEdit = Boolean(org && METRIC_EDIT_ROLES.includes(org.my_role));
-  const byKey = Object.fromEntries((latest?.items || []).map((i) => [i.metric_key, i]));
+  const byKey = Object.fromEntries((latest?.items || []).map((i: any) => [i.metric_key, i]));
 
   const lastUpdated = (() => {
-    const stamps = (latest?.items || []).map((i) => new Date(i.created_at).getTime()).filter(Number.isFinite);
+    const stamps = (latest?.items || []).map((i: any) => new Date(i.created_at).getTime()).filter(Number.isFinite);
     if (!stamps.length) return '';
     return timeAgo(new Date(Math.max(...stamps)).toISOString());
   })();
 
-  const deltaFor = (key) => {
+  const deltaFor = (key: string) => {
     const points = history[key];
     if (!points || points.length < 2) return null;
     const [newest, prev] = [Number(points[0].value), Number(points[1].value)];
@@ -841,7 +853,7 @@ function AnalyticsContent() {
     return Number.isFinite(pct) ? pct : null;
   };
 
-  const singlePointOnly = (key) => Array.isArray(history[key]) && history[key].length === 1;
+  const singlePointOnly = (key: string) => Array.isArray(history[key]) && history[key].length === 1;
 
   const insightCards = () => {
     const out = [];
@@ -895,7 +907,7 @@ function AnalyticsContent() {
   const exportCsv = () => {
     const rows = [
       ['Metric', 'Value', 'Source', 'Period', 'Updated'],
-      ...(latest?.items || []).map((i) => [
+      ...(latest?.items || []).map((i: any) => [
         METRIC_META[i.metric_key]?.label || i.metric_key,
         i.value,
         i.source === 'startup_reported' ? 'Entered by team' : i.source.replace(/_/g, ' '),
@@ -910,8 +922,8 @@ function AnalyticsContent() {
     toast({ title: rows.length > 1 ? 'Analytics CSV exported.' : 'No metrics to export yet.' });
   };
 
-  const fieldErrors = (err) => {
-    const out = {};
+  const fieldErrors = (err: any) => {
+    const out: Record<string, string> = {};
     if (err instanceof ApiError && Array.isArray(err.details)) {
       for (const d of err.details) {
         const loc = Array.isArray(d.loc) ? d.loc : [];
@@ -922,20 +934,20 @@ function AnalyticsContent() {
     return out;
   };
 
-  const bizKpis = Object.fromEntries((biz?.kpis || []).map((k) => [k.key, k]));
-  const bizDerived = Object.fromEntries((biz?.unit_economics || []).map((u) => [u.key, u]));
-  const bizFunnel = (biz?.funnel || []).filter((step) => step.count !== null);
+  const bizKpis = Object.fromEntries((biz?.kpis || []).map((k: any) => [k.key, k]));
+  const bizDerived = Object.fromEntries((biz?.unit_economics || []).map((u: any) => [u.key, u]));
+  const bizFunnel = (biz?.funnel || []).filter((step: any) => step.count !== null);
 
   const baseSizes = Object.fromEntries(
-    (market?.items || []).filter((entry) => entry.scenario === 'base').map((entry) => [entry.metric, entry])
+    (market?.items || []).filter((entry: any) => entry.scenario === 'base').map((entry: any) => [entry.metric, entry])
   );
   const samSize = baseSizes.sam || null;
-  const sizeFor = (metric, sc) => (market?.items || []).find((e) => e.metric === metric && e.scenario === sc) || null;
+  const sizeFor = (metric: string, sc: string) => (market?.items || []).find((e: any) => e.metric === metric && e.scenario === sc) || null;
 
   const scenarioKey = scenario.toLowerCase();
   const marketSizes = (market?.items || [])
-    .filter((entry) => entry.scenario === scenarioKey)
-    .sort((a, b) => ['tam', 'sam', 'som'].indexOf(a.metric) - ['tam', 'sam', 'som'].indexOf(b.metric));
+    .filter((entry: any) => entry.scenario === scenarioKey)
+    .sort((a: any, b: any) => ['tam', 'sam', 'som'].indexOf(a.metric) - ['tam', 'sam', 'som'].indexOf(b.metric));
 
   const mrrDeltaText = () => {
     const delta = deltaFor('mrr');
@@ -973,15 +985,15 @@ function AnalyticsContent() {
         unit: 'currency',
         currency: sizeValues.currency || null,
         estimate_year: Number(sizeValues.estimate_year),
-        source_type: sizeValues.source_type,
+        source_type: sizeValues.source_type as any,
         source_note: sizeValues.source_note || null,
-        confidence: sizeValues.confidence,
+        confidence: sizeValues.confidence as any,
         assumptions: sizeValues.assumptions || null,
       });
       setSizeForm(null);
       setReload((n) => n + 1);
       toast({ title: 'Market size saved.' });
-    } catch (err) {
+    } catch (err: any) {
       if (err instanceof ApiError && err.status === 422) {
         const fields = fieldErrors(err);
         if (Object.keys(fields).length) setSizeErrs(fields);
@@ -994,7 +1006,7 @@ function AnalyticsContent() {
     }
   };
 
-  const openCompetitorForm = (existing = null) => {
+  const openCompetitorForm = (existing: any = null) => {
     setCompForm({
       id: existing?.id || null,
       name: existing?.name || '',
@@ -1016,7 +1028,7 @@ function AnalyticsContent() {
     setCompBusy(true);
     setCompErrs({});
     setCompFormErr('');
-    const blankToNull = (v) => (v && v.trim() !== '' ? v : null);
+    const blankToNull = (v: any) => (v && v.trim() !== '' ? v : null);
     const payload = {
       name: compForm.name,
       type: compForm.type,
@@ -1037,7 +1049,7 @@ function AnalyticsContent() {
       setCompForm(null);
       setReload((n) => n + 1);
       toast({ title: compForm.id ? 'Competitor updated.' : 'Competitor added.' });
-    } catch (err) {
+    } catch (err: any) {
       if (err instanceof ApiError && err.status === 422) {
         const fields = fieldErrors(err);
         if (Object.keys(fields).length) setCompErrs(fields);
@@ -1050,13 +1062,13 @@ function AnalyticsContent() {
     }
   };
 
-  const deleteCompetitor = async (competitor) => {
+  const deleteCompetitor = async (competitor: any) => {
     if (!org) return;
     try {
       await api.market.deleteCompetitor(org.id, competitor.id);
       setReload((n) => n + 1);
       toast({ title: `${competitor.name} removed.` });
-    } catch (err) {
+    } catch (err: any) {
       toast({
         title: err instanceof ApiError ? err.message : 'Could not remove this competitor.',
         variant: 'warn',
@@ -1071,7 +1083,7 @@ function AnalyticsContent() {
     setEntryFormErr('');
     try {
       await api.metrics.upsert(org.id, {
-        metric_key: entry.metric_key,
+        metric_key: entry.metric_key as any,
         value: entry.value,
         period_end: entry.period_end,
         unit: entry.unit || null,
@@ -1082,7 +1094,7 @@ function AnalyticsContent() {
       setEntry({ metric_key: 'mrr', value: '', period_end: '', unit: '', currency: 'INR' });
       toast({ title: 'Metric saved.' });
       setReload((n) => n + 1);
-    } catch (err) {
+    } catch (err: any) {
       if (!alive.current) return;
       const fields = fieldErrors(err);
       if (Object.keys(fields).length) {
@@ -1670,7 +1682,7 @@ function AnalyticsContent() {
                           : `Reported for ${periodLabel(bizFunnel[0].period_end)}.`}
                       </p>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        {bizFunnel.map((step) => {
+                        {bizFunnel.map((step: any) => {
                           const first = Number(bizFunnel[0].count);
                           const pct = first > 0 ? Math.round((Number(step.count) / first) * 100) : 0;
                           return (
@@ -1700,7 +1712,7 @@ function AnalyticsContent() {
                         <button
                           key={n}
                           type="button"
-                          onClick={() => v && setDrawer(n)}
+                          onClick={() => v && setDrawer(String(n))}
                           disabled={!v}
                           style={{
                             padding: 12,
@@ -1794,8 +1806,8 @@ function AnalyticsContent() {
                         <>
                           <MarketScaleChart entries={marketSizes} />
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                            {marketSizes.map((entryItem) => {
-                              const top = Math.max(...marketSizes.map((e) => Number(e.value)));
+                            {marketSizes.map((entryItem: any) => {
+                              const top = Math.max(...marketSizes.map((e: any) => Number(e.value)));
                               const width = top > 0 ? Math.round((Number(entryItem.value) / top) * 100) : 0;
                               return (
                                 <div key={entryItem.id}>
@@ -1900,7 +1912,7 @@ function AnalyticsContent() {
                     />
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
-                    {(latest?.missing || []).slice(0, 3).map((key) => (
+                    {(latest?.missing || []).slice(0, 3).map((key: string) => (
                       <div key={key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 13 }}>
                         <span style={{ opacity: 0.9 }}>Add {METRIC_META[key].label}</span>
                         {canEdit && (
@@ -2037,7 +2049,7 @@ function AnalyticsContent() {
                     <p className="fm-muted" style={{ fontSize: 12, margin: 0 }}>Nothing reported yet.</p>
                   ) : (
                     <div className="fm-list">
-                      {(history[drawerKey] || []).map((point) => (
+                      {(history[drawerKey] || []).map((point: any) => (
                         <div key={point.period_end} className="fm-list-row" style={{ padding: '8px 0', fontSize: 13 }}>
                           <span>{periodLabel(point.period_end)}</span>
                           <strong>{formatMetricValue({ metric_key: drawerKey, value: point.value, currency: byKey[drawerKey]?.currency })}</strong>
@@ -2216,12 +2228,12 @@ function AnalyticsContent() {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                   <div>
                     <label htmlFor="fm-cp-name" style={{ fontSize: 12, fontWeight: 600 }}>Company</label>
-                    <input id="fm-cp-name" maxLength={120} value={compForm.name} onChange={(e) => setCompForm((v) => ({ ...v, name: e.target.value }))} style={inputStyle} />
+                    <input id="fm-cp-name" maxLength={120} value={compForm.name} onChange={(e) => setCompForm((v: any) => ({ ...v, name: e.target.value }))} style={inputStyle} />
                     {compErrs.name && <p style={{ fontSize: 12, color: 'var(--fm-amber-ink)', margin: '4px 0 0' }}>{compErrs.name}</p>}
                   </div>
                   <div>
                     <label htmlFor="fm-cp-type" style={{ fontSize: 12, fontWeight: 600 }}>Type</label>
-                    <select id="fm-cp-type" value={compForm.type} onChange={(e) => setCompForm((v) => ({ ...v, type: e.target.value }))} style={inputStyle}>
+                    <select id="fm-cp-type" value={compForm.type} onChange={(e) => setCompForm((v: any) => ({ ...v, type: e.target.value }))} style={inputStyle}>
                       <option value="direct">Direct</option>
                       <option value="indirect">Indirect</option>
                       <option value="substitute">Substitute</option>
@@ -2230,21 +2242,21 @@ function AnalyticsContent() {
                 </div>
                 <div>
                   <label htmlFor="fm-cp-web" style={{ fontSize: 12, fontWeight: 600 }}>Website</label>
-                  <input id="fm-cp-web" type="url" maxLength={500} value={compForm.website} onChange={(e) => setCompForm((v) => ({ ...v, website: e.target.value }))} placeholder="https://example.com" style={inputStyle} />
+                  <input id="fm-cp-web" type="url" maxLength={500} value={compForm.website} onChange={(e) => setCompForm((v: any) => ({ ...v, website: e.target.value }))} placeholder="https://example.com" style={inputStyle} />
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                   <div>
                     <label htmlFor="fm-cp-cust" style={{ fontSize: 12, fontWeight: 600 }}>Target customer</label>
-                    <input id="fm-cp-cust" maxLength={200} value={compForm.target_customer} onChange={(e) => setCompForm((v) => ({ ...v, target_customer: e.target.value }))} style={inputStyle} />
+                    <input id="fm-cp-cust" maxLength={200} value={compForm.target_customer} onChange={(e) => setCompForm((v: any) => ({ ...v, target_customer: e.target.value }))} style={inputStyle} />
                   </div>
                   <div>
                     <label htmlFor="fm-cp-price" style={{ fontSize: 12, fontWeight: 600 }}>Pricing</label>
-                    <input id="fm-cp-price" maxLength={200} value={compForm.pricing_note} onChange={(e) => setCompForm((v) => ({ ...v, pricing_note: e.target.value }))} style={inputStyle} />
+                    <input id="fm-cp-price" maxLength={200} value={compForm.pricing_note} onChange={(e) => setCompForm((v: any) => ({ ...v, pricing_note: e.target.value }))} style={inputStyle} />
                   </div>
                 </div>
                 <div>
                   <label htmlFor="fm-cp-pos" style={{ fontSize: 12, fontWeight: 600 }}>Positioning</label>
-                  <input id="fm-cp-pos" maxLength={500} value={compForm.positioning} onChange={(e) => setCompForm((v) => ({ ...v, positioning: e.target.value }))} style={inputStyle} />
+                  <input id="fm-cp-pos" maxLength={500} value={compForm.positioning} onChange={(e) => setCompForm((v: any) => ({ ...v, positioning: e.target.value }))} style={inputStyle} />
                 </div>
               </div>
             )}

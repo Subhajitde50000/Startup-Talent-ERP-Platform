@@ -104,7 +104,7 @@ const paths = [
 
 const STAGE_STEPS = stages.map((s) => ({ id: s.id, label: s.title }));
 
-const API_TO_URL = {
+const API_TO_URL: Record<string, string> = {
   idea: 'idea',
   prototype: 'prototype',
   early_revenue: 'early-revenue',
@@ -114,7 +114,7 @@ const API_TO_URL = {
 
 const EDIT_ROLES = ['owner', 'admin', 'member'];
 
-const TOOL_ICON_NAME = {
+const TOOL_ICON_NAME: Record<string, any> = {
   idea_canvas: 'stageToolkit',
   interview_tracker: 'team',
   market_sizing: 'analytics',
@@ -137,7 +137,7 @@ const TOOL_ICON_NAME = {
   data_room: 'documents',
 };
 
-const STAGE_LABEL = {
+const STAGE_LABEL: Record<string, string> = {
   idea: 'Idea',
   prototype: 'Prototype',
   early_revenue: 'Early revenue',
@@ -145,13 +145,13 @@ const STAGE_LABEL = {
   mature: 'Mature',
 };
 
-const TOOL_STATUS_LABEL = {
+const TOOL_STATUS_LABEL: Record<string, string> = {
   not_started: 'Not started',
   in_progress: 'In progress',
   done: 'Complete',
 };
 
-const CRITERION_LABEL = {
+const CRITERION_LABEL: Record<string, string> = {
   not_started: 'Not started',
   in_progress: 'In progress',
   submitted: 'Submitted for review',
@@ -159,31 +159,31 @@ const CRITERION_LABEL = {
   rejected: 'Changes requested',
 };
 
-function criterionBadgeVariant(status) {
+function criterionBadgeVariant(status: string) {
   if (status === 'signed_off') return 'soft';
   if (status === 'submitted' || status === 'rejected') return 'warn';
   return 'neutral';
 }
 
-function StagePageInner({ stage }) {
+function StagePageInner({ stage }: { stage: string }) {
   const isOverview = stage === 'overview';
-  const { user } = useAuth();
+  const { user } = useAuth() as any;
   const { toast } = useToast();
 
-  const [org, setOrg] = useState(null);
-  const [profile, setProfile] = useState(null);
+  const [org, setOrg] = useState<any>(null);
+  const [profile, setProfile] = useState<any>(null);
   const [loadStatus, setLoadStatus] = useState('loading');
-  const [tool, setTool] = useState(null);
+  const [tool, setTool] = useState<any>(null);
   const [request, setRequest] = useState(false);
   const [savingStage, setSavingStage] = useState(false);
   const [note, setNote] = useState('');
 
-  const [summary, setSummary] = useState(null);
-  const [criteria, setCriteria] = useState([]);
+  const [summary, setSummary] = useState<any>(null);
+  const [criteria, setCriteria] = useState<any[]>([]);
   const [criteriaPhase, setCriteriaPhase] = useState('loading');
-  const [history, setHistory] = useState([]);
+  const [history, setHistory] = useState<any[]>([]);
   const [historyPhase, setHistoryPhase] = useState('loading');
-  const [tools, setTools] = useState([]);
+  const [tools, setTools] = useState<any[]>([]);
   const [toolsPhase, setToolsPhase] = useState('loading');
 
   const [toolStatus, setToolStatus] = useState('not_started');
@@ -192,17 +192,17 @@ function StagePageInner({ stage }) {
   const [savingTool, setSavingTool] = useState(false);
   const [toolError, setToolError] = useState('');
 
-  const notify = (title, variant = 'default') => toast({ title, variant });
+  const notify = (title: string, variant: 'default' | 'warn' = 'default') => toast({ title, variant });
 
-  const loadSummary = async (orgId) => {
+  const loadSummary = async (orgId: string) => {
     try {
       setSummary(await api.stage.summary(orgId));
-    } catch (err) {
+    } catch (err: any) {
       notify(err instanceof ApiError ? err.message : 'Could not load the stage summary.', 'warn');
     }
   };
 
-  const loadHistory = async (orgId) => {
+  const loadHistory = async (orgId: string) => {
     setHistoryPhase('loading');
     try {
       const page = await api.stage.history(orgId, { limit: 20 });
@@ -213,7 +213,7 @@ function StagePageInner({ stage }) {
     }
   };
 
-  const loadCriteria = async (orgId, apiStage) => {
+  const loadCriteria = async (orgId: string, apiStage: any) => {
     setCriteriaPhase('loading');
     try {
       const board = await api.stage.criteria(orgId, apiStage);
@@ -224,7 +224,7 @@ function StagePageInner({ stage }) {
     }
   };
 
-  const loadTools = async (orgId, apiStage) => {
+  const loadTools = async (orgId: string, apiStage: any) => {
     setToolsPhase('loading');
     try {
       const board = await api.stage.tools(orgId, apiStage);
@@ -250,7 +250,7 @@ function StagePageInner({ stage }) {
       setLoadStatus('ready');
       loadSummary(startup.id);
       loadHistory(startup.id);
-    } catch (err) {
+    } catch (err: any) {
       setLoadStatus('error');
       notify(err instanceof ApiError ? err.message : 'Could not load your stage.', 'warn');
     }
@@ -281,29 +281,29 @@ function StagePageInner({ stage }) {
   const doneCount = criteria.filter((c) => c.status === 'signed_off').length;
   const totalCriteria = criteria.length;
   const progressPct = totalCriteria ? Math.round((100 * doneCount) / totalCriteria) : 0;
-  const locked = (i) => storedIdx >= 0 && i > storedIdx;
-  const completed = (i) => storedIdx >= 0 && i < storedIdx;
+  const locked = (i: number) => storedIdx >= 0 && i > storedIdx;
+  const completed = (i: number) => storedIdx >= 0 && i < storedIdx;
 
   const confirmStageChange = async () => {
     if (!nextStage || !org || savingStage) return;
     setSavingStage(true);
     try {
       const apiStage = nextStage.id === 'early-revenue' ? 'early_revenue' : nextStage.id;
-      const next = await api.stage.change(org.id, { stage: apiStage, note: note || null });
+      const next = await api.stage.change(org.id, { stage: apiStage as any, note: note || null });
       setSummary(next);
       setProfile(await api.startupProfile.get(org.id));
       setRequest(false);
       setNote('');
       loadHistory(org.id);
       notify(`Stage updated to ${nextStage.title}.`);
-    } catch (err) {
+    } catch (err: any) {
       notify(err instanceof ApiError ? err.message : 'Could not update the stage.', 'warn');
     } finally {
       setSavingStage(false);
     }
   };
 
-  const openTool = (t) => {
+  const openTool = (t: any) => {
     setTool(t);
     setToolStatus(t.status);
     setToolProgress(t.progress);
@@ -318,14 +318,14 @@ function StagePageInner({ stage }) {
     setToolError('');
     try {
       const saved = await api.stage.updateTool(org.id, tool.tool_key, {
-        status: toolStatus,
+        status: toolStatus as any,
         progress: toolProgress,
         notes: toolNotes.trim() === '' ? null : toolNotes,
       });
       setTools((prev) => prev.map((x) => (x.tool_key === saved.tool_key ? saved : x)));
       setTool(saved);
       notify(`${saved.name} saved.`);
-    } catch (err) {
+    } catch (err: any) {
       setToolError(err instanceof ApiError ? err.message : 'Could not save this tool.');
     } finally {
       setSavingTool(false);
@@ -868,7 +868,7 @@ function StagePageInner({ stage }) {
   );
 }
 
-export default function StagePage(props) {
+export default function StagePage(props: { stage: string }) {
   return (
     <ToastProvider>
       <StagePageInner {...props} />

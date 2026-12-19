@@ -18,16 +18,16 @@ import {
 } from '@/components/ui/index';
 import { EditUserProfileSkeleton } from './loading';
 
-function initialsFrom(name) {
+function initialsFrom(name: any) {
   return (name || '?')
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
-    .map((w) => w[0].toUpperCase())
+    .map((w: string) => w[0].toUpperCase())
     .join('');
 }
 
-function parseEditLines(value) {
+function parseEditLines(value: any) {
   const lines = String(value || '')
     .split('\n')
     .map((line) => line.trim())
@@ -35,7 +35,7 @@ function parseEditLines(value) {
   return lines.length > 0 ? lines : [''];
 }
 
-function joinLines(items) {
+function joinLines(items: any[]) {
   return (items || [])
     .map((item) => String(item || '').trim())
     .filter(Boolean)
@@ -79,7 +79,7 @@ const textareaStyle = {
   color: 'var(--fm-ink)',
 };
 
-const labelStyle = {
+const labelStyle: React.CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
   gap: 6,
@@ -89,9 +89,9 @@ const labelStyle = {
 
 function StartupUserProfileEditInner() {
   const router = useRouter();
-  const { user, loading, refreshUser } = useAuth();
+  const { user, loading, refreshUser } = useAuth() as any;
   const { toast } = useToast();
-  const fileInputRef = useRef(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
 
   const [formData, setFormData] = useState(() => ({
@@ -144,7 +144,7 @@ function StartupUserProfileEditInner() {
       .mine()
       .then((orgs) => {
         if (!active || !Array.isArray(orgs)) return;
-        const startupOrg = orgs.find((o) => o.kind === 'startup') || orgs[0];
+        const startupOrg = orgs.find((o: any) => o.type === 'startup' || o.kind === 'startup') || orgs[0];
         if (startupOrg?.name) {
           setFormData((prev) => ({ ...prev, company: startupOrg.name }));
         }
@@ -161,33 +161,33 @@ function StartupUserProfileEditInner() {
     });
   };
 
-  const pickAvatarBg = (col) => {
+  const pickAvatarBg = (col: string) => {
     setFormData((prev) => ({ ...prev, avatarBg: col }));
     if (typeof window !== 'undefined') window.localStorage.setItem('forma.avatar_bg', col);
   };
 
-  const updateListField = (key, index, value) => {
+  const updateListField = (key: 'educations' | 'priorRoles', index: number, value: string) => {
     setFormData((prev) => ({
       ...prev,
       [key]: prev[key].map((item, i) => (i === index ? value : item)),
     }));
   };
 
-  const addListField = (key) => {
+  const addListField = (key: 'educations' | 'priorRoles') => {
     setFormData((prev) => ({
       ...prev,
       [key]: [...prev[key], ''],
     }));
   };
 
-  const removeListField = (key, index) => {
+  const removeListField = (key: 'educations' | 'priorRoles', index: number) => {
     setFormData((prev) => {
       const next = prev[key].filter((_, i) => i !== index);
       return { ...prev, [key]: next.length > 0 ? next : [''] };
     });
   };
 
-  const handleSave = async (e) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
     setSaving(true);
@@ -209,12 +209,12 @@ function StartupUserProfileEditInner() {
         github_url: formData.github || null,
         website_url: formData.personalSite || null,
       });
-      await refreshUser();
+      await refreshUser?.();
       toast({ title: 'Founder profile changes saved successfully.' });
       setTimeout(() => {
         router.push('/startup/user-profile');
       }, 1200);
-    } catch (err) {
+    } catch (err: any) {
       toast({
         title: err instanceof ApiError ? err.message : 'Could not save your profile. Please try again.',
         variant: 'warn',
@@ -540,7 +540,7 @@ function StartupUserProfileEditInner() {
                       <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--fm-ink)' }}>
                         {formData.title || 'Founder'}
                       </span>
-                      <Badge variant="ok">Current</Badge>
+                      <Badge variant="soft">Current</Badge>
                     </div>
                     <div style={{ fontSize: 12, color: 'var(--fm-muted)', marginTop: 2 }}>
                       {formData.company ? `${formData.company} · ` : ''}Synced from Founder Information above

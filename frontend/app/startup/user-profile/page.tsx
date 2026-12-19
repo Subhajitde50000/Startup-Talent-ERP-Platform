@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/index';
 import { UserProfileSkeleton } from './loading';
 
-function formatMemberSince(iso) {
+function formatMemberSince(iso: any) {
   if (!iso) return '';
   try {
     return new Date(iso).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
@@ -28,7 +28,7 @@ function formatMemberSince(iso) {
   }
 }
 
-function parseLines(value) {
+function parseLines(value: any) {
   return String(value || '')
     .split('\n')
     .map((line) => line.trim())
@@ -36,7 +36,7 @@ function parseLines(value) {
 }
 
 function StartupUserProfileInner() {
-  const { user, loading, logout } = useAuth();
+  const { user, loading, logout } = useAuth() as any;
   const { toast } = useToast();
   const [companyName, setCompanyName] = useState('');
 
@@ -47,7 +47,7 @@ function StartupUserProfileInner() {
       .mine()
       .then((orgs) => {
         if (!active || !Array.isArray(orgs)) return;
-        const startupOrg = orgs.find((o) => o.kind === 'startup') || orgs[0];
+        const startupOrg = orgs.find((o: any) => o.type === 'startup' || o.kind === 'startup') || orgs[0];
         if (startupOrg?.name) setCompanyName(startupOrg.name);
       })
       .catch(() => {});
@@ -362,7 +362,7 @@ function StartupUserProfileInner() {
                               <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--fm-ink)' }}>
                                 {title || 'Founder'}
                               </span>
-                              <Badge variant="ok">Current</Badge>
+                              <Badge variant="soft">Current</Badge>
                             </div>
                             {companyName && (
                               <div style={{ fontSize: 13, color: 'var(--fm-muted)', marginTop: 2 }}>
