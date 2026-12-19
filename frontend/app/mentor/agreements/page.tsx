@@ -34,7 +34,7 @@ import { MentorAgreementsSkeleton } from './loading';
 const PAGE_SIZE = 20;
 
 // Each tab is one server-side filter of GET /mentor/agreements.
-const TABS = {
+const TABS: Record<string, Record<string, any>> = {
   Active: { status: 'signed' },
   'Awaiting you': { awaiting_me: true },
   'Proposed by you': { proposed_by_me: true },
@@ -42,8 +42,8 @@ const TABS = {
   All: {},
 };
 
-function agreementBadgeVariant(a) {
-  if (a.status === 'signed') return 'green';
+function agreementBadgeVariant(a: any): 'soft' | 'warn' | 'neutral' {
+  if (a.status === 'signed') return 'soft';
   if (a.can_sign || a.status === 'pending_signature' || a.status === 'draft') return 'warn';
   return 'neutral';
 }
@@ -53,16 +53,16 @@ function MentorAgreementsContent() {
   const { toast } = useToast();
   const [agreementTab, setAgreementTab] = useState('Active');
   const [offset, setOffset] = useState(0);
-  const [page, setPage] = useState(null);
+  const [page, setPage] = useState<any>(null);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const [modal, setModal] = useState('');
-  const [selected, setSelected] = useState(null);
-  const [engagements, setEngagements] = useState(null);
+  const [selected, setSelected] = useState<any>(null);
+  const [engagements, setEngagements] = useState<any[] | null>(null);
   const [engagementError, setEngagementError] = useState('');
 
-  const notify = (x) => {
-    toast({ title: x, variant: 'success' });
+  const notify = (x: string) => {
+    toast({ title: x, variant: 'default' });
   };
 
   useEffect(() => {
@@ -159,12 +159,8 @@ function MentorAgreementsContent() {
                   ? 'Nothing is waiting for your signature.'
                   : 'Agreements you draft, send or sign with your startups appear here.'
               }
-              action={
-                <Button variant="primary" onClick={openNew}>
-                  <Icon name="add" size={16} />
-                  <span>New agreement</span>
-                </Button>
-              }
+              actionLabel="New agreement"
+              onAction={openNew}
             />
           ) : (
             <>
@@ -183,11 +179,11 @@ function MentorAgreementsContent() {
                     </tr>
                   </thead>
                   <tbody>
-                    {items.map((a) => (
+                    {items.map((a: any) => (
                       <tr key={a.id} style={{ borderBottom: '1px solid var(--fm-border)' }}>
                         <td style={{ padding: '14px 8px', fontWeight: 700 }}>{a.party?.startup_name || 'Startup'}</td>
                         <td style={{ padding: '14px 8px' }} className="fm-muted">
-                          {AGREEMENT_TYPE_LABEL[a.agreement_type] || a.agreement_type}
+                          {(AGREEMENT_TYPE_LABEL as Record<string, string>)[a.agreement_type] || a.agreement_type}
                         </td>
                         <td style={{ padding: '14px 8px' }}>{agreementTermsText(a)}</td>
                         <td style={{ padding: '14px 8px' }} className="fm-muted">{agreementEquityText(a)}</td>
@@ -259,9 +255,12 @@ function MentorAgreementsContent() {
           (engagements && engagements.length > 0 ? (
             <AgreementTermsDialog
               title="New agreement"
+              mentorshipId={undefined}
               mentorships={engagements}
+              draft={undefined}
+              basis={undefined}
               onClose={() => setModal('')}
-              onDone={(a, msg) => {
+              onDone={(a: any, msg: string) => {
                 setModal('');
                 notify(msg);
                 router.push(`/mentor/agreements/${a.id}`);
@@ -303,7 +302,7 @@ function MentorAgreementsContent() {
           <SignAgreementDialog
             agreement={selected}
             onClose={() => setModal('')}
-            onDone={(_, msg) => {
+            onDone={(_: any, msg: string) => {
               setModal('');
               notify(msg);
               setRevision((n) => n + 1);

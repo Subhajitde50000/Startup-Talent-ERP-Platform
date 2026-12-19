@@ -1,4 +1,4 @@
-export function initialsFromName(name) {
+export function initialsFromName(name: string | null | undefined): string {
   const parts = String(name || '')
     .trim()
     .split(/\s+/)
@@ -8,7 +8,7 @@ export function initialsFromName(name) {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-export function formatHourlyFee(fee, currency = 'INR') {
+export function formatHourlyFee(fee: number | string | null | undefined, currency = 'INR'): string {
   if (fee == null || fee === '') return 'Not set';
   const num = Number(fee);
   if (!Number.isFinite(num)) return 'Not set';
@@ -17,14 +17,14 @@ export function formatHourlyFee(fee, currency = 'INR') {
   return `${currency} ${num.toLocaleString('en-US')}`;
 }
 
-export function formatMemberSince(isoString) {
+export function formatMemberSince(isoString: string | null | undefined): string | null {
   if (!isoString) return null;
   const date = new Date(isoString);
   if (Number.isNaN(date.getTime())) return null;
   return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 }
 
-export function mapMentorProfile(user, mentor) {
+export function mapMentorProfile(user: any, mentor: any) {
   const currency = mentor?.currency || 'INR';
   return {
     name: user?.display_name || 'Mentor',

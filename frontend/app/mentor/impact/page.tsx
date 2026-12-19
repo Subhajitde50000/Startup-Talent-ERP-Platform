@@ -18,9 +18,9 @@ import { MentorImpactSkeleton } from './loading';
 
 function MentorImpactContent() {
   const [tab, setTab] = useState('My impact');
-  const [impact, setImpact] = useState(null);
-  const [reviews, setReviews] = useState(null);
-  const [profile, setProfile] = useState(null);
+  const [impact, setImpact] = useState<any>(null);
+  const [reviews, setReviews] = useState<any>(null);
+  const [profile, setProfile] = useState<any>(null);
   const [offset, setOffset] = useState(0);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
@@ -194,7 +194,7 @@ function MentorImpactContent() {
                   />
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column' }}>
-                    {reviews.items.map((r, idx) => (
+                    {reviews.items.map((r: any, idx: number) => (
                       <article
                         key={r.id}
                         style={{
@@ -211,7 +211,7 @@ function MentorImpactContent() {
                               {r.startup_name || 'Startup'} · {r.session_topic || 'Session'} · {new Date(r.created_at).toLocaleDateString()}
                             </span>
                           </div>
-                          <Badge variant={r.public_consent ? 'green' : 'neutral'}>
+                          <Badge variant={r.public_consent ? 'soft' : 'neutral'}>
                             {r.public_consent ? 'Publicly shared' : 'Private review'}
                           </Badge>
                         </div>

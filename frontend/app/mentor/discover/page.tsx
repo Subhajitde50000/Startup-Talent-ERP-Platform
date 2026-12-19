@@ -31,7 +31,7 @@ function MentorDiscoverContent() {
   const [search, setSearch] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [stage, setStage] = useState('');
-  const [items, setItems] = useState([]);
+  const [items, setItems] = useState<any[]>([]);
   const [phase, setPhase] = useState('loading');
   const [loadError, setLoadError] = useState('');
   const [reload, setReload] = useState(0);
@@ -48,7 +48,7 @@ function MentorDiscoverContent() {
       setLoadError('');
       try {
         const page = await api.startups.discover(
-          { limit: 50, stage: stage || undefined, q: searchTerm || undefined },
+          { limit: 50, stage: (stage || undefined) as any, q: searchTerm || undefined },
           undefined,
         );
         if (!alive) return;
@@ -105,7 +105,7 @@ function MentorDiscoverContent() {
             <div style={{ minWidth: 220, flex: '1 1 260px', maxWidth: 380 }}>
               <SearchPill
                 value={search}
-                onChange={setSearch}
+                onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search startups"
               />
             </div>
@@ -162,22 +162,15 @@ function MentorDiscoverContent() {
                   ? 'Clear the search or stage filter to see all discoverable startups.'
                   : 'Startups that opt in to mentor discovery will appear here.'
               }
-              action={
-                hasFilters ? (
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
+              actionLabel={hasFilters ? 'Clear filters' : 'Edit mentor preferences'}
+              actionHref={hasFilters ? undefined : '/mentor/profile/edit'}
+              onAction={
+                hasFilters
+                  ? () => {
                       setSearch('');
                       setStage('');
-                    }}
-                  >
-                    Clear filters
-                  </Button>
-                ) : (
-                  <Link href="/mentor/profile/edit" className="fm-btn fm-btn--primary">
-                    Edit mentor preferences
-                  </Link>
-                )
+                    }
+                  : undefined
               }
             />
           </Card>
@@ -208,7 +201,7 @@ function MentorDiscoverContent() {
 
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
                     {s.stage && (
-                      <Badge variant="green">{STAGE_LABEL[s.stage] || s.stage}</Badge>
+                      <Badge variant="soft">{(STAGE_LABEL as Record<string, string>)[s.stage] || s.stage}</Badge>
                     )}
                     {s.sector && <Badge variant="neutral">{s.sector}</Badge>}
                     {s.city && <Badge variant="neutral">{s.city}</Badge>}
@@ -227,7 +220,7 @@ function MentorDiscoverContent() {
                         title: 'How requests work',
                         description:
                           'Only startups can start a mentorship request. Your profile is visible to them here.',
-                        variant: 'info',
+                        variant: 'default',
                       })
                     }
                   >

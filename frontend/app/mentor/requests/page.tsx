@@ -40,8 +40,8 @@ const TABS = [
 
 const CAN_RESPOND = ['requested'];
 
-function statusBadgeVariant(status) {
-  if (status === 'active' || status === 'completed') return 'green';
+function statusBadgeVariant(status: string): 'soft' | 'warn' | 'neutral' {
+  if (status === 'active' || status === 'completed') return 'soft';
   if (status === 'requested' || status === 'paused') return 'warn';
   return 'neutral';
 }
@@ -54,12 +54,12 @@ function MentorRequestsContent() {
   const [stageFilter, setStageFilter] = useState('All stages');
   const [sort, setSort] = useState('Newest');
 
-  const [items, setItems] = useState([]);
+  const [items, setItems] = useState<any[]>([]);
   const [phase, setPhase] = useState('loading'); // loading|ready|error
   const [loadError, setLoadError] = useState('');
   const [reload, setReload] = useState(0);
 
-  const [selected, setSelected] = useState(null);
+  const [selected, setSelected] = useState<any>(null);
   const [modal, setModal] = useState(''); // '' | accept | decline | details | cancel
   const [note, setNote] = useState('');
   const [declineReason, setDeclineReason] = useState('');
@@ -115,16 +115,16 @@ function MentorRequestsContent() {
     }
     const sorted = list.slice();
     if (sort === 'Newest') {
-      sorted.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      sorted.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
     } else if (sort === 'Waiting longest') {
-      sorted.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+      sorted.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
     } else {
       sorted.sort((a, b) => a.startup.display_name.localeCompare(b.startup.display_name));
     }
     return sorted;
   }, [items, activeTab, search, stageFilter, sort]);
 
-  const openModal = useCallback((kind, row) => {
+  const openModal = useCallback((kind: string, row: any) => {
     setSelected(row);
     setModal(kind);
     setNote('');
@@ -134,7 +134,7 @@ function MentorRequestsContent() {
   }, []);
 
   /** All three actions share one write path and one error mapping. */
-  const runAction = async (fn, successMessage) => {
+  const runAction = async (fn: () => Promise<any>, successMessage: string) => {
     setSaving(true);
     setFormErrs({});
     setFormError('');
@@ -143,7 +143,7 @@ function MentorRequestsContent() {
       setItems((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
       setModal('');
       setSelected(null);
-      toast({ title: successMessage, variant: 'success' });
+      toast({ title: successMessage, variant: 'default' });
     } catch (err) {
       const errs = fieldErrorsFrom(err);
       if (Object.keys(errs).length) setFormErrs(errs);
@@ -177,7 +177,7 @@ function MentorRequestsContent() {
       'Mentorship cancelled.',
     );
 
-  const renderCard = (m) => {
+  const renderCard = (m: any) => {
     const s = m.startup;
     const fee = formatMoney(m.fee_amount, m.currency);
     const needs = m.needs || [];
@@ -192,7 +192,7 @@ function MentorRequestsContent() {
                   {s.display_name}
                 </h2>
                 <p className="fm-muted" style={{ margin: '3px 0 0', fontSize: 12 }}>
-                  {s.stage ? STAGE_LABEL[s.stage] || s.stage : 'Stage not set'}
+                  {s.stage ? (STAGE_LABEL as Record<string, string>)[s.stage] || s.stage : 'Stage not set'}
                   {s.sector ? ` · ${s.sector}` : ''}
                   {s.city ? ` · ${s.city}` : ''}
                 </p>
@@ -214,7 +214,7 @@ function MentorRequestsContent() {
             </p>
             {needs.length > 0 && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                {needs.map((n) => (
+                {needs.map((n: string) => (
                   <Badge key={n} variant="neutral">{n}</Badge>
                 ))}
               </div>
@@ -227,7 +227,7 @@ function MentorRequestsContent() {
                 'Terms not specified'}
             </span>
             <Badge variant={statusBadgeVariant(m.status)}>
-              {MENTORSHIP_STATUS_LABEL[m.status] || m.status}
+              {(MENTORSHIP_STATUS_LABEL as Record<string, string>)[m.status] || m.status}
             </Badge>
           </div>
         </div>
@@ -348,7 +348,7 @@ function MentorRequestsContent() {
                   <div style={{ minWidth: 200, flex: '1 1 200px', maxWidth: 320 }}>
                     <SearchPill
                       value={search}
-                      onChange={setSearch}
+                      onChange={(e) => setSearch(e.target.value)}
                       placeholder="Search startups, stage or need"
                     />
                   </div>
@@ -416,23 +416,15 @@ function MentorRequestsContent() {
                               ? 'Accepted mentorships appear here until they end.'
                               : 'Declined, cancelled and completed mentorships are kept here.'
                       }
-                      action={
-                        hasFilters ? (
-                          <Button
-                            variant="ghost"
-                            onClick={() => {
+                      actionLabel={hasFilters ? 'Clear filters' : 'Discover startups'}
+                      actionHref={hasFilters ? undefined : '/mentor/discover'}
+                      onAction={
+                        hasFilters
+                          ? () => {
                               setSearch('');
                               setStageFilter('All stages');
-                            }}
-                          >
-                            Clear filters
-                          </Button>
-                        ) : (
-                          <Link href="/mentor/discover" className="fm-btn fm-btn--primary" style={{ color: '#fff' }}>
-                            <Icon name="search" size={16} />
-                            <span>Discover startups</span>
-                          </Link>
-                        )
+                            }
+                          : undefined
                       }
                     />
                   </Card>

@@ -30,7 +30,7 @@ const NOTIF_CATEGORIES = [
   'Security alerts',
 ];
 
-const notifSlug = (label) => label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+const notifSlug = (label: string) => label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 
 const defaultNotif = () =>
   Object.fromEntries(NOTIF_CATEGORIES.map((label, i) => [label, [true, i === 10 || i < 8, false]]));
@@ -60,7 +60,7 @@ const SECTIONS = [
 ];
 
 function MentorSettingsContent() {
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser } = useAuth() as any;
   const { toast } = useToast();
 
   const [notif, setNotif] = useState(defaultNotif);
@@ -77,7 +77,7 @@ function MentorSettingsContent() {
   }));
   const [profilePublic, setProfilePublic] = useState(() => user?.profile_public ?? true);
 
-  const notify = (x, variant = 'success') => {
+  const notify = (x: string, variant: 'default' | 'warn' = 'default') => {
     toast({ title: x, variant });
   };
 
@@ -87,10 +87,10 @@ function MentorSettingsContent() {
       try {
         const data = await api.notificationPreferences.get();
         if (cancelled) return;
-        if (data.items.length) {
+        if (data.items?.length) {
           setNotif((prev) => {
             const next = { ...prev };
-            for (const item of data.items) {
+            for (const item of data.items || []) {
               const label = NOTIF_CATEGORIES.find((l) => notifSlug(l) === item.category);
               if (!label) continue;
               const ch = { in_app: 0, email: 1, push: 2 }[item.channel];
@@ -125,7 +125,7 @@ function MentorSettingsContent() {
       await api.notificationPreferences.update(items);
       notify('Preferences saved.');
     } catch (err) {
-      notify(err instanceof ApiError ? err.message : 'Could not save preferences.', 'error');
+      notify(err instanceof ApiError ? err.message : 'Could not save preferences.', 'warn');
     } finally {
       setNotifLoading(false);
     }
@@ -147,7 +147,7 @@ function MentorSettingsContent() {
       await refreshUser();
       notify('Changes saved.');
     } catch (err) {
-      notify(err instanceof ApiError ? err.message : 'Could not save changes.', 'error');
+      notify(err instanceof ApiError ? err.message : 'Could not save changes.', 'warn');
     } finally {
       setSaving(false);
     }
@@ -164,7 +164,7 @@ function MentorSettingsContent() {
           : err instanceof ApiError
             ? err.message
             : 'Could not submit the request.',
-        'error',
+        'warn',
       );
     }
     setModal('');
@@ -405,7 +405,7 @@ function MentorSettingsContent() {
                   </Button>
                   <Button
                     variant="ghost"
-                    onClick={() => notify('Resolve active mentorships, sign-offs and payout first.', 'info')}
+                    onClick={() => notify('Resolve active mentorships, sign-offs and payout first.', 'default')}
                   >
                     Check role closure
                   </Button>

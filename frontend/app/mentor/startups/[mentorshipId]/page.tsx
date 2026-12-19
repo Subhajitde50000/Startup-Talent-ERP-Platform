@@ -34,8 +34,8 @@ import {
 import { MentorshipWorkspaceSkeleton } from './loading';
 import { MentorshipFilesPanel } from '@/components/mentorship/MentorshipFilesPanel';
 
-function sessionBadgeVariant(status) {
-  if (status === 'completed' || status === 'confirmed' || status === 'live') return 'green';
+function sessionBadgeVariant(status: string): 'soft' | 'warn' | 'neutral' {
+  if (status === 'completed' || status === 'confirmed' || status === 'live') return 'soft';
   if (status === 'scheduled' || status === 'rescheduled') return 'warn';
   return 'neutral';
 }
@@ -48,19 +48,19 @@ function MentorshipWorkspaceContent() {
   const [workspaceTab, setWorkspaceTab] = useState('Overview');
   const [modal, setModal] = useState('');
 
-  const [mentorship, setMentorship] = useState(null);
-  const [agreement, setAgreement] = useState(null);
-  const [sessions, setSessions] = useState([]);
+  const [mentorship, setMentorship] = useState<any>(null);
+  const [agreement, setAgreement] = useState<any>(null);
+  const [sessions, setSessions] = useState<any[]>([]);
   const [sessionTotal, setSessionTotal] = useState(0);
-  const [tasks, setTasks] = useState([]);
-  const [readiness, setReadiness] = useState(null);
+  const [tasks, setTasks] = useState<any[]>([]);
+  const [readiness, setReadiness] = useState<any>(null);
   const [readinessError, setReadinessError] = useState('');
   const [phase, setPhase] = useState('loading'); // loading|ready|error|notfound
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
   const [actionBusy, setActionBusy] = useState(false);
 
-  const notify = (x, variant = 'success') => {
+  const notify = (x: string, variant: 'default' | 'warn' = 'default') => {
     toast({ title: x, variant });
   };
 
@@ -75,15 +75,16 @@ function MentorshipWorkspaceContent() {
 
     (async () => {
       try {
-        const { mentorship: m, agreement: ag } = await api.mentorWorkspace.get(mentorshipId);
+        const idStr = String(mentorshipId);
+        const { mentorship: m, agreement: ag } = await api.mentorWorkspace.get(idStr);
         if (!alive) return;
         setMentorship(m);
         setAgreement(ag || null);
 
         const [sessionsRes, tasksRes, readinessRes] = await Promise.allSettled([
-          api.sessions.forMentorship(mentorshipId, { limit: 50 }),
-          api.deliverables.list(mentorshipId, { limit: 50 }),
-          api.mentorWorkspace.readiness(mentorshipId),
+          api.sessions.forMentorship(idStr, { limit: 50 }),
+          api.deliverables.list(idStr, { limit: 50 }),
+          api.mentorWorkspace.readiness(idStr),
         ]);
 
         if (!alive) return;
@@ -133,7 +134,7 @@ function MentorshipWorkspaceContent() {
       notify('Mentorship paused.');
       setReload((n) => n + 1);
     } catch (err) {
-      notify(err instanceof ApiError ? err.message : 'Could not pause mentorship.', 'error');
+      notify(err instanceof ApiError ? err.message : 'Could not pause mentorship.', 'warn');
     } finally {
       setActionBusy(false);
     }
@@ -147,7 +148,7 @@ function MentorshipWorkspaceContent() {
       notify('Mentorship resumed.');
       setReload((n) => n + 1);
     } catch (err) {
-      notify(err instanceof ApiError ? err.message : 'Could not resume mentorship.', 'error');
+      notify(err instanceof ApiError ? err.message : 'Could not resume mentorship.', 'warn');
     } finally {
       setActionBusy(false);
     }
@@ -155,8 +156,8 @@ function MentorshipWorkspaceContent() {
 
   const startup = mentorship?.startup;
   const startupName = startup?.display_name || 'Startup';
-  const startupStage = startup?.stage ? STAGE_LABEL[startup.stage] || startup.stage : 'Stage not specified';
-  const statusText = mentorship ? MENTORSHIP_STATUS_LABEL[mentorship.status] || mentorship.status : '';
+  const startupStage = startup?.stage ? (STAGE_LABEL as Record<string, string>)[startup.stage] || startup.stage : 'Stage not specified';
+  const statusText = mentorship ? (MENTORSHIP_STATUS_LABEL as Record<string, string>)[mentorship.status] || mentorship.status : '';
   const startedText = mentorship?.started_on ? ` · Started ${formatDate(mentorship.started_on)}` : '';
   const cadenceText = mentorship?.cadence ? ` · ${mentorship.cadence}` : '';
 
@@ -216,11 +217,8 @@ function MentorshipWorkspaceContent() {
               icon="team"
               title="Mentorship not found"
               description="This mentorship engagement does not exist or you do not have permission to access it."
-              action={
-                <Link href="/mentor/startups" className="fm-btn fm-btn--primary">
-                  Return to my startups
-                </Link>
-              }
+              actionLabel="Return to my startups"
+              actionHref="/mentor/startups"
             />
           </Card>
         )}
@@ -320,7 +318,7 @@ function MentorshipWorkspaceContent() {
                         )}
                         {mentorship.needs && mentorship.needs.length > 0 && (
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                            {mentorship.needs.map((need) => (
+                            {mentorship.needs.map((need: string) => (
                               <Badge key={need} variant="neutral">{need}</Badge>
                             ))}
                           </div>
@@ -372,7 +370,7 @@ function MentorshipWorkspaceContent() {
                         <div style={{ padding: 14, borderRadius: 'var(--fm-r-sm)', border: '1px solid var(--fm-border)' }}>
                           <div className="fm-eyebrow" style={{ marginBottom: 8 }}>Focus Areas</div>
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                            {mentorship.needs.map((n) => (
+                            {mentorship.needs.map((n: string) => (
                               <Badge key={n} variant="neutral">{n}</Badge>
                             ))}
                           </div>
@@ -396,11 +394,8 @@ function MentorshipWorkspaceContent() {
                           icon="calendar"
                           title="No sessions recorded yet"
                           description="Scheduled and completed sessions for this mentorship will appear here."
-                          action={
-                            <Link href={`/mentor/sessions?mentorship_id=${mentorship.id}`} className="fm-btn fm-btn--primary">
-                              Schedule session
-                            </Link>
-                          }
+                          actionLabel="Schedule session"
+                          actionHref={`/mentor/sessions?mentorship_id=${mentorship.id}`}
                         />
                       ) : (
                         <div style={{ display: 'flex', flexDirection: 'column' }}>
@@ -429,7 +424,7 @@ function MentorshipWorkspaceContent() {
                               </div>
                               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                 <Badge variant={sessionBadgeVariant(s.status)}>
-                                  {SESSION_STATUS_LABEL[s.status] || s.status}
+                                  {(SESSION_STATUS_LABEL as Record<string, string>)[s.status] || s.status}
                                 </Badge>
                                 <Link href={`/mentor/sessions/${s.id}`} className="fm-btn fm-btn--sm">
                                   Details
@@ -498,7 +493,7 @@ function MentorshipWorkspaceContent() {
                       </div>
                       {readiness?.items && readiness.items.length > 0 ? (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                          {readiness.items.map((item) => {
+                          {readiness.items.map((item: any) => {
                             const isSigned = item.status === 'signed_off';
                             return (
                               <div
@@ -516,7 +511,7 @@ function MentorshipWorkspaceContent() {
                               >
                                 <Icon name={isSigned ? 'done' : 'runway'} size={16} />
                                 <span style={{ flex: 1, fontWeight: 600 }}>{item.title}</span>
-                                <Badge variant={isSigned ? 'green' : 'warn'}>
+                                <Badge variant={isSigned ? 'soft' : 'warn'}>
                                   {item.status.replace('_', ' ')}
                                 </Badge>
                               </div>
@@ -673,6 +668,8 @@ function MentorshipWorkspaceContent() {
               <AgreementTermsDialog
                 title="Draft agreement"
                 mentorshipId={mentorship.id}
+                mentorships={undefined}
+                draft={undefined}
                 basis={{
                   agreement_type: mentorship.fee_amount ? 'per_session' : 'pro_bono',
                   fee_amount: mentorship.fee_amount,
@@ -680,7 +677,7 @@ function MentorshipWorkspaceContent() {
                   equity_pct: mentorship.equity_pct,
                 }}
                 onClose={() => setModal('')}
-                onDone={(_, msg) => {
+                onDone={(_: any, msg: string) => {
                   setModal('');
                   notify(msg);
                   setReload((n) => n + 1);

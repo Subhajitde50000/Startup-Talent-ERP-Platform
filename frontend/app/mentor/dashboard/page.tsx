@@ -25,9 +25,9 @@ import {
 import { MentorDashboardSkeleton } from './loading';
 import NotificationDropdown from '@/components/notification-dropdown';
 
-function statusBadgeVariant(status) {
+function statusBadgeVariant(status: string): 'soft' | 'warn' | 'neutral' {
   if (status === 'active' || status === 'completed' || status === 'confirmed' || status === 'live') {
-    return 'green';
+    return 'soft';
   }
   if (status === 'requested' || status === 'paused' || status === 'rescheduled') {
     return 'warn';
@@ -36,11 +36,11 @@ function statusBadgeVariant(status) {
 }
 
 function MentorDashboardContent() {
-  const { user } = useAuth();
+  const { user } = useAuth() as any;
 
-  const [data, setData] = useState(null);
-  const [sessions, setSessions] = useState(null);
-  const [pendingRequests, setPendingRequests] = useState([]);
+  const [data, setData] = useState<any>(null);
+  const [sessions, setSessions] = useState<any>(null);
+  const [pendingRequests, setPendingRequests] = useState<any[]>([]);
   const [error, setError] = useState('');
   const [phase, setPhase] = useState('loading'); // 'loading' | 'ready' | 'error'
   const [revision, setRevision] = useState(0);
@@ -333,7 +333,7 @@ function MentorDashboardContent() {
                               {req.startup?.display_name || 'Startup'}
                             </div>
                             <div className="fm-muted" style={{ fontSize: 11 }}>
-                              {[STAGE_LABEL[req.startup?.stage], req.startup?.city]
+                              {[(STAGE_LABEL as Record<string, string>)[req.startup?.stage], req.startup?.city]
                                 .filter(Boolean)
                                 .join(' · ') || 'Startup request'}
                             </div>
@@ -407,20 +407,12 @@ function MentorDashboardContent() {
                       icon="calendar"
                       title="No upcoming sessions scheduled"
                       description="When startups book time or you schedule meetings, they will appear here with live join links."
-                      action={
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
-                          <Link href="/mentor/profile/edit" className="fm-btn fm-btn--ghost">
-                            Set Available Slots
-                          </Link>
-                          <Link href="/mentor/sessions" className="fm-btn fm-btn--primary">
-                            Manage Sessions
-                          </Link>
-                        </div>
-                      }
+                      actionLabel="Manage Sessions"
+                      actionHref="/mentor/sessions"
                     />
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column' }}>
-                      {sessions.items.slice(0, 5).map((s, idx) => (
+                      {sessions.items.slice(0, 5).map((s: any, idx: number) => (
                         <div
                           key={s.id}
                           style={{
@@ -442,7 +434,7 @@ function MentorDashboardContent() {
                                 {s.topic || 'Mentoring Session'}
                               </Link>
                               <Badge variant={statusBadgeVariant(s.status)}>
-                                {SESSION_STATUS_LABEL[s.status] || s.status}
+                                {(SESSION_STATUS_LABEL as Record<string, string>)[s.status] || s.status}
                               </Badge>
                             </div>
                             <div className="fm-muted" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, fontSize: 12, marginTop: 4 }}>
@@ -495,16 +487,12 @@ function MentorDashboardContent() {
                       icon="team"
                       title="No active mentorship engagements"
                       description="Explore early-stage startups that have opted in to mentor discovery on Forma."
-                      action={
-                        <Link href="/mentor/discover" className="fm-btn fm-btn--primary">
-                          <Icon name="stageToolkit" size={16} />
-                          <span>Explore Startups</span>
-                        </Link>
-                      }
+                      actionLabel="Explore Startups"
+                      actionHref="/mentor/discover"
                     />
                   ) : (
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 12 }}>
-                      {activeMentorships.map((m) => (
+                      {activeMentorships.map((m: any) => (
                         <Card key={m.id} style={{ padding: 16, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12 }}>
                           <div>
                             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
@@ -515,14 +503,14 @@ function MentorDashboardContent() {
                                     {m.startup?.display_name || 'Startup'}
                                   </div>
                                   <div className="fm-muted" style={{ fontSize: 11, marginTop: 2 }}>
-                                    {[STAGE_LABEL[m.startup?.stage], m.startup?.sector, m.startup?.city]
+                                    {[(STAGE_LABEL as Record<string, string>)[m.startup?.stage], m.startup?.sector, m.startup?.city]
                                       .filter(Boolean)
                                       .join(' · ') || 'Active startup'}
                                   </div>
                                 </div>
                               </div>
                               <Badge variant={statusBadgeVariant(m.status)}>
-                                {MENTORSHIP_STATUS_LABEL[m.status] || m.status}
+                                {(MENTORSHIP_STATUS_LABEL as Record<string, string>)[m.status] || m.status}
                               </Badge>
                             </div>
 
@@ -534,7 +522,7 @@ function MentorDashboardContent() {
 
                             {m.needs && m.needs.length > 0 && (
                               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
-                                {m.needs.slice(0, 3).map((need, idx) => (
+                                {m.needs.slice(0, 3).map((need: string, idx: number) => (
                                   <Badge key={idx} variant="neutral">{need}</Badge>
                                 ))}
                                 {m.needs.length > 3 && (

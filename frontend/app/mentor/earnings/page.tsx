@@ -19,16 +19,16 @@ import { MentorEarningsSkeleton } from './loading';
 
 const tabs = ['Overview', 'Payments', 'Payouts', 'Invoices and tax', 'Payout settings'];
 
-const money = (value, currency = 'INR') =>
+const money = (value: any, currency = 'INR') =>
   new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: currency || 'INR',
     maximumFractionDigits: 2,
   }).format(Number(value || 0));
 
-function downloadCsv(rows) {
+function downloadCsv(rows: any[]) {
   // Prefix spreadsheet formula characters to prevent CSV formula injection.
-  const cell = (value) => {
+  const cell = (value: any) => {
     let s = String(value ?? '');
     if (/^[\s]*[=+\-@\t\r]/.test(s)) s = `'${s}`;
     return `"${s.replace(/"/g, '""')}"`;
@@ -61,7 +61,12 @@ function downloadCsv(rows) {
 
 function MentorEarningsContent() {
   const [tab, setTab] = useState('Overview');
-  const [state, setState] = useState({
+  const [state, setState] = useState<{
+    phase: string;
+    rows: any[];
+    summary: any;
+    error: string;
+  }>({
     phase: 'loading',
     rows: [],
     summary: null,
@@ -75,7 +80,7 @@ function MentorEarningsContent() {
       setState((s) => ({ ...s, phase: 'loading' }));
       try {
         const summary = await api.earnings.summary(controller.signal);
-        const rows = [];
+        const rows: any[] = [];
         let offset = 0;
         for (;;) {
           const page = await api.earnings.list({ limit: 50, offset }, controller.signal);
@@ -147,11 +152,8 @@ function MentorEarningsContent() {
               icon="billing"
               title={`${tab} not available yet`}
               description="This feature will be available when payout management is implemented."
-              action={
-                <Button variant="ghost" onClick={() => setTab('Overview')}>
-                  Back to Overview
-                </Button>
-              }
+              actionLabel="Back to Overview"
+              onAction={() => setTab('Overview')}
             />
           </Card>
         ) : (
@@ -257,11 +259,11 @@ function MentorEarningsContent() {
                         />
                       ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                          {months.map(([month, amount]) => {
-                            const maxAmount = Math.max(
-                              ...months.map(([, v]) => Math.abs(v)),
-                              1,
-                            );
+                            {months.map(([month, amount]: [string, any]) => {
+                              const maxAmount = Math.max(
+                                ...months.map(([, v]: [string, any]) => Math.abs(v)),
+                                1,
+                              );
                             const pct = Math.max(
                               0,
                               Math.min(100, (Math.abs(amount) / maxAmount) * 100),
@@ -324,7 +326,7 @@ function MentorEarningsContent() {
                                   {money(r.net_amount, r.currency)}
                                 </td>
                                 <td style={{ padding: '12px 8px' }}>
-                                  <Badge variant={r.status === 'paid' ? 'green' : 'neutral'}>
+                                  <Badge variant={r.status === 'paid' ? 'soft' : 'neutral'}>
                                     {r.status ? String(r.status).replaceAll('_', ' ') : '—'}
                                   </Badge>
                                 </td>

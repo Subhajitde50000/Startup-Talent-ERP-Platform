@@ -20,8 +20,8 @@ import { api, ApiError } from '@/lib/api/client';
 import { MENTORSHIP_STATUS_LABEL, STAGE_LABEL, formatDate, formatMoney } from '@/lib/mentorship-labels';
 import { MentorRequestDetailSkeleton } from './loading';
 
-function statusVariant(status) {
-  if (status === 'active' || status === 'completed') return 'green';
+function statusVariant(status: string): 'soft' | 'warn' | 'neutral' {
+  if (status === 'active' || status === 'completed') return 'soft';
   if (status === 'requested' || status === 'paused') return 'warn';
   return 'neutral';
 }
@@ -30,7 +30,7 @@ function MentorRequestDetailContent() {
   const { mentorshipId } = useParams();
   const router = useRouter();
   const { toast } = useToast();
-  const [request, setRequest] = useState(null);
+  const [request, setRequest] = useState<any>(null);
   const [phase, setPhase] = useState('loading');
   const [error, setError] = useState('');
   const [declineOpen, setDeclineOpen] = useState(false);
@@ -64,7 +64,7 @@ function MentorRequestDetailContent() {
     return () => controller.abort();
   }, [mentorshipId]);
 
-  const submit = async (action) => {
+  const submit = async (action: 'accept' | 'decline') => {
     if (!request || request.status !== 'requested' || saving) return;
     setSaving(true);
     try {
@@ -74,10 +74,10 @@ function MentorRequestDetailContent() {
       setRequest(updated);
       setDeclineOpen(false);
       if (action === 'accept') {
-        toast({ title: 'Request accepted. Opening the mentorship workspace.', variant: 'success' });
+        toast({ title: 'Request accepted. Opening the mentorship workspace.', variant: 'default' });
         router.replace(`/mentor/startups/${updated.id}`);
       } else {
-        toast({ title: 'Request declined.', variant: 'success' });
+        toast({ title: 'Request declined.', variant: 'default' });
       }
     } catch (err) {
       toast({
@@ -115,7 +115,8 @@ function MentorRequestDetailContent() {
               icon="requests"
               title="Request not found"
               description="This request does not exist or you do not have permission to review it."
-              action={<Link href="/mentor/requests" className="fm-btn fm-btn--primary">Return to requests</Link>}
+              actionLabel="Return to requests"
+              actionHref="/mentor/requests"
             />
           </Card>
         )}
@@ -138,10 +139,10 @@ function MentorRequestDetailContent() {
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
                       <h2 className="fm-display" style={{ margin: 0, fontSize: 24, color: 'var(--fm-cream)' }}>{startup.display_name}</h2>
-                      <Badge variant="warn">{MENTORSHIP_STATUS_LABEL[request.status] || request.status}</Badge>
+                      <Badge variant="warn">{(MENTORSHIP_STATUS_LABEL as Record<string, string>)[request.status] || request.status}</Badge>
                     </div>
                     <p style={{ margin: '6px 0 0', fontSize: 13, color: 'rgba(246, 241, 231, 0.8)' }}>
-                      {[startup.stage && (STAGE_LABEL[startup.stage] || startup.stage), startup.sector, startup.city].filter(Boolean).join(' · ') || 'Startup mentorship request'}
+                      {[startup.stage && ((STAGE_LABEL as Record<string, string>)[startup.stage] || startup.stage), startup.sector, startup.city].filter(Boolean).join(' · ') || 'Startup mentorship request'}
                     </p>
                   </div>
                 </div>
@@ -164,7 +165,7 @@ function MentorRequestDetailContent() {
                 </p>
                 {request.needs.length > 0 && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
-                    {request.needs.map((need) => <Badge key={need} variant="neutral">{need}</Badge>)}
+                    {request.needs.map((need: string) => <Badge key={need} variant="neutral">{need}</Badge>)}
                   </div>
                 )}
               </Card>
@@ -185,7 +186,7 @@ function MentorRequestDetailContent() {
                   <div><span className="fm-muted">Cadence </span><strong>{request.cadence || 'Not specified'}</strong></div>
                   <div><span className="fm-muted">Fee </span><strong>{fee ? `${fee} per session` : 'Not specified'}</strong></div>
                   {request.equity_pct && <div><span className="fm-muted">Equity </span><strong>{request.equity_pct}%</strong></div>}
-                  <div><span className="fm-muted">Status </span><Badge variant={statusVariant(request.status)}>{MENTORSHIP_STATUS_LABEL[request.status] || request.status}</Badge></div>
+                  <div><span className="fm-muted">Status </span><Badge variant={statusVariant(request.status)}>{(MENTORSHIP_STATUS_LABEL as Record<string, string>)[request.status] || request.status}</Badge></div>
                 </div>
               </Card>
 

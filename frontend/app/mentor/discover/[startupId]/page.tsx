@@ -34,7 +34,7 @@ function MentorDiscoverStartupDetailContent() {
     ? requestId
     : null;
 
-  const [startup, setStartup] = useState(null);
+  const [startup, setStartup] = useState<any>(null);
   const [phase, setPhase] = useState('loading'); // 'loading' | 'ready' | 'notfound' | 'error'
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
@@ -121,11 +121,8 @@ function MentorDiscoverStartupDetailContent() {
               icon="stageToolkit"
               title="Startup not found"
               description="This startup may not exist or has not enabled mentor discovery visibility."
-              action={
-                <Button variant="primary" onClick={() => router.push('/mentor/discover')}>
-                  Return to directory
-                </Button>
-              }
+              actionLabel="Return to directory"
+              onAction={() => router.push('/mentor/discover')}
             />
           </Card>
         )}
@@ -158,10 +155,10 @@ function MentorDiscoverStartupDetailContent() {
                           {startup.name}
                         </h2>
                         {startup.mentor_verified && (
-                          <Badge variant="green">Mentor Verified</Badge>
+                          <Badge variant="soft">Mentor Verified</Badge>
                         )}
                         {startup.stage && (
-                          <Badge variant="warn">{STAGE_LABEL[startup.stage] || startup.stage}</Badge>
+                          <Badge variant="warn">{(STAGE_LABEL as Record<string, string>)[startup.stage] || startup.stage}</Badge>
                         )}
                       </div>
                       {startup.tagline && (
@@ -213,8 +210,8 @@ function MentorDiscoverStartupDetailContent() {
                     <div>
                       <div className="fm-eyebrow">Active engagement</div>
                       <div style={{ marginTop: 10 }}>
-                        <Badge variant="green">
-                          Engagement: {MENTORSHIP_STATUS_LABEL[startup.existing_mentorship_status] || startup.existing_mentorship_status}
+                        <Badge variant="soft">
+                          Engagement: {(MENTORSHIP_STATUS_LABEL as Record<string, string>)[startup.existing_mentorship_status] || startup.existing_mentorship_status}
                         </Badge>
                       </div>
                       <p className="fm-muted" style={{ fontSize: 13, margin: '10px 0 0', lineHeight: 1.5 }}>
@@ -245,7 +242,7 @@ function MentorDiscoverStartupDetailContent() {
                           title: 'How matching works',
                           description:
                             'Startups review mentor profiles and initiate requests. Keep your profile and preferences up to date!',
-                          variant: 'info',
+                          variant: 'default',
                         })
                       }
                     >
@@ -374,7 +371,7 @@ function MentorDiscoverStartupDetailContent() {
                   <h2 className="fm-section-title" style={{ fontSize: 16, marginBottom: 10 }}>Collaboration Goals</h2>
                   {startup.ecosystem_goals && startup.ecosystem_goals.length > 0 ? (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                      {startup.ecosystem_goals.map((g, idx) => (
+                      {startup.ecosystem_goals.map((g: string, idx: number) => (
                         <Badge key={idx} variant="neutral">{g}</Badge>
                       ))}
                     </div>

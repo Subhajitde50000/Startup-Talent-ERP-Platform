@@ -22,8 +22,8 @@ function StartupReadinessContent() {
   const params = useParams();
   const mentorshipId = params?.mentorshipId;
 
-  const [mentorship, setMentorship] = useState(null);
-  const [readiness, setReadiness] = useState(null);
+  const [mentorship, setMentorship] = useState<any>(null);
+  const [readiness, setReadiness] = useState<any>(null);
   const [phase, setPhase] = useState('loading'); // loading|ready|error|notfound
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
@@ -39,7 +39,7 @@ function StartupReadinessContent() {
 
     (async () => {
       try {
-        const m = await api.mentorships.get(mentorshipId);
+        const m = await api.mentorships.get(String(mentorshipId));
         if (!alive) return;
         setMentorship(m);
 
@@ -105,11 +105,8 @@ function StartupReadinessContent() {
               icon="readiness"
               title="Readiness board not found"
               description="This mentorship engagement does not exist or you do not have permission to view it."
-              action={
-                <Link href="/mentor/startups" className="fm-btn fm-btn--primary">
-                  Back to my startups
-                </Link>
-              }
+              actionLabel="Back to my startups"
+              actionHref="/mentor/startups"
             />
           </Card>
         )}
@@ -144,7 +141,7 @@ function StartupReadinessContent() {
                       {signedCount} of {totalCount} signed off
                     </div>
                     <div style={{ marginTop: 10 }}>
-                      <Badge variant={readiness?.summary?.is_ready ? 'green' : 'warn'}>
+                      <Badge variant={readiness?.summary?.is_ready ? 'soft' : 'warn'}>
                         {readiness?.summary?.is_ready ? 'Investment Ready' : 'Badge not yet earned'}
                       </Badge>
                     </div>
@@ -171,7 +168,7 @@ function StartupReadinessContent() {
             <div className="fm-row">
               <div style={{ flex: '1.5 1 400px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {readiness?.items && readiness.items.length > 0 ? (
-                  readiness.items.map((item) => {
+                  readiness.items.map((item: any) => {
                     const isSigned = item.status === 'signed_off';
                     const isSubmitted = item.status === 'submitted';
                     return (
@@ -206,7 +203,7 @@ function StartupReadinessContent() {
                               <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--fm-ink)' }}>
                                 {item.title}
                               </h3>
-                              <Badge variant={isSigned ? 'green' : isSubmitted ? 'warn' : 'neutral'}>
+                              <Badge variant={isSigned ? 'soft' : isSubmitted ? 'warn' : 'neutral'}>
                                 {item.status.replace('_', ' ')}
                               </Badge>
                             </div>
@@ -224,11 +221,8 @@ function StartupReadinessContent() {
                       icon="readiness"
                       title="No readiness criteria configured yet"
                       description={`Readiness criteria for ${startupName} will appear here once configured.`}
-                      action={
-                        <Link href={`/mentor/startups/${mentorship.id}`} className="fm-btn fm-btn--primary">
-                          Open full workspace
-                        </Link>
-                      }
+                      actionLabel="Open full workspace"
+                      actionHref={`/mentor/startups/${mentorship.id}`}
                     />
                   </Card>
                 )}

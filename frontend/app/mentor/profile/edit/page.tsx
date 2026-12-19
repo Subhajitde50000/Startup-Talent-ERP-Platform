@@ -55,17 +55,17 @@ const INPUT_STYLE = {
 
 function MentorProfileEditContent() {
   const router = useRouter();
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser } = useAuth() as any;
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [reload, setReload] = useState(0);
-  const fileInputRef = useRef(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [formData, setFormData] = useState(EMPTY_FORM);
+  const [formData, setFormData] = useState<any>(EMPTY_FORM);
 
-  const notify = (msg, variant = 'success') => {
+  const notify = (msg: string, variant: 'default' | 'warn' = 'default') => {
     toast({ title: msg, variant });
   };
 
@@ -79,7 +79,7 @@ function MentorProfileEditContent() {
         const mentor = await api.mentorProfile.me();
         if (cancelled) return;
         const mapped = mapMentorProfile(user, mentor);
-        setFormData((prev) => ({
+        setFormData((prev: any) => ({
           ...prev,
           name: mapped.name,
           handle: mapped.handle,
@@ -114,16 +114,16 @@ function MentorProfileEditContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, reload]);
 
-  const handleImageUpload = (e) => {
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
       if (file.size > 5 * 1024 * 1024) {
-        notify('Please select an image smaller than 5MB.', 'error');
+        notify('Please select an image smaller than 5MB.', 'warn');
         return;
       }
       const reader = new FileReader();
       reader.onloadend = () => {
-        setFormData((prev) => ({
+        setFormData((prev: any) => ({
           ...prev,
           avatarUrl: reader.result,
         }));
@@ -135,7 +135,7 @@ function MentorProfileEditContent() {
 
   const handleAddDomain = () => {
     if (formData.newDomainInput.trim()) {
-      setFormData((prev) => ({
+      setFormData((prev: any) => ({
         ...prev,
         expertiseDomains: [...prev.expertiseDomains, prev.newDomainInput.trim()],
         newDomainInput: '',
@@ -143,14 +143,14 @@ function MentorProfileEditContent() {
     }
   };
 
-  const handleRemoveDomain = (idx) => {
-    setFormData((prev) => ({
+  const handleRemoveDomain = (idx: number) => {
+    setFormData((prev: any) => ({
       ...prev,
-      expertiseDomains: prev.expertiseDomains.filter((_, i) => i !== idx),
+      expertiseDomains: prev.expertiseDomains.filter((_: any, i: number) => i !== idx),
     }));
   };
 
-  const handleSave = async (e) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
     setSaving(true);
@@ -167,7 +167,7 @@ function MentorProfileEditContent() {
       });
       await refreshUser();
       const feeMatch = String(formData.hourlyRate || '').replace(/[^\d.]/g, '');
-      const mentorPayload = {
+      const mentorPayload: Record<string, any> = {
         headline: formData.title || null,
         bio: formData.bio || null,
         expertise: formData.expertiseDomains,
@@ -181,7 +181,7 @@ function MentorProfileEditContent() {
         router.push('/mentor/profile');
       }, 900);
     } catch (err) {
-      notify(err instanceof ApiError ? err.message : 'Could not save the profile.', 'error');
+      notify(err instanceof ApiError ? err.message : 'Could not save the profile.', 'warn');
       setSaving(false);
     }
   };
@@ -287,7 +287,7 @@ function MentorProfileEditContent() {
                         type="button"
                         variant="ghost"
                         onClick={() => {
-                          setFormData((prev) => ({ ...prev, avatarUrl: '' }));
+                          setFormData((prev: any) => ({ ...prev, avatarUrl: '' }));
                           notify('Photo removed. Reset to monogram.');
                         }}
                       >
@@ -306,7 +306,7 @@ function MentorProfileEditContent() {
                         key={col}
                         type="button"
                         aria-label={`Select monogram color ${col}`}
-                        onClick={() => setFormData((prev) => ({ ...prev, avatarBg: col }))}
+                        onClick={() => setFormData((prev: any) => ({ ...prev, avatarBg: col }))}
                         style={{
                           width: 22,
                           height: 22,
@@ -452,7 +452,7 @@ function MentorProfileEditContent() {
               <h2 className="fm-section-title" style={{ marginBottom: 14 }}>Expertise Domains &amp; Tags</h2>
               {formData.expertiseDomains.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
-                  {formData.expertiseDomains.map((dom, i) => (
+                  {formData.expertiseDomains.map((dom: string, i: number) => (
                     <Badge key={`${dom}-${i}`} variant="neutral">
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                         <span>{dom}</span>

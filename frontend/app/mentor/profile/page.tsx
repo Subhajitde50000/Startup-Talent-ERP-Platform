@@ -34,20 +34,20 @@ const TAB_OPTIONS = [
 
 function MentorProfileContent() {
   const { toast } = useToast();
-  const { user, logout } = useAuth();
+  const { user, logout } = useAuth() as any;
   const [activeTab, setActiveTab] = useState('overview');
   const [loadStatus, setLoadStatus] = useState('loading');
   const [loadError, setLoadError] = useState('');
-  const [profile, setProfile] = useState(null);
-  const [impact, setImpact] = useState(null);
-  const [advisedStartups, setAdvisedStartups] = useState([]);
-  const [reviewsData, setReviewsData] = useState({ items: [], total: 0 });
+  const [profile, setProfile] = useState<any>(null);
+  const [impact, setImpact] = useState<any>(null);
+  const [advisedStartups, setAdvisedStartups] = useState<any[]>([]);
+  const [reviewsData, setReviewsData] = useState<{ items: any[]; total: number }>({ items: [], total: 0 });
 
-  const notify = (msg) => {
-    toast({ title: msg, variant: 'success' });
+  const notify = (msg: string) => {
+    toast({ title: msg, variant: 'default' });
   };
 
-  const hydrate = async (me) => {
+  const hydrate = async (me: any) => {
     if (!me) return;
     setLoadError('');
     try {
@@ -184,7 +184,7 @@ function MentorProfileContent() {
                         <h2 className="fm-display" style={{ margin: 0, fontSize: 26, fontWeight: 800, color: 'var(--fm-cream)', letterSpacing: '-0.02em' }}>
                           {profile.name}
                         </h2>
-                        <Badge variant={profile.verified ? 'green' : 'warn'}>
+                        <Badge variant={profile.verified ? 'soft' : 'warn'}>
                           {profile.verified ? 'Verified Mentor' : 'Unverified'}
                         </Badge>
                       </div>
@@ -246,7 +246,7 @@ function MentorProfileContent() {
                     Max {profile.maxStartups} active startups
                   </p>
                   <div style={{ marginTop: 12 }}>
-                    <Badge variant={profile.isAvailable ? 'green' : 'neutral'}>
+                    <Badge variant={profile.isAvailable ? 'soft' : 'neutral'}>
                       {profile.isAvailable ? 'Accepting Requests' : 'Paused'}
                     </Badge>
                   </div>
@@ -319,11 +319,8 @@ function MentorProfileContent() {
                           icon="edit"
                           title="No bio added yet"
                           description="Share your background and how you help founders so startups know when to reach out."
-                          action={
-                            <Link href="/mentor/profile/edit" className="fm-btn fm-btn--primary">
-                              Add bio now
-                            </Link>
-                          }
+                          actionLabel="Add bio now"
+                          actionHref="/mentor/profile/edit"
                         />
                       </div>
                     )}
@@ -336,8 +333,8 @@ function MentorProfileContent() {
                           <div>
                             <div className="fm-eyebrow" style={{ marginBottom: 8 }}>Focus Sectors</div>
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                              {profile.sectors.map((sec) => (
-                                <Badge key={sec} variant="green">{sec}</Badge>
+                              {profile.sectors.map((sec: string) => (
+                                <Badge key={sec} variant="soft">{sec}</Badge>
                               ))}
                             </div>
                           </div>
@@ -346,7 +343,7 @@ function MentorProfileContent() {
                           <div>
                             <div className="fm-eyebrow" style={{ marginBottom: 8 }}>Languages</div>
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                              {profile.languages.map((lang) => (
+                              {profile.languages.map((lang: string) => (
                                 <Badge key={lang} variant="neutral">{lang}</Badge>
                               ))}
                             </div>
@@ -416,7 +413,7 @@ function MentorProfileContent() {
                 <h2 className="fm-section-title" style={{ marginBottom: 14 }}>Core Advisory Domains</h2>
                 {profile.expertise.length > 0 ? (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
-                    {profile.expertise.map((domain) => (
+                    {profile.expertise.map((domain: string) => (
                       <div
                         key={domain}
                         style={{
@@ -441,11 +438,8 @@ function MentorProfileContent() {
                     icon="tasks"
                     title="No expertise domains selected yet"
                     description="Add your core advisory domains so startups can match with your strengths."
-                    action={
-                      <Link href="/mentor/profile/edit" className="fm-btn fm-btn--primary">
-                        Add expertise domains
-                      </Link>
-                    }
+                    actionLabel="Add expertise domains"
+                    actionHref="/mentor/profile/edit"
                   />
                 )}
               </Card>
@@ -464,7 +458,7 @@ function MentorProfileContent() {
                         <Card key={item.id} style={{ padding: 16 }}>
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                             <strong style={{ fontSize: 15 }}>{item.startup_name || 'Startup'}</strong>
-                            <Badge variant={item.status === 'active' ? 'green' : 'neutral'}>
+                            <Badge variant={item.status === 'active' ? 'soft' : 'neutral'}>
                               {item.status}
                             </Badge>
                           </div>
@@ -486,11 +480,8 @@ function MentorProfileContent() {
                       icon="team"
                       title="No advised startups yet"
                       description="Accepted mentorship requests will appear here."
-                      action={
-                        <Link href="/mentor/requests" className="fm-btn fm-btn--ghost">
-                          View startup requests
-                        </Link>
-                      }
+                      actionLabel="View startup requests"
+                      actionHref="/mentor/requests"
                     />
                   )}
                 </Card>
@@ -568,7 +559,7 @@ function MentorProfileContent() {
                   )}
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 0', fontSize: 13 }}>
                     <span className="fm-muted">Verification Status</span>
-                    <Badge variant={profile.verified ? 'green' : 'warn'}>
+                    <Badge variant={profile.verified ? 'soft' : 'warn'}>
                       {profile.verified ? 'Verified Mentor' : 'Pending / Unverified'}
                     </Badge>
                   </div>

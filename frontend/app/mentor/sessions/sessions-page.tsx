@@ -34,7 +34,7 @@ import { MentorSessionsSkeleton } from './loading';
 const IST = 'Asia/Kolkata';
 
 /** `2026-11-25T14:01:00Z` -> `2026-11-25` in IST, for the date input. */
-function istDateInput(value) {
+function istDateInput(value: any) {
   if (!value) return '';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '';
@@ -42,21 +42,21 @@ function istDateInput(value) {
 }
 
 /** `2026-11-25` + "4:00 PM" wall clock -> an ISO instant with +05:30. */
-function istWallClockToIso(dateStr, timeStr) {
+function istWallClockToIso(dateStr: string, timeStr: string) {
   if (!dateStr || !timeStr) return null;
   const d = new Date(`${dateStr}T${timeStr}:00+05:30`);
   if (Number.isNaN(d.getTime())) return null;
   return d.toISOString();
 }
 
-function isUpcoming(session) {
+function isUpcoming(session: any) {
   if (session.status === 'completed' || session.status === 'cancelled') return false;
   if (session.status === 'no_show') return false;
   return new Date(session.scheduled_at).getTime() >= Date.now() - 60 * 60 * 1000;
 }
 
-function sessionBadgeVariant(status) {
-  if (status === 'completed' || status === 'confirmed' || status === 'live') return 'green';
+function sessionBadgeVariant(status: string): 'soft' | 'warn' | 'neutral' {
+  if (status === 'completed' || status === 'confirmed' || status === 'live') return 'soft';
   if (status === 'scheduled' || status === 'rescheduled') return 'warn';
   return 'neutral';
 }
@@ -88,11 +88,11 @@ function MentorSessionsContent() {
   const [schedule, setSchedule] = useState(false);
   const [search, setSearch] = useState('');
 
-  const { user } = useAuth();
+  const { user } = useAuth() as any;
 
-  const [sessions, setSessions] = useState([]);
-  const [mentorships, setMentorships] = useState([]);
-  const [slots, setSlots] = useState([]);
+  const [sessions, setSessions] = useState<any[]>([]);
+  const [mentorships, setMentorships] = useState<any[]>([]);
+  const [slots, setSlots] = useState<any[]>([]);
   const [slotsPhase, setSlotsPhase] = useState('loading'); // loading|ready|error
   const [slotsError, setSlotsError] = useState('');
   const [slotsReload, setSlotsReload] = useState(0);
@@ -101,7 +101,7 @@ function MentorSessionsContent() {
   const [reload, setReload] = useState(0);
 
   // --- weekly availability template (Step 8c, read-only summary) ----------
-  const [weekSlots, setWeekSlots] = useState([]);
+  const [weekSlots, setWeekSlots] = useState<any[]>([]);
   const [weekTimezone, setWeekTimezone] = useState(IST);
   const [weekPhase, setWeekPhase] = useState('loading'); // loading|ready|error
   const [weekError, setWeekError] = useState('');
@@ -116,11 +116,11 @@ function MentorSessionsContent() {
     slotStart: '',
     duration: '45',
   });
-  const [formErrs, setFormErrs] = useState({});
+  const [formErrs, setFormErrs] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const notify = (s, variant = 'success') => {
+  const notify = (s: string, variant: 'default' | 'warn' = 'default') => {
     toast({ title: s, variant });
   };
 
@@ -280,7 +280,7 @@ function MentorSessionsContent() {
     } catch (err) {
       const fieldErrs = fieldErrorsFrom(err);
       if (Object.keys(fieldErrs).length) {
-        setFormErrs(fieldErrs);
+        setFormErrs(fieldErrs as Record<string, string>);
       } else if (err instanceof ApiError && err.status === 409) {
         setFormErrs({ scheduled_at: err.message });
         setSlotsReload((n) => n + 1);
@@ -295,10 +295,10 @@ function MentorSessionsContent() {
   };
 
   const router = useRouter();
-  const handleJoin = async (session) => {
+  const handleJoin = async (session: any) => {
     const dest = getSessionJoinDestination(session);
     if ('error' in dest) {
-      notify(dest.error, dest.variant);
+      notify(dest.error, dest.variant === 'warn' ? 'warn' : 'default');
       return;
     }
     if ('internalPath' in dest) {
@@ -315,7 +315,7 @@ function MentorSessionsContent() {
         formatDate(s.scheduled_at) || '',
         mentorshipById.get(s.mentorship_id)?.startup.display_name || '',
         s.topic || '',
-        SESSION_STATUS_LABEL[s.status] || s.status,
+        (SESSION_STATUS_LABEL as Record<string, string>)[s.status] || s.status,
       ]),
     ];
     const csv = rows
@@ -329,7 +329,7 @@ function MentorSessionsContent() {
     notify('Your session history exported.');
   };
 
-  const sessionCard = (s) => {
+  const sessionCard = (s: any) => {
     const mentorship = mentorshipById.get(s.mentorship_id);
     const startup = mentorship?.startup;
     const fee = formatMoney(s.fee_amount, s.currency) || 'No fee set';
@@ -361,14 +361,14 @@ function MentorSessionsContent() {
                 {startup?.display_name || 'Startup'}
               </Link>
               <Badge variant={sessionBadgeVariant(s.status)}>
-                {SESSION_STATUS_LABEL[s.status] || s.status}
+                {(SESSION_STATUS_LABEL as Record<string, string>)[s.status] || s.status}
               </Badge>
             </div>
             <div className="fm-muted" style={{ fontSize: 12, marginTop: 4 }}>
               {s.topic || 'No topic added'} · {s.session_type || 'Session'}
             </div>
             <div className="fm-muted" style={{ fontSize: 12, marginTop: 2 }}>
-              Attendees: {s.attendees.map((a) => a.display_name).join(', ') || 'None yet'} · {fee}
+              Attendees: {s.attendees.map((a: any) => a.display_name).join(', ') || 'None yet'} · {fee}
             </div>
           </div>
 
@@ -484,7 +484,7 @@ function MentorSessionsContent() {
                         <td style={{ padding: '12px 8px' }} className="fm-muted">{s.duration_min} min</td>
                         <td style={{ padding: '12px 8px' }} className="fm-muted">{s.session_type || '—'}</td>
                         <td style={{ padding: '12px 8px' }}>
-                          <Badge variant={s.summary ? 'green' : 'warn'}>
+                          <Badge variant={s.summary ? 'soft' : 'warn'}>
                             {s.status === 'no_show' ? 'No-show' : s.summary ? 'Added' : 'Missing'}
                           </Badge>
                         </td>
@@ -523,18 +523,8 @@ function MentorSessionsContent() {
                   ? 'Completed sessions without a summary will appear here.'
                   : 'Schedule a session with one of your active startups to get started.'
             }
-            action={
-              search ? (
-                <Button variant="ghost" onClick={() => setSearch('')}>
-                  Clear search
-                </Button>
-              ) : tab === 'Upcoming' ? (
-                <Button variant="primary" onClick={openSchedule}>
-                  <Icon name="add" size={16} />
-                  <span>Schedule session</span>
-                </Button>
-              ) : undefined
-            }
+            actionLabel={search ? 'Clear search' : tab === 'Upcoming' ? 'Schedule session' : undefined}
+            onAction={search ? () => setSearch('') : tab === 'Upcoming' ? openSchedule : undefined}
           />
         </Card>
       );
@@ -545,7 +535,7 @@ function MentorSessionsContent() {
 
   const nextSession = upcoming
     .slice()
-    .sort((a, b) => new Date(a.scheduled_at) - new Date(b.scheduled_at))[0];
+    .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime())[0];
 
   return (
     <AppShell role="mentor">
@@ -625,7 +615,7 @@ function MentorSessionsContent() {
               <div style={{ minWidth: 220, flex: '1 1 240px', maxWidth: 340 }}>
                 <SearchPill
                   value={search}
-                  onChange={setSearch}
+                  onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search startup or topic"
                 />
               </div>

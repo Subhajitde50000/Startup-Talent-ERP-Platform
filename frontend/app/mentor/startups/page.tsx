@@ -29,8 +29,8 @@ import { MentorStartupsSkeleton } from './loading';
 /** Statuses that mean "this engagement has not ended". */
 const OPEN_STATUSES = ['active', 'paused'];
 
-function statusBadgeVariant(status) {
-  if (status === 'active' || status === 'completed') return 'green';
+function statusBadgeVariant(status: string): 'soft' | 'warn' | 'neutral' {
+  if (status === 'active' || status === 'completed') return 'soft';
   if (status === 'requested' || status === 'paused') return 'warn';
   return 'neutral';
 }
@@ -41,7 +41,7 @@ function MentorStartupsContent() {
   const [view, setView] = useState('Cards');
   const [search, setSearch] = useState('');
 
-  const [mentorships, setMentorships] = useState([]);
+  const [mentorships, setMentorships] = useState<any[]>([]);
   const [phase, setPhase] = useState('loading'); // loading|ready|error
   const [loadError, setLoadError] = useState('');
   const [reload, setReload] = useState(0);
@@ -91,7 +91,7 @@ function MentorStartupsContent() {
     );
   }, [buckets, statusFilter, search]);
 
-  const startupCard = (m) => {
+  const startupCard = (m: any) => {
     const s = m.startup;
     return (
       <Card
@@ -112,13 +112,13 @@ function MentorStartupsContent() {
               </div>
             </div>
             <Badge variant={statusBadgeVariant(m.status)}>
-              {MENTORSHIP_STATUS_LABEL[m.status] || m.status}
+              {(MENTORSHIP_STATUS_LABEL as Record<string, string>)[m.status] || m.status}
             </Badge>
           </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
             <Badge variant="warn">
-              Stage: {s.stage ? STAGE_LABEL[s.stage] || s.stage : 'Not set'}
+              Stage: {s.stage ? (STAGE_LABEL as Record<string, string>)[s.stage] || s.stage : 'Not set'}
             </Badge>
             {s.sector && <Badge variant="neutral">{s.sector}</Badge>}
             {s.city && <Badge variant="neutral">{s.city}</Badge>}
@@ -149,7 +149,7 @@ function MentorStartupsContent() {
               onClick={() =>
                 toast({
                   title: 'Messaging arrives in a later step — nothing was sent.',
-                  variant: 'info',
+                  variant: 'default',
                 })
               }
             >
@@ -210,17 +210,9 @@ function MentorStartupsContent() {
                     ? 'Mentorships you pause will be listed here.'
                     : 'Completed, declined and cancelled mentorships are kept here.'
             }
-            action={
-              search ? (
-                <Button variant="ghost" onClick={() => setSearch('')}>
-                  Clear search
-                </Button>
-              ) : statusFilter === 'Active' ? (
-                <Link href="/mentor/requests" className="fm-btn fm-btn--primary">
-                  Review requests
-                </Link>
-              ) : undefined
-            }
+            actionLabel={search ? 'Clear search' : statusFilter === 'Active' ? 'Review requests' : undefined}
+            actionHref={!search && statusFilter === 'Active' ? '/mentor/requests' : undefined}
+            onAction={search ? () => setSearch('') : undefined}
           />
         </Card>
       );
@@ -249,11 +241,11 @@ function MentorStartupsContent() {
                       {m.startup.display_name}
                     </td>
                     <td style={{ padding: '12px 8px' }} className="fm-muted">
-                      {m.startup.stage ? STAGE_LABEL[m.startup.stage] || m.startup.stage : '—'}
+                      {m.startup.stage ? (STAGE_LABEL as Record<string, string>)[m.startup.stage] || m.startup.stage : '—'}
                     </td>
                     <td style={{ padding: '12px 8px' }}>
                       <Badge variant={statusBadgeVariant(m.status)}>
-                        {MENTORSHIP_STATUS_LABEL[m.status] || m.status}
+                        {(MENTORSHIP_STATUS_LABEL as Record<string, string>)[m.status] || m.status}
                       </Badge>
                     </td>
                     <td style={{ padding: '12px 8px' }} className="fm-muted">
@@ -355,7 +347,7 @@ function MentorStartupsContent() {
               <div style={{ minWidth: 200, flex: '1 1 200px', maxWidth: 320 }}>
                 <SearchPill
                   value={search}
-                  onChange={setSearch}
+                  onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search startups"
                 />
               </div>

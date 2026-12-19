@@ -29,12 +29,12 @@ import {
 } from '@/components/agreement-ui';
 import { MentorAgreementDetailSkeleton } from './loading';
 
-function durationText(a) {
+function durationText(a: any) {
   if (!a.starts_on && !a.ends_on) return 'Open-ended';
   return `${a.starts_on ? formatDate(a.starts_on) : 'Open start'} – ${a.ends_on ? formatDate(a.ends_on) : 'open-ended'}`;
 }
 
-function nextActionText(a) {
+function nextActionText(a: any) {
   if (a.status === 'draft') return 'Draft — the startup cannot see it until you send it.';
   if (a.status === 'sent') {
     if (a.can_sign) return 'Waiting for your signature.';
@@ -50,8 +50,8 @@ function nextActionText(a) {
   return `Ended on ${formatDate(a.ended_at)}${a.end_reason ? `: ${a.end_reason}` : '.'}`;
 }
 
-function agreementBadgeVariant(a) {
-  if (a.status === 'signed') return 'green';
+function agreementBadgeVariant(a: any): 'soft' | 'warn' | 'neutral' {
+  if (a.status === 'signed') return 'soft';
   if (a.can_sign || a.status === 'sent' || a.status === 'draft') return 'warn';
   return 'neutral';
 }
@@ -63,14 +63,14 @@ function MentorAgreementDetailContent() {
   const agreementId = params?.agreementId;
 
   const [modal, setModal] = useState('');
-  const [agreement, setAgreement] = useState(null);
-  const [history, setHistory] = useState(null);
+  const [agreement, setAgreement] = useState<any>(null);
+  const [history, setHistory] = useState<any>(null);
   const [phase, setPhase] = useState('loading'); // loading|ready|error|notfound
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
 
-  const notify = (x, variant = 'success') => {
+  const notify = (x: string, variant: 'default' | 'warn' = 'default') => {
     toast({ title: x, variant });
   };
 
@@ -84,7 +84,7 @@ function MentorAgreementDetailContent() {
     setError('');
     (async () => {
       try {
-        const a = await api.agreements.get(agreementId, controller.signal);
+        const a = await api.agreements.get(String(agreementId), controller.signal);
         const h = await api.agreements.forMentorship(a.mentorship_id, { limit: 50 }, controller.signal);
         if (controller.signal.aborted) return;
         setAgreement(a);
@@ -102,21 +102,21 @@ function MentorAgreementDetailContent() {
     return () => controller.abort();
   }, [agreementId, revision]);
 
-  const after = (a, msg) => {
+  const after = (a: any, msg: string) => {
     setModal('');
     notify(msg);
     if (a && a.id !== agreementId) router.push(`/mentor/agreements/${a.id}`);
     else setRevision((n) => n + 1);
   };
 
-  const run = async (fn, msg) => {
+  const run = async (fn: () => Promise<any>, msg: string) => {
     setBusy(true);
     try {
       await fn();
       notify(msg);
       setRevision((n) => n + 1);
     } catch (err) {
-      notify(err instanceof ApiError ? err.message : 'Something went wrong.', 'error');
+      notify(err instanceof ApiError ? err.message : 'Something went wrong.', 'warn');
     } finally {
       setBusy(false);
     }
@@ -130,7 +130,7 @@ function MentorAgreementDetailContent() {
       notify('Draft discarded.');
       router.push('/mentor/agreements');
     } catch (err) {
-      notify(err instanceof ApiError ? err.message : 'Could not discard the draft.', 'error');
+      notify(err instanceof ApiError ? err.message : 'Could not discard the draft.', 'warn');
       setBusy(false);
     }
   };
@@ -232,11 +232,8 @@ function MentorAgreementDetailContent() {
               icon="policies"
               title="Agreement not found"
               description="This agreement does not exist or you do not have permission to see it."
-              action={
-                <Link href="/mentor/agreements" className="fm-btn fm-btn--primary">
-                  Back to agreements
-                </Link>
-              }
+              actionLabel="Back to agreements"
+              actionHref="/mentor/agreements"
             />
           </Card>
         )}
@@ -251,10 +248,10 @@ function MentorAgreementDetailContent() {
                     {[
                       ['Status', agreementStatusLabel(a)],
                       ['Fee model', agreementFeeText(a)],
-                      ['Cadence', a.cadence ? AGREEMENT_CADENCE_LABEL[a.cadence] : 'Not fixed'],
+                      ['Cadence', a.cadence ? (AGREEMENT_CADENCE_LABEL as Record<string, string>)[a.cadence] || a.cadence : 'Not fixed'],
                       ['Duration', durationText(a)],
                       ['Equity / advisory share', agreementEquityText(a)],
-                      ['Agreement type', AGREEMENT_TYPE_LABEL[a.agreement_type] || a.agreement_type],
+                      ['Agreement type', (AGREEMENT_TYPE_LABEL as Record<string, string>)[a.agreement_type] || a.agreement_type],
                     ].map(([x, y]) => (
                       <div
                         key={x}
@@ -339,7 +336,7 @@ function MentorAgreementDetailContent() {
                       : 'not signed'}
                   </p>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
-                    {(history || []).map((v) => (
+                    {(history || []).map((v: any) => (
                       <p
                         key={v.id}
                         className={v.id === a.id ? undefined : 'fm-muted'}
@@ -415,7 +412,9 @@ function MentorAgreementDetailContent() {
               <AgreementTermsDialog
                 title="Edit draft"
                 mentorshipId={a.mentorship_id}
+                mentorships={undefined}
                 draft={a}
+                basis={undefined}
                 onClose={() => setModal('')}
                 onDone={after}
               />
@@ -424,6 +423,8 @@ function MentorAgreementDetailContent() {
               <AgreementTermsDialog
                 title="Propose agreement change"
                 mentorshipId={a.mentorship_id}
+                mentorships={undefined}
+                draft={undefined}
                 basis={a}
                 onClose={() => setModal('')}
                 onDone={after}

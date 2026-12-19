@@ -32,15 +32,15 @@ const STATUS_LABEL = {
   overdue: 'Overdue',
 };
 
-function statusBadgeVariant(status, isOverdue) {
-  if (status === 'accepted') return 'green';
+function statusBadgeVariant(status: string, isOverdue: boolean): 'soft' | 'warn' | 'neutral' {
+  if (status === 'accepted') return 'soft';
   if (isOverdue || status === 'submitted' || status === 'changes_requested' || status === 'overdue') {
     return 'warn';
   }
   return 'neutral';
 }
 
-const TAB_STATUS = {
+const TAB_STATUS: Record<string, string> = {
   'Awaiting review': 'submitted',
   'Changes requested': 'changes_requested',
   Accepted: 'accepted',
@@ -57,14 +57,14 @@ const INPUT_STYLE = {
   fontSize: 13,
 };
 
-function formatDay(value) {
+function formatDay(value: any) {
   if (!value) return '—';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
   return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
 }
 
-function formatStamp(value) {
+function formatStamp(value: any) {
   if (!value) return '—';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
@@ -75,7 +75,7 @@ function formatStamp(value) {
 }
 
 /** "3 hours" / "4 days" since submission — derived, never stored. */
-function waitingFor(value) {
+function waitingFor(value: any) {
   if (!value) return '—';
   const then = new Date(value).getTime();
   if (Number.isNaN(then)) return '—';
@@ -88,8 +88,8 @@ function waitingFor(value) {
 }
 
 /** Map server 422 details onto the field that caused them. */
-function fieldErrors(err) {
-  const out = {};
+function fieldErrors(err: any) {
+  const out: Record<string, string> = {};
   const details = err instanceof ApiError && Array.isArray(err.details) ? err.details : [];
   details.forEach((d) => {
     const loc = Array.isArray(d?.loc) ? d.loc : [];
@@ -103,14 +103,14 @@ function MentorDeliverablesContent() {
   const { toast } = useToast();
   const [deliveryTab, setDeliveryTab] = useState('Awaiting review');
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState(null);
+  const [selected, setSelected] = useState<any>(null);
   const [drawer, setDrawer] = useState(false);
   const [schedule, setSchedule] = useState(false);
   const [reviewErr, setReviewErr] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const [mentorships, setMentorships] = useState([]);
-  const [rows, setRows] = useState([]);
+  const [mentorships, setMentorships] = useState<any[]>([]);
+  const [rows, setRows] = useState<any[]>([]);
   const [phase, setPhase] = useState('loading'); // loading|ready|error|nomentorship
   const [error, setError] = useState('');
   const [partial, setPartial] = useState(0);
@@ -123,14 +123,14 @@ function MentorDeliverablesContent() {
     due_on: '',
     linked_criterion: '',
   });
-  const [formErrs, setFormErrs] = useState({});
+  const [formErrs, setFormErrs] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
-  const [criteria, setCriteria] = useState([]);
-  const [members, setMembers] = useState([]);
+  const [criteria, setCriteria] = useState<any[]>([]);
+  const [members, setMembers] = useState<any[]>([]);
   const [membersError, setMembersError] = useState('');
   const [ownerId, setOwnerId] = useState('');
 
-  const notify = (s, variant = 'success') => {
+  const notify = (s: string, variant: 'default' | 'warn' = 'default') => {
     toast({ title: s, variant });
   };
 
@@ -140,7 +140,7 @@ function MentorDeliverablesContent() {
       setPhase('loading');
       setError('');
       try {
-        const startups = [];
+        const startups: any[] = [];
         for (let offset = 0; ;) {
           const page = await api.mentorships.mentorStartups({ limit: 50, offset });
           startups.push(...page.items);
@@ -158,7 +158,7 @@ function MentorDeliverablesContent() {
 
         const results = await Promise.allSettled(
           active.map(async (m) => {
-            const items = [];
+            const items: any[] = [];
             for (let offset = 0; ;) {
               const page = await api.deliverables.list(m.id, { limit: 50, offset });
               items.push(...page.items);
@@ -169,7 +169,7 @@ function MentorDeliverablesContent() {
           }),
         );
         if (!alive) return;
-        const merged = [];
+        const merged: any[] = [];
         let failed = 0;
         results.forEach((res) => {
           if (res.status === 'fulfilled') merged.push(...res.value.items);
@@ -263,17 +263,17 @@ function MentorDeliverablesContent() {
     return { awaiting, overdue, accepted, avgDays };
   }, [rows]);
 
-  const mentorshipName = (id) => {
+  const mentorshipName = (id: string) => {
     const m = mentorships.find((x) => x.id === id);
     return m?.startup?.display_name || 'Startup';
   };
 
-  const runReview = async (status) => {
+  const runReview = async (status: string) => {
     if (!selected) return;
     setBusy(true);
     setReviewErr('');
     try {
-      await api.deliverables.update(selected.id, { status });
+      await api.deliverables.update(selected.id, { status: status as any });
       setDrawer(false);
       notify(status === 'accepted' ? 'Deliverable accepted.' : 'Changes requested.');
       reloadRows();
@@ -403,7 +403,7 @@ function MentorDeliverablesContent() {
             <div style={{ minWidth: 220, flex: '1 1 240px', maxWidth: 340 }}>
               <SearchPill
                 value={search}
-                onChange={setSearch}
+                onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search deliverables or startups"
               />
             </div>
@@ -432,11 +432,8 @@ function MentorDeliverablesContent() {
               icon="deliverables"
               title="No active mentorship yet"
               description="Deliverables are created inside an active mentorship. Accept a request or ask a startup to work with you, then come back."
-              action={
-                <Link href="/mentor/requests" className="fm-btn fm-btn--primary">
-                  Review requests
-                </Link>
-              }
+              actionLabel="Review requests"
+              actionHref="/mentor/requests"
             />
           </Card>
         )}
@@ -471,18 +468,8 @@ function MentorDeliverablesContent() {
                         ? 'Clear the search filter to see all deliverables.'
                         : 'Switch tabs or add a new deliverable.'
                   }
-                  action={
-                    search ? (
-                      <Button variant="ghost" onClick={() => setSearch('')}>
-                        Clear search
-                      </Button>
-                    ) : rows.length === 0 ? (
-                      <Button variant="primary" onClick={() => setSchedule(true)}>
-                        <Icon name="add" size={16} />
-                        <span>Add deliverable</span>
-                      </Button>
-                    ) : undefined
-                  }
+                  actionLabel={search ? 'Clear search' : rows.length === 0 ? 'Add deliverable' : undefined}
+                  onAction={search ? () => setSearch('') : rows.length === 0 ? () => setSchedule(true) : undefined}
                 />
               ) : (
                 <div style={{ overflowX: 'auto' }}>
@@ -527,7 +514,7 @@ function MentorDeliverablesContent() {
                             <Badge variant={statusBadgeVariant(d.status, d.is_overdue)}>
                               {d.is_overdue && d.status !== 'accepted'
                                 ? 'Overdue'
-                                : STATUS_LABEL[d.status] || d.status}
+                                : (STATUS_LABEL as Record<string, string>)[d.status] || d.status}
                             </Badge>
                           </td>
                           <td style={{ padding: '12px 8px' }} className="fm-muted">

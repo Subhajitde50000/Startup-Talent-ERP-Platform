@@ -29,15 +29,15 @@ import {
 import { MentorSessionDetailSkeleton } from './[sessionId]/loading';
 
 /** `2026-11-25T14:01:00Z` -> `2026-11-25` (IST), for a date input default. */
-function istDateInput(value) {
+function istDateInput(value: any) {
   if (!value) return '';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 }
 
-function sessionBadgeVariant(status) {
-  if (status === 'completed' || status === 'confirmed' || status === 'live') return 'green';
+function sessionBadgeVariant(status: string): 'soft' | 'warn' | 'neutral' {
+  if (status === 'completed' || status === 'confirmed' || status === 'live') return 'soft';
   if (status === 'scheduled' || status === 'rescheduled') return 'warn';
   return 'neutral';
 }
@@ -64,8 +64,8 @@ function MentorSessionDetailContent() {
   const [privateNotes, setPrivateNotes] = useState('');
   const [isPrivate, setIsPrivate] = useState(false);
 
-  const [session, setSession] = useState(null);
-  const [mentorship, setMentorship] = useState(null);
+  const [session, setSession] = useState<any>(null);
+  const [mentorship, setMentorship] = useState<any>(null);
   const [phase, setPhase] = useState('loading'); // loading|ready|error|notfound
   const [loadError, setLoadError] = useState('');
   const [reload, setReload] = useState(0);
@@ -73,7 +73,7 @@ function MentorSessionDetailContent() {
   // --- summary (complete) form -------------------------------------------
   const [summary, setSummary] = useState('');
   const [actionItems, setActionItems] = useState('');
-  const [summaryErrs, setSummaryErrs] = useState({});
+  const [summaryErrs, setSummaryErrs] = useState<Record<string, string>>({});
   const [summaryError, setSummaryError] = useState('');
   const [savingSummary, setSavingSummary] = useState(false);
 
@@ -82,13 +82,13 @@ function MentorSessionDetailContent() {
   const [newDate, setNewDate] = useState('');
   const [newTime, setNewTime] = useState('16:00');
   const [rescheduleErr, setRescheduleErr] = useState('');
-  const [slots, setSlots] = useState([]);
+  const [slots, setSlots] = useState<any[]>([]);
   const [slotsPhase, setSlotsPhase] = useState('idle');
   const [savingReschedule, setSavingReschedule] = useState(false);
 
   const [busy, setBusy] = useState(false);
 
-  const notify = (s, variant = 'success') => {
+  const notify = (s: string, variant: 'default' | 'warn' = 'default') => {
     toast({ title: s, variant });
   };
 
@@ -99,7 +99,7 @@ function MentorSessionDetailContent() {
       setPhase('loading');
       setLoadError('');
       try {
-        const data = await api.sessions.get(sessionId);
+        const data = await api.sessions.get(String(sessionId));
         if (!alive) return;
         setSession(data);
         setSummary(data.summary || '');
@@ -166,7 +166,7 @@ function MentorSessionDetailContent() {
       notify('Summary submitted. Session marked completed.');
     } catch (err) {
       const fieldErrs = fieldErrorsFrom(err);
-      if (Object.keys(fieldErrs).length) setSummaryErrs(fieldErrs);
+      if (Object.keys(fieldErrs).length) setSummaryErrs(fieldErrs as Record<string, string>);
       else
         setSummaryError(
           err instanceof ApiError ? err.message : 'Could not save the summary.',
@@ -183,7 +183,7 @@ function MentorSessionDetailContent() {
       setSession(updated);
       notify('Session confirmed.');
     } catch (err) {
-      notify(err instanceof ApiError ? err.message : 'Could not confirm the session.', 'error');
+      notify(err instanceof ApiError ? err.message : 'Could not confirm the session.', 'warn');
     } finally {
       setBusy(false);
     }
@@ -201,7 +201,7 @@ function MentorSessionDetailContent() {
       setSession(updated);
       notify('Session cancelled.');
     } catch (err) {
-      notify(err instanceof ApiError ? err.message : 'Could not cancel the session.', 'error');
+      notify(err instanceof ApiError ? err.message : 'Could not cancel the session.', 'warn');
     } finally {
       setBusy(false);
     }
@@ -236,7 +236,7 @@ function MentorSessionDetailContent() {
       setSession(updated);
       notify('Session marked as a no-show.');
     } catch (err) {
-      notify(err instanceof ApiError ? err.message : 'Could not update the session.', 'error');
+      notify(err instanceof ApiError ? err.message : 'Could not update the session.', 'warn');
     } finally {
       setBusy(false);
     }
@@ -315,11 +315,8 @@ function MentorSessionDetailContent() {
               icon="calendar"
               title="Session not found"
               description="It may have been removed, or it belongs to a mentorship you are not part of."
-              action={
-                <Link href="/mentor/sessions" className="fm-btn fm-btn--primary">
-                  Back to sessions
-                </Link>
-              }
+              actionLabel="Back to sessions"
+              actionHref="/mentor/sessions"
             />
           </Card>
         )}
@@ -357,7 +354,7 @@ function MentorSessionDetailContent() {
                   )}
                 />
                 <Badge variant={sessionBadgeVariant(session.status)}>
-                  {SESSION_STATUS_LABEL[session.status] || session.status}
+                  {(SESSION_STATUS_LABEL as Record<string, string>)[session.status] || session.status}
                 </Badge>
               </div>
             </Card>
@@ -399,7 +396,7 @@ function MentorSessionDetailContent() {
                         <div style={{ marginTop: 6, padding: 14, borderRadius: 'var(--fm-r-sm)', border: '1px solid var(--fm-border)' }}>
                           <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 8 }}>Action items</div>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                            {session.action_items.map((item) => (
+                            {session.action_items.map((item: string) => (
                               <div key={item} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
                                 <Icon name="done" size={15} />
                                 <span>{item}</span>
@@ -524,7 +521,7 @@ function MentorSessionDetailContent() {
                   </div>
                   <div style={{ marginTop: 10, fontSize: 12, color: 'rgba(246, 241, 231, 0.78)', lineHeight: 1.5 }}>
                     Attendees:{' '}
-                    {session.attendees.map((a) => `${a.display_name} (${a.role})`).join(', ') || 'none yet'}
+                    {session.attendees.map((a: any) => `${a.display_name} (${a.role})`).join(', ') || 'none yet'}
                   </div>
                   {session.meeting_url ? (
                     <div style={{ marginTop: 14 }}>
@@ -598,7 +595,7 @@ function MentorSessionDetailContent() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 {slotsPhase === 'ready' && slots.length > 0 ? (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, maxHeight: 180, overflowY: 'auto' }}>
-                    {slots.map((slot) => {
+                    {slots.map((slot: any) => {
                       const dateStr =
                         slot.local_date ||
                         new Date(slot.start).toLocaleDateString('en-CA', {
