@@ -57,7 +57,7 @@ const INSTRUMENT_LABELS = {
   equity: 'Priced Equity',
 };
 
-function formatMoney(amount, currency = 'INR') {
+function formatMoney(amount: any, currency = 'INR') {
   if (amount == null) return '—';
   const num = Number(amount);
   if (!Number.isFinite(num)) return String(amount);
@@ -69,7 +69,7 @@ function formatMoney(amount, currency = 'INR') {
   return `${currency} ${num.toLocaleString('en-US')}`;
 }
 
-function commitPct(round) {
+function commitPct(round: any) {
   if (!round || !round.target_amount) return 0;
   const target = Number(round.target_amount);
   const committed = Number(round.committed_amount || 0);
@@ -78,21 +78,21 @@ function commitPct(round) {
 }
 
 function InvestorStartupProfileContent() {
-  const params = useParams();
+  const params = useParams<any>();
   const searchParams = useSearchParams();
-  const { user } = useAuth();
+  const { user } = useAuth() as any;
   const { toast } = useToast();
   const startupId = params?.startupId || 'acme';
 
-  const [startup, setStartup] = useState(null);
-  const [rounds, setRounds] = useState([]);
-  const [shortlistEntryId, setShortlistEntryId] = useState(null);
+  const [startup, setStartup] = useState<any>(null);
+  const [rounds, setRounds] = useState<any[]>([]);
+  const [shortlistEntryId, setShortlistEntryId] = useState<any>(null);
   const [introPending, setIntroPending] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(null);
+  const [loadError, setLoadError] = useState<any>(null);
 
-  const initialTab = searchParams?.get('tab');
-  const [tab, setTab] = useState(TABS.includes(initialTab) ? initialTab : 'Overview');
+  const initialTab = searchParams?.get('tab') || '';
+  const [tab, setTab] = useState<string>(TABS.includes(initialTab) ? initialTab : 'Overview');
   const [introOpen, setIntroOpen] = useState(false);
   const [introKind, setIntroKind] = useState('intro');
   const [introAsk, setIntroAsk] = useState('Introduction + 30-min founder call');
@@ -128,10 +128,10 @@ function InvestorStartupProfileContent() {
       }
 
       if (shortlistRes.status === 'fulfilled') {
-        const items = shortlistRes.value?.items || shortlistRes.value || [];
+        const items = (shortlistRes.value as any)?.items || shortlistRes.value || [];
         const match = Array.isArray(items)
           ? items.find(
-              (entry) =>
+              (entry: any) =>
                 entry.startup_org_id === detail?.org_id ||
                 entry.startup_id === startupId ||
                 entry.startup_slug === startupId,
@@ -141,10 +141,10 @@ function InvestorStartupProfileContent() {
       }
 
       if (reqRes.status === 'fulfilled') {
-        const reqs = reqRes.value?.items || reqRes.value || [];
+        const reqs = (reqRes.value as any)?.items || reqRes.value || [];
         const hasPending = Array.isArray(reqs)
           ? reqs.some(
-              (r) =>
+              (r: any) =>
                 r.startup_org_id === detail?.org_id ||
                 r.startup_id === startupId ||
                 (user?.id && r.investor_user_id === user.id && r.startup_org_id === detail?.org_id),
@@ -152,7 +152,7 @@ function InvestorStartupProfileContent() {
           : false;
         setIntroPending(hasPending);
       }
-    } catch (err) {
+    } catch (err: any) {
       setLoadError(err?.message || 'Unable to load startup profile.');
     } finally {
       setLoading(false);
@@ -164,7 +164,7 @@ function InvestorStartupProfileContent() {
   }, [loadStartupData]);
 
   const loadPublicDocs = useCallback(
-    (signal) => {
+    (signal: AbortSignal): Promise<any> => {
       if (!startup?.org_id) return Promise.resolve({ items: [] });
       return api.dataRooms.startupPublicDocuments(startup.org_id, { limit: 20 }, signal);
     },
@@ -172,7 +172,7 @@ function InvestorStartupProfileContent() {
   );
 
   const loadPublicDocContent = useCallback(
-    (docId, signal) => {
+    (docId: string, signal: AbortSignal): Promise<any> => {
       if (!startup?.org_id) return Promise.resolve(null);
       return api.dataRooms.startupPublicContent(startup.org_id, docId, signal);
     },
@@ -186,20 +186,20 @@ function InvestorStartupProfileContent() {
       if (shortlistEntryId) {
         await api.investorShortlist.remove(shortlistEntryId);
         setShortlistEntryId(null);
-        toast({ title: 'Removed from your shortlist.', variant: 'info' });
+        toast({ title: 'Removed from your shortlist.', variant: 'default' });
       } else {
         const created = await api.investorShortlist.add({ startup_org_id: startup.org_id });
         setShortlistEntryId(created?.id || 'saved');
-        toast({ title: 'Saved to your shortlist.', variant: 'success' });
+        toast({ title: 'Saved to your shortlist.', variant: 'default' });
       }
-    } catch (err) {
-      toast({ title: err?.message || 'Could not update shortlist.', variant: 'error' });
+    } catch (err: any) {
+      toast({ title: err?.message || 'Could not update shortlist.', variant: 'warn' });
     } finally {
       setTogglingSave(false);
     }
   };
 
-  const handleSendIntro = async (e) => {
+  const handleSendIntro = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!startup?.org_id || !introMessage.trim() || submittingIntro) return;
     setSubmittingIntro(true);
@@ -213,9 +213,9 @@ function InvestorStartupProfileContent() {
       setIntroPending(true);
       setIntroOpen(false);
       setIntroMessage('');
-      toast({ title: 'Introduction request sent to founder.', variant: 'success' });
-    } catch (err) {
-      toast({ title: err?.message || 'Failed to send introduction request.', variant: 'error' });
+      toast({ title: 'Introduction request sent to founder.', variant: 'default' });
+    } catch (err: any) {
+      toast({ title: err?.message || 'Failed to send introduction request.', variant: 'warn' });
     } finally {
       setSubmittingIntro(false);
     }
@@ -228,7 +228,7 @@ function InvestorStartupProfileContent() {
 
   const tabOptions = useMemo(() => TABS.map((t) => ({ value: t, label: t })), []);
 
-  const stageLabel = STAGE_LABELS[startup?.stage] || startup?.stage || 'Seed';
+  const stageLabel = (STAGE_LABELS as Record<string, string>)[startup?.stage] || startup?.stage || 'Seed';
   const saved = Boolean(shortlistEntryId);
 
   if (loading) {
@@ -257,16 +257,8 @@ function InvestorStartupProfileContent() {
               icon="stageToolkit"
               title="Profile could not be loaded"
               description={loadError || 'This startup may not be visible or does not exist.'}
-              action={
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <Button variant="primary" onClick={loadStartupData}>
-                    Try again
-                  </Button>
-                  <Link href="/investor/discover" className="fm-btn fm-btn--light">
-                    Browse startups
-                  </Link>
-                </div>
-              }
+              actionLabel="Try again"
+              onAction={loadStartupData}
             />
           </Card>
         </div>
@@ -333,7 +325,7 @@ function InvestorStartupProfileContent() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <h2 className="fm-display" style={{ margin: 0, fontSize: 22 }}>{startup.name}</h2>
                     {startup.is_verified ? (
-                      <Badge variant="green">
+                      <Badge variant="soft">
                         <Icon name="trust" size={16} />
                         Verified
                       </Badge>
@@ -383,8 +375,8 @@ function InvestorStartupProfileContent() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                   <span className="fm-eyebrow">Active Round</span>
                   {activeRound ? (
-                    <Badge variant="green">
-                      {ROUND_TYPE_LABELS[activeRound.round_type] || activeRound.round_type || stageLabel}
+                    <Badge variant="soft">
+                      {(ROUND_TYPE_LABELS as Record<string, string>)[activeRound.round_type] || activeRound.round_type || stageLabel}
                     </Badge>
                   ) : null}
                 </div>
@@ -436,7 +428,7 @@ function InvestorStartupProfileContent() {
               </span>
             </div>
             {readinessScore != null ? (
-              <Badge variant="green">
+              <Badge variant="soft">
                 <Icon name="readiness" size={16} />
                 Readiness {readinessScore}/100
               </Badge>
@@ -501,7 +493,7 @@ function InvestorStartupProfileContent() {
                   <Card>
                     <h3 className="fm-h3" style={{ marginTop: 0 }}>Recent milestones</h3>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                      {milestones.map((m, idx) => (
+                      {milestones.map((m: any, idx: number) => (
                         <div
                           key={m.id || idx}
                           style={{
@@ -576,7 +568,7 @@ function InvestorStartupProfileContent() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
                   <h3 className="fm-h3" style={{ margin: 0 }}>Fundraising rounds</h3>
                   {activeRound ? (
-                    <Badge variant="green">{INSTRUMENT_LABELS[activeRound.instrument] || activeRound.instrument || 'SAFE'}</Badge>
+                    <Badge variant="soft">{(INSTRUMENT_LABELS as Record<string, string>)[activeRound.instrument] || activeRound.instrument || 'SAFE'}</Badge>
                   ) : null}
                 </div>
                 {rounds.length === 0 && !activeRound ? (
@@ -595,10 +587,10 @@ function InvestorStartupProfileContent() {
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                           <div style={{ fontWeight: 700, fontSize: 15 }}>
-                            {ROUND_TYPE_LABELS[r.round_type] || r.round_type || 'Current Round'}
+                            {(ROUND_TYPE_LABELS as Record<string, string>)[r.round_type] || r.round_type || 'Current Round'}
                           </div>
                           <Badge variant="neutral">
-                            {INSTRUMENT_LABELS[r.instrument] || r.instrument || 'Instrument TBD'}
+                            {(INSTRUMENT_LABELS as Record<string, string>)[r.instrument] || r.instrument || 'Instrument TBD'}
                           </Badge>
                         </div>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, fontSize: 13 }}>
@@ -632,7 +624,7 @@ function InvestorStartupProfileContent() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
                   <h3 className="fm-h3" style={{ margin: 0 }}>Mentors & readiness sign-off</h3>
                   {readinessScore != null ? (
-                    <Badge variant="green">Score: {readinessScore}/100</Badge>
+                    <Badge variant="soft">Score: {readinessScore}/100</Badge>
                   ) : null}
                 </div>
                 {mentorSignoffs.length === 0 ? (
@@ -647,11 +639,11 @@ function InvestorStartupProfileContent() {
                   />
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    {mentorSignoffs.map((s, idx) => (
+                    {mentorSignoffs.map((s: any, idx: number) => (
                       <div key={s.id || idx} className="fm-card fm-card--soft" style={{ padding: 14 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                           <span style={{ fontWeight: 600 }}>{s.mentor_name || 'Program Mentor'}</span>
-                          <Badge variant="green">{s.status || 'Cleared'}</Badge>
+                          <Badge variant="soft">{s.status || 'Cleared'}</Badge>
                         </div>
                         {s.summary ? (
                           <p className="fm-muted" style={{ margin: '6px 0 0', fontSize: 13 }}>{s.summary}</p>
@@ -674,7 +666,7 @@ function InvestorStartupProfileContent() {
                   />
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    {teamMembers.map((member, idx) => (
+                    {teamMembers.map((member: any, idx: number) => (
                       <div
                         key={member.id || idx}
                         style={{
@@ -731,7 +723,7 @@ function InvestorStartupProfileContent() {
                   />
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    {updates.map((u, idx) => (
+                    {updates.map((u: any, idx: number) => (
                       <div key={u.id || idx} className="fm-card fm-card--soft" style={{ padding: 14 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                           <span style={{ fontWeight: 600 }}>{u.title || 'Monthly update'}</span>
@@ -764,7 +756,7 @@ function InvestorStartupProfileContent() {
               ) : null}
               {thesisReasons.length > 0 ? (
                 <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
-                  {thesisReasons.map((reason, idx) => (
+                  {thesisReasons.map((reason: any, idx: number) => (
                     <li key={idx}>{reason}</li>
                   ))}
                 </ul>
@@ -813,7 +805,7 @@ function InvestorStartupProfileContent() {
         </div>
 
         <InvestorDisclaimer
-          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'info' })}
+          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'default' })}
         />
 
         <Modal

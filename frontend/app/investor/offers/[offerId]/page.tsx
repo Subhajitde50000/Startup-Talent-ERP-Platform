@@ -31,13 +31,13 @@ const TERMS_TABS = [
   'History',
 ];
 
-function statusBadgeVariant(status) {
-  if (status === 'accepted') return 'green';
+function statusBadgeVariant(status: string) {
+  if (status === 'accepted') return 'soft';
   if (status === 'countered' || status === 'declined' || status === 'expired') return 'warn';
   return 'neutral';
 }
 
-function formatShortDate(value) {
+function formatShortDate(value: any) {
   if (!value) return '—';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '—';
@@ -45,12 +45,12 @@ function formatShortDate(value) {
 }
 
 function OfferDetailContent() {
-  const params = useParams();
+  const params = useParams<any>();
   const offerId = String(params?.offerId || '');
   const { toast } = useToast();
 
-  const [offer, setOffer] = useState(null);
-  const [history, setHistory] = useState([]);
+  const [offer, setOffer] = useState<any>(null);
+  const [history, setHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -62,7 +62,7 @@ function OfferDetailContent() {
     discount_pct: '',
     notes: '',
   });
-  const [counterErrors, setCounterErrors] = useState({});
+  const [counterErrors, setCounterErrors] = useState<Record<string, any>>({});
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -86,7 +86,7 @@ function OfferDetailContent() {
         discount_pct: offerData.discount_pct || '',
         notes: '',
       });
-    } catch (err) {
+    } catch (err: any) {
       setError(err?.message || 'Could not load this offer.');
       setOffer(null);
     } finally {
@@ -105,20 +105,20 @@ function OfferDetailContent() {
     setBusy(true);
     try {
       await api.offers.withdraw(offer.id);
-      toast({ title: 'Offer withdrawn.', variant: 'success' });
+      toast({ title: 'Offer withdrawn.', variant: 'default' });
       setModal('');
       await load();
-    } catch (err) {
+    } catch (err: any) {
       const msg = err instanceof ApiError ? err.message : 'Could not withdraw this offer.';
       setModal('');
       setError(msg);
-      toast({ title: msg, variant: 'error' });
+      toast({ title: msg, variant: 'warn' });
     } finally {
       setBusy(false);
     }
   };
 
-  const onCounter = async (e) => {
+  const onCounter = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!offer || busy) return;
     setCounterErrors({});
@@ -137,14 +137,14 @@ function OfferDetailContent() {
         discount_pct: counterForm.discount_pct ? parseFloat(counterForm.discount_pct) : null,
         notes: counterForm.notes || null,
       });
-      toast({ title: 'Counter offer sent.', variant: 'success' });
+      toast({ title: 'Counter offer sent.', variant: 'default' });
       setModal('');
       await load();
-    } catch (err) {
+    } catch (err: any) {
       if (err instanceof ApiError) {
         setCounterErrors(
           Object.fromEntries(
-            (err.details || []).map((d) => {
+            ((err.details as any[]) || []).map((d: any) => {
               const key = Array.isArray(d.loc) ? d.loc[d.loc.length - 1] : '';
               return [key, d.msg || 'Invalid value.'];
             })
@@ -153,7 +153,7 @@ function OfferDetailContent() {
       }
       const msg = err instanceof ApiError ? err.message : 'Could not send the counter.';
       setError(msg);
-      toast({ title: msg, variant: 'error' });
+      toast({ title: msg, variant: 'warn' });
     } finally {
       setBusy(false);
     }
@@ -475,7 +475,7 @@ function OfferDetailContent() {
                           ) : (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13.5 }}>
                               {[...history]
-                                .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+                                .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
                                 .map((v) => (
                                   <div
                                     key={v.id}
@@ -554,7 +554,7 @@ function OfferDetailContent() {
             />
 
             <InvestorDisclaimer
-              onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'info' })}
+              onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'default' })}
             />
 
             {/* Withdraw Modal */}

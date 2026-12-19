@@ -30,13 +30,13 @@ const VIEW_OPTIONS = [
   { value: 'Table', label: 'Table' },
 ];
 
-function statusBadgeVariant(status) {
-  if (status === 'active') return 'green';
+function statusBadgeVariant(status: string) {
+  if (status === 'active') return 'soft';
   if (status === 'written_off') return 'warn';
   return 'neutral';
 }
 
-function formatShortDate(value) {
+function formatShortDate(value: any) {
   if (!value) return '—';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '—';
@@ -48,12 +48,12 @@ function PortfolioContent() {
   const [view, setView] = useState('Cards');
   const [modalOpen, setModalOpen] = useState(false);
 
-  const [holdings, setHoldings] = useState([]);
+  const [holdings, setHoldings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   // Add-holding modal: startups to pick from (discovery module).
-  const [startups, setStartups] = useState([]);
+  const [startups, setStartups] = useState<any[]>([]);
   const [form, setForm] = useState({
     startup_org_id: '',
     instrument: 'safe',
@@ -61,7 +61,7 @@ function PortfolioContent() {
     ownership_pct: '',
     invested_on: '',
   });
-  const [formErrors, setFormErrors] = useState({});
+  const [formErrors, setFormErrors] = useState<Record<string, any>>({});
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -70,7 +70,7 @@ function PortfolioContent() {
     try {
       const page = await api.commitments.listHoldings({ limit: 100 });
       setHoldings(page.items);
-    } catch (err) {
+    } catch (err: any) {
       setError(err?.message || 'Could not load your portfolio.');
       setHoldings([]);
     } finally {
@@ -92,7 +92,7 @@ function PortfolioContent() {
   }, [modalOpen]);
 
   const stats = useMemo(() => {
-    const sum = (rows) => rows.reduce((s, h) => s + (parseFloat(h.invested_amount) || 0), 0);
+    const sum = (rows: any[]) => rows.reduce((s: number, h: any) => s + (parseFloat(h.invested_amount) || 0), 0);
     return {
       companies: holdings.length,
       total: sum(holdings),
@@ -103,14 +103,14 @@ function PortfolioContent() {
     };
   }, [holdings]);
 
-  const fmtMoney = (n) =>
+  const fmtMoney = (n: number) =>
     new Intl.NumberFormat('en-IN', {
       style: 'currency',
       currency: 'INR',
       maximumFractionDigits: 0,
     }).format(n);
 
-  const onCreate = async (e) => {
+  const onCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormErrors({});
     if (!form.startup_org_id) {
@@ -132,7 +132,7 @@ function PortfolioContent() {
         ownership_pct: form.ownership_pct ? parseFloat(form.ownership_pct) : null,
         invested_on: form.invested_on || null,
       });
-      toast({ title: 'Portfolio holding recorded.', variant: 'success' });
+      toast({ title: 'Portfolio holding recorded.', variant: 'default' });
       setModalOpen(false);
       setForm({
         startup_org_id: '',
@@ -142,11 +142,11 @@ function PortfolioContent() {
         invested_on: '',
       });
       await load();
-    } catch (err) {
+    } catch (err: any) {
       if (err instanceof ApiError) {
         setFormErrors(
           Object.fromEntries(
-            (err.details || []).map((d) => {
+            ((err.details as any[]) || []).map((d: any) => {
               const key = Array.isArray(d.loc) ? d.loc[d.loc.length - 1] : '';
               return [key, d.msg || 'Invalid value.'];
             })
@@ -155,7 +155,7 @@ function PortfolioContent() {
       }
       const msg = err instanceof ApiError ? err.message : 'Could not add this holding.';
       setError(msg);
-      toast({ title: msg, variant: 'error' });
+      toast({ title: msg, variant: 'warn' });
     } finally {
       setSaving(false);
     }
@@ -492,7 +492,7 @@ function PortfolioContent() {
                         {stats.companies === 1 ? 'company' : 'companies'} ({stats.active} active).
                       </p>
                       <div style={{ marginTop: 4 }}>
-                        <Button variant="light" size="sm" onClick={() => setModalOpen(true)}>
+                        <Button variant="light"  onClick={() => setModalOpen(true)}>
                           <Icon name="add" size={16} />
                           Add holding
                         </Button>
@@ -519,7 +519,7 @@ function PortfolioContent() {
         )}
 
         <InvestorDisclaimer
-          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'info' })}
+          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'default' })}
         />
 
         <Modal

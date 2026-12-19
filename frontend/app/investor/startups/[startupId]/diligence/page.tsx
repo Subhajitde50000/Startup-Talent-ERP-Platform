@@ -63,28 +63,28 @@ const SCORE_WEIGHTS = [
   ['Round Terms & Cap Table', 15],
 ];
 
-function statusBadgeVariant(status) {
-  if (status === 'cleared' || status === 'answered' || status === 'strength') return 'green';
+function statusBadgeVariant(status: string) {
+  if (status === 'cleared' || status === 'answered' || status === 'strength') return 'soft';
   if (status === 'concern' || status === 'high' || status === 'needs_info') return 'warn';
   return 'neutral';
 }
 
 function StartupDiligenceContent() {
-  const params = useParams();
+  const params = useParams<any>();
   const startupId = params?.startupId || 'acme';
   const { toast } = useToast();
 
-  const [startup, setStartup] = useState(null);
-  const [checklist, setChecklist] = useState(null);
-  const [items, setItems] = useState([]);
+  const [startup, setStartup] = useState<any>(null);
+  const [checklist, setChecklist] = useState<any>(null);
+  const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(null);
+  const [loadError, setLoadError] = useState<any>(null);
 
   const [tab, setTab] = useState('Overview');
   const [notes, setNotes] = useState('');
   const [savingNotes, setSavingNotes] = useState(false);
 
-  const [scores, setScores] = useState(() =>
+  const [scores, setScores] = useState<Record<string, number>>(() =>
     SCORE_WEIGHTS.reduce((acc, [key]) => ({ ...acc, [key]: 3 }), {}),
   );
   const [savingScores, setSavingScores] = useState(false);
@@ -113,7 +113,7 @@ function StartupDiligenceContent() {
 
       const startupsList = discoveryRes?.items || discoveryRes || [];
       const match = Array.isArray(startupsList)
-        ? startupsList.find((s) => s.id === startupId || s.slug === startupId || s.org_id === startupId)
+        ? startupsList.find((s: any) => s.id === startupId || s.slug === startupId || s.org_id === startupId)
         : null;
 
       setStartup(match || { id: startupId, name: startupId, org_id: startupId });
@@ -121,7 +121,7 @@ function StartupDiligenceContent() {
       const checklistsList = checklistsRes?.items || checklistsRes || [];
       let activeChecklist = Array.isArray(checklistsList)
         ? checklistsList.find(
-            (c) =>
+            (c: any) =>
               c.startup_org_id === match?.org_id ||
               c.startup_id === startupId ||
               c.startup_org_id === startupId,
@@ -136,12 +136,12 @@ function StartupDiligenceContent() {
         setChecklist(activeChecklist);
         setNotes(activeChecklist.notes || '');
         if (activeChecklist.scorecard && typeof activeChecklist.scorecard === 'object') {
-          setScores((prev) => ({ ...prev, ...activeChecklist.scorecard }));
+          setScores((prev) => ({ ...prev, ...(activeChecklist.scorecard as Record<string, number>) }));
         }
         const itemsRes = await api.diligence.listItems(activeChecklist.id, { limit: 100 });
         setItems(Array.isArray(itemsRes?.items) ? itemsRes.items : Array.isArray(itemsRes) ? itemsRes : []);
       }
-    } catch (err) {
+    } catch (err: any) {
       setLoadError(err?.message || 'Unable to load diligence workspace.');
     } finally {
       setLoading(false);
@@ -176,45 +176,45 @@ function StartupDiligenceContent() {
 
   const compositeScore = useMemo(() => {
     const total = SCORE_WEIGHTS.reduce((sum, [key, weight]) => {
-      const val = Number(scores[key] || 0);
-      return sum + (val / 5) * weight;
+      const val = Number(scores[String(key)] || 0);
+      return sum + (val / 5) * Number(weight);
     }, 0);
     return Math.round(total);
   }, [scores]);
 
-  const handleOverallChange = async (nextStatus) => {
+  const handleOverallChange = async (nextStatus: string) => {
     if (!checklist) return;
     try {
       const updated = await api.diligence.updateChecklist(checklist.id, { overall_status: nextStatus });
       setChecklist(updated || { ...checklist, overall_status: nextStatus });
-      toast({ title: 'Overall diligence status updated.', variant: 'success' });
-    } catch (err) {
-      toast({ title: err?.message || 'Could not update status.', variant: 'error' });
+      toast({ title: 'Overall diligence status updated.', variant: 'default' });
+    } catch (err: any) {
+      toast({ title: err?.message || 'Could not update status.', variant: 'warn' });
     }
   };
 
-  const setItemStatus = async (item, status) => {
+  const setItemStatus = async (item: any, status: string) => {
     if (!checklist) return;
     try {
       const updated = await api.diligence.updateItem(checklist.id, item.id, { status });
       setItems((prev) => prev.map((it) => (it.id === item.id ? updated || { ...it, status } : it)));
-    } catch (err) {
-      toast({ title: err?.message || 'Could not update item status.', variant: 'error' });
+    } catch (err: any) {
+      toast({ title: err?.message || 'Could not update item status.', variant: 'warn' });
     }
   };
 
-  const removeItem = async (item) => {
+  const removeItem = async (item: any) => {
     if (!checklist) return;
     try {
       await api.diligence.deleteItem(checklist.id, item.id);
       setItems((prev) => prev.filter((it) => it.id !== item.id));
-      toast({ title: 'Item removed.', variant: 'info' });
-    } catch (err) {
-      toast({ title: err?.message || 'Could not remove item.', variant: 'error' });
+      toast({ title: 'Item removed.', variant: 'default' });
+    } catch (err: any) {
+      toast({ title: err?.message || 'Could not remove item.', variant: 'warn' });
     }
   };
 
-  const addItem = async (e) => {
+  const addItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!checklist || !newItemTitle.trim() || addingItem) return;
     setAddingItem(true);
@@ -225,19 +225,19 @@ function StartupDiligenceContent() {
         title: newItemTitle.trim(),
         owner_name: newItemOwner.trim() || undefined,
         status: 'not_started',
-      });
+      } as any);
       if (created) setItems((prev) => [...prev, created]);
       setNewItemTitle('');
       setNewItemOwner('');
-      toast({ title: 'Checklist item added.', variant: 'success' });
-    } catch (err) {
-      toast({ title: err?.message || 'Could not add checklist item.', variant: 'error' });
+      toast({ title: 'Checklist item added.', variant: 'default' });
+    } catch (err: any) {
+      toast({ title: err?.message || 'Could not add checklist item.', variant: 'warn' });
     } finally {
       setAddingItem(false);
     }
   };
 
-  const sendQuestion = async (e) => {
+  const sendQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!checklist || !newQuestion.trim() || sendingQuestion) return;
     setSendingQuestion(true);
@@ -247,18 +247,18 @@ function StartupDiligenceContent() {
         category: 'Founder Q&A',
         title: newQuestion.trim(),
         status: 'awaiting',
-      });
+      } as any);
       if (created) setItems((prev) => [...prev, created]);
       setNewQuestion('');
-      toast({ title: 'Question logged for founder.', variant: 'success' });
-    } catch (err) {
-      toast({ title: err?.message || 'Could not log question.', variant: 'error' });
+      toast({ title: 'Question logged for founder.', variant: 'default' });
+    } catch (err: any) {
+      toast({ title: err?.message || 'Could not log question.', variant: 'warn' });
     } finally {
       setSendingQuestion(false);
     }
   };
 
-  const addFinding = async (e) => {
+  const addFinding = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!checklist || !newFindingTitle.trim() || addingFinding) return;
     setAddingFinding(true);
@@ -269,13 +269,13 @@ function StartupDiligenceContent() {
         title: newFindingTitle.trim(),
         notes: newFindingDetail.trim() || undefined,
         status: newFindingSeverity === 'strength' ? 'cleared' : 'concern',
-      });
+      } as any);
       if (created) setItems((prev) => [...prev, created]);
       setNewFindingTitle('');
       setNewFindingDetail('');
-      toast({ title: 'Finding added.', variant: 'success' });
-    } catch (err) {
-      toast({ title: err?.message || 'Could not add finding.', variant: 'error' });
+      toast({ title: 'Finding added.', variant: 'default' });
+    } catch (err: any) {
+      toast({ title: err?.message || 'Could not add finding.', variant: 'warn' });
     } finally {
       setAddingFinding(false);
     }
@@ -287,9 +287,9 @@ function StartupDiligenceContent() {
     try {
       const updated = await api.diligence.updateChecklist(checklist.id, { scorecard: scores });
       if (updated) setChecklist(updated);
-      toast({ title: 'Scorecard saved.', variant: 'success' });
-    } catch (err) {
-      toast({ title: err?.message || 'Could not save scorecard.', variant: 'error' });
+      toast({ title: 'Scorecard saved.', variant: 'default' });
+    } catch (err: any) {
+      toast({ title: err?.message || 'Could not save scorecard.', variant: 'warn' });
     } finally {
       setSavingScores(false);
     }
@@ -301,9 +301,9 @@ function StartupDiligenceContent() {
     try {
       const updated = await api.diligence.updateChecklist(checklist.id, { notes });
       if (updated) setChecklist(updated);
-      toast({ title: 'Diligence notes saved.', variant: 'success' });
-    } catch (err) {
-      toast({ title: err?.message || 'Could not save notes.', variant: 'error' });
+      toast({ title: 'Diligence notes saved.', variant: 'default' });
+    } catch (err: any) {
+      toast({ title: err?.message || 'Could not save notes.', variant: 'warn' });
     } finally {
       setSavingNotes(false);
     }
@@ -332,11 +332,8 @@ function StartupDiligenceContent() {
               icon="trust"
               title="Unable to load diligence workspace"
               description={loadError}
-              action={
-                <Button variant="primary" onClick={loadWorkspace}>
-                  Retry
-                </Button>
-              }
+              actionLabel="Retry"
+              onAction={loadWorkspace}
             />
           </Card>
         </div>
@@ -365,7 +362,7 @@ function StartupDiligenceContent() {
               </Link>
               <Button
                 variant="primary"
-                onClick={() => toast({ title: 'Diligence memo exported.', variant: 'success' })}
+                onClick={() => toast({ title: 'Diligence memo exported.', variant: 'default' })}
               >
                 <Icon name="documents" size={14} />
                 Export memo
@@ -470,7 +467,7 @@ function StartupDiligenceContent() {
               <p className="fm-muted" style={{ margin: '0 0 12px', fontSize: 13.5, lineHeight: 1.6 }}>
                 {notes ? notes : 'No internal diligence notes recorded yet.'}
               </p>
-              <Button variant="light" size="sm" onClick={() => setTab('Notes')}>
+              <Button variant="light"  onClick={() => setTab('Notes')}>
                 Edit notes
               </Button>
             </Card>
@@ -577,7 +574,7 @@ function StartupDiligenceContent() {
                         </select>
                         <Button
                           variant="ghost"
-                          size="sm"
+                          
                           onClick={() => removeItem(item)}
                           aria-label={`Remove ${item.title}`}
                         >
@@ -649,7 +646,7 @@ function StartupDiligenceContent() {
                         </select>
                         <Button
                           variant="ghost"
-                          size="sm"
+                          
                           onClick={() => removeItem(q)}
                           aria-label={`Remove question: ${q.title}`}
                         >
@@ -740,7 +737,7 @@ function StartupDiligenceContent() {
                       </div>
                       <Button
                         variant="ghost"
-                        size="sm"
+                        
                         onClick={() => removeItem(f)}
                         aria-label={`Remove finding: ${f.title}`}
                       >
@@ -790,9 +787,9 @@ function StartupDiligenceContent() {
                     {[1, 2, 3, 4, 5].map((val) => (
                       <Button
                         key={val}
-                        variant={Number(scores[label]) === val ? 'dark' : 'light'}
-                        size="sm"
-                        onClick={() => setScores((prev) => ({ ...prev, [label]: val }))}
+                        variant={Number(scores[String(label)]) === val ? 'dark' : 'light'}
+                        
+                        onClick={() => setScores((prev) => ({ ...prev, [String(label)]: val }))}
                       >
                         {val}
                       </Button>
@@ -828,19 +825,15 @@ function StartupDiligenceContent() {
               icon="documents"
               title="Review startup data room"
               description="Access NDA-protected financials, cap table, and legal documents inside the dedicated data room."
-              action={
-                <Link href={`/investor/data-rooms/${startupId}`} className="fm-btn fm-btn--primary">
-                  <Icon name="documents" size={14} />
-                  Open data room
-                </Link>
-              }
+              actionLabel="Open data room"
+              actionHref={`/investor/data-rooms/${startupId}`}
             />
           </Card>
         )}
         </div>
 
         <InvestorDisclaimer
-          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'info' })}
+          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'default' })}
         />
       </div>
     </AppShell>

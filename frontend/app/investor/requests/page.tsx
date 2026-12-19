@@ -33,13 +33,13 @@ const TAB_OPTIONS = [
   { value: 'Received', label: 'Received' },
 ];
 
-function statusBadgeVariant(status) {
-  if (status === 'accepted') return 'green';
+function statusBadgeVariant(status: string) {
+  if (status === 'accepted') return 'soft';
   if (status === 'declined' || status === 'expired') return 'warn';
   return 'neutral';
 }
 
-function formatShortDate(value) {
+function formatShortDate(value: any) {
   if (!value) return null;
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return null;
@@ -49,25 +49,25 @@ function formatShortDate(value) {
 function RequestsContent() {
   const { toast } = useToast();
   const [requestsTab, setRequestsTab] = useState('Sent');
-  const [items, setItems] = useState([]);
+  const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [withdrawingId, setWithdrawingId] = useState('');
 
-  const load = useCallback(async (tab) => {
-    const statuses = TAB_STATUSES[tab];
+  const load = useCallback(async (tab: string) => {
+    const statuses = (TAB_STATUSES as Record<string, string[]>)[tab];
     if (!statuses) return; // "Received" has no investor-side data.
     setLoading(true);
     setError('');
     try {
       const pages = await Promise.all(
-        statuses.map((status) => api.engagement.listRequests({ status, limit: 50 }))
+        statuses.map((status: string) => api.engagement.listRequests({ status: status as any, limit: 50 }))
       );
       const merged = pages
-        .flatMap((page) => page.items)
-        .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+        .flatMap((page: any) => page.items)
+        .sort((a: any, b: any) => (a.created_at < b.created_at ? 1 : -1));
       setItems(merged);
-    } catch (err) {
+    } catch (err: any) {
       setError(err?.message || 'Could not load your requests.');
       setItems([]);
     } finally {
@@ -79,16 +79,16 @@ function RequestsContent() {
     load(requestsTab);
   }, [requestsTab, load]);
 
-  const onWithdraw = async (req) => {
+  const onWithdraw = async (req: any) => {
     setWithdrawingId(req.id);
     try {
       await api.engagement.withdrawRequest(req.id);
-      toast({ title: 'Intro request withdrawn.', variant: 'success' });
+      toast({ title: 'Intro request withdrawn.', variant: 'default' });
       await load(requestsTab);
-    } catch (err) {
+    } catch (err: any) {
       const msg = err?.message || 'Could not withdraw this request.';
       setError(msg);
-      toast({ title: msg, variant: 'error' });
+      toast({ title: msg, variant: 'warn' });
     } finally {
       setWithdrawingId('');
     }
@@ -166,7 +166,7 @@ function RequestsContent() {
                     </div>
                   )}
 
-                  {TAB_STATUSES[requestsTab] && (
+                  {(TAB_STATUSES as Record<string, string[]>)[requestsTab] && (
                     <>
                       {loading && <RequestsSkeleton />}
 
@@ -317,7 +317,7 @@ function RequestsContent() {
                                           {req.status === 'pending' && (
                                             <Button
                                               variant="ghost"
-                                              size="sm"
+                                              
                                               loading={withdrawingId === req.id}
                                               onClick={() => onWithdraw(req)}
                                             >
@@ -419,7 +419,7 @@ function RequestsContent() {
         />
 
         <InvestorDisclaimer
-          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'info' })}
+          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'default' })}
         />
       </div>
     </AppShell>

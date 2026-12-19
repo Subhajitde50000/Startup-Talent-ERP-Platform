@@ -32,14 +32,14 @@ const INPUT_STYLE = {
 
 function InvestorProfileEditContent() {
   const router = useRouter();
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser } = useAuth() as any;
   const { toast } = useToast();
-  const [orgId, setOrgId] = useState(null);
+  const [orgId, setOrgId] = useState<any>(null);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
-  const fileInputRef = useRef(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const notify = (msg, variant = 'success') => {
+  const notify = (msg: string, variant: 'default' | 'warn' = 'default') => {
     toast({ title: msg, variant });
   };
 
@@ -55,7 +55,7 @@ function InvestorProfileEditContent() {
     avatarBg: '#1F3D33',
     ticketSizeRange: '',
     stageFocus: '',
-    sectors: [],
+    sectors: [] as string[],
     newSectorInput: '',
     thesis: '',
     sebiRegistration: '',
@@ -68,7 +68,7 @@ function InvestorProfileEditContent() {
   const [prefs, setPrefs] = useState({
     minTicket: '',
     maxTicket: '',
-    stageFocus: [],
+    stageFocus: [] as string[],
   });
 
   useEffect(() => {
@@ -99,9 +99,9 @@ function InvestorProfileEditContent() {
             firm?.logo_initials ||
             (user?.display_name || firm?.name || user?.email || 'I').slice(0, 2).toUpperCase(),
         }));
-      } catch (err) {
+      } catch (err: any) {
         if (!cancelled) {
-          notify(err instanceof ApiError ? err.message : 'Could not load your organization.', 'error');
+          notify(err instanceof ApiError ? err.message : 'Could not load your organization.', 'warn');
         }
       }
 
@@ -114,9 +114,9 @@ function InvestorProfileEditContent() {
           stageFocus: pref.stage_focus || [],
         });
         setFormData((prev) => ({ ...prev, sectors: pref.sectors || [] }));
-      } catch (err) {
+      } catch (err: any) {
         if (!cancelled && err instanceof ApiError && err.status !== 404) {
-          notify(err.message, 'error');
+          notify(err.message, 'warn');
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -128,18 +128,18 @@ function InvestorProfileEditContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
-  const handleImageUpload = (e) => {
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
       if (file.size > 5 * 1024 * 1024) {
-        notify('Please select an image smaller than 5MB.', 'error');
+        notify('Please select an image smaller than 5MB.', 'warn');
         return;
       }
       const reader = new FileReader();
       reader.onloadend = () => {
         setFormData((prev) => ({
           ...prev,
-          avatarUrl: reader.result,
+          avatarUrl: typeof reader.result === 'string' ? reader.result : '',
         }));
         notify('Profile picture updated.');
       };
@@ -157,14 +157,14 @@ function InvestorProfileEditContent() {
     }
   };
 
-  const handleRemoveSector = (idx) => {
+  const handleRemoveSector = (idx: number) => {
     setFormData((prev) => ({
       ...prev,
       sectors: prev.sectors.filter((_, i) => i !== idx),
     }));
   };
 
-  const handleSave = async (e) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
     setSaving(true);
@@ -177,7 +177,7 @@ function InvestorProfileEditContent() {
         twitter_url: formData.twitter || null,
         website_url: formData.website || null,
       });
-      await refreshUser();
+      await refreshUser?.();
       const payload = {
         name: formData.firm,
         summary: formData.thesis || null,
@@ -198,8 +198,8 @@ function InvestorProfileEditContent() {
       setTimeout(() => {
         router.push('/investor/profile');
       }, 900);
-    } catch (err) {
-      notify(err instanceof ApiError ? err.message : 'Could not save the profile.', 'error');
+    } catch (err: any) {
+      notify(err instanceof ApiError ? err.message : 'Could not save the profile.', 'warn');
       setSaving(false);
     }
   };
@@ -209,14 +209,14 @@ function InvestorProfileEditContent() {
     try {
       const payload = {
         sectors: formData.sectors,
-        stage_focus: prefs.stageFocus,
+        stage_focus: prefs.stageFocus as any,
         min_ticket: prefs.minTicket !== '' ? prefs.minTicket : null,
         max_ticket: prefs.maxTicket !== '' ? prefs.maxTicket : null,
       };
       await api.investorPreferences.update(payload);
       notify('Investment preferences saved.');
-    } catch (err) {
-      notify(err instanceof ApiError ? err.message : 'Could not save investment preferences.', 'error');
+    } catch (err: any) {
+      notify(err instanceof ApiError ? err.message : 'Could not save investment preferences.', 'warn');
     } finally {
       setSaving(false);
     }

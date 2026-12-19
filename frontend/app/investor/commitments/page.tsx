@@ -31,13 +31,13 @@ const TAB_STATUSES = {
 
 const TAB_ITEMS = ['Active', 'Awaiting funds', 'Closed', 'Cancelled'];
 
-function statusBadgeVariant(status) {
-  if (status === 'funded') return 'green';
+function statusBadgeVariant(status: string) {
+  if (status === 'funded') return 'soft';
   if (status === 'cancelled') return 'warn';
   return 'neutral';
 }
 
-function formatShortDate(value) {
+function formatShortDate(value: any) {
   if (!value) return '—';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '—';
@@ -49,14 +49,14 @@ function CommitmentsContent() {
   const [tab, setTab] = useState('Active');
   const [modalOpen, setModalOpen] = useState(false);
 
-  const [commitments, setCommitments] = useState([]);
+  const [commitments, setCommitments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   // New-commitment modal: accepted offers to link against.
-  const [acceptedOffers, setAcceptedOffers] = useState([]);
+  const [acceptedOffers, setAcceptedOffers] = useState<any[]>([]);
   const [form, setForm] = useState({ offer_id: '', amount: '', committed_on: '', reference: '' });
-  const [formErrors, setFormErrors] = useState({});
+  const [formErrors, setFormErrors] = useState<Record<string, any>>({});
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -65,7 +65,7 @@ function CommitmentsContent() {
     try {
       const page = await api.commitments.list({ limit: 100 });
       setCommitments(page.items);
-    } catch (err) {
+    } catch (err: any) {
       setError(err?.message || 'Could not load your commitments.');
       setCommitments([]);
     } finally {
@@ -92,7 +92,7 @@ function CommitmentsContent() {
 
   const filtered = useMemo(() => {
     if (tab === 'Active') return commitments.filter((c) => c.status !== 'cancelled');
-    const statuses = TAB_STATUSES[tab] || [];
+    const statuses = (TAB_STATUSES as Record<string, string[]>)[tab] || [];
     return commitments.filter((c) => statuses.includes(c.status));
   }, [commitments, tab]);
 
@@ -100,7 +100,7 @@ function CommitmentsContent() {
     const active = commitments.filter((c) => c.status !== 'cancelled');
     const funded = commitments.filter((c) => c.status === 'funded');
     const pending = commitments.filter((c) => c.status === 'pledged' || c.status === 'documented');
-    const sum = (rows) => rows.reduce((s, c) => s + (parseFloat(c.amount) || 0), 0);
+    const sum = (rows: any[]) => rows.reduce((s: number, c: any) => s + (parseFloat(c.amount) || 0), 0);
     return {
       total: sum(active),
       sent: sum(funded),
@@ -110,7 +110,7 @@ function CommitmentsContent() {
     };
   }, [commitments]);
 
-  const fmtMoney = (n) =>
+  const fmtMoney = (n: number) =>
     new Intl.NumberFormat('en-IN', {
       style: 'currency',
       currency: 'INR',
@@ -119,7 +119,7 @@ function CommitmentsContent() {
 
   const selectedOffer = acceptedOffers.find((o) => o.id === form.offer_id);
 
-  const onCreate = async (e) => {
+  const onCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormErrors({});
     if (!form.offer_id) {
@@ -141,15 +141,15 @@ function CommitmentsContent() {
         committed_on: form.committed_on || null,
         reference: form.reference || null,
       });
-      toast({ title: 'Commitment recorded.', variant: 'success' });
+      toast({ title: 'Commitment recorded.', variant: 'default' });
       setModalOpen(false);
       setForm({ offer_id: '', amount: '', committed_on: '', reference: '' });
       await load();
-    } catch (err) {
+    } catch (err: any) {
       if (err instanceof ApiError) {
         setFormErrors(
           Object.fromEntries(
-            (err.details || []).map((d) => {
+            ((err.details as any[]) || []).map((d: any) => {
               const key = Array.isArray(d.loc) ? d.loc[d.loc.length - 1] : '';
               return [key, d.msg || 'Invalid value.'];
             })
@@ -158,7 +158,7 @@ function CommitmentsContent() {
       }
       const msg = err instanceof ApiError ? err.message : 'Could not record the commitment.';
       setError(msg);
-      toast({ title: msg, variant: 'error' });
+      toast({ title: msg, variant: 'warn' });
     } finally {
       setSaving(false);
     }
@@ -433,7 +433,7 @@ function CommitmentsContent() {
                                   {fmtMoney(stats.pending)} awaiting documentation or wire.
                                 </p>
                                 <div style={{ marginTop: 4 }}>
-                                  <Button variant="light" size="sm" onClick={() => setModalOpen(true)}>
+                                  <Button variant="light"  onClick={() => setModalOpen(true)}>
                                     <Icon name="add" size={16} />
                                     Record commitment
                                   </Button>
@@ -464,7 +464,7 @@ function CommitmentsContent() {
         )}
 
         <InvestorDisclaimer
-          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'info' })}
+          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'default' })}
         />
 
         <Modal

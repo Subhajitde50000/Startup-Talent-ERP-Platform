@@ -17,11 +17,11 @@ const PIPELINE_STAGE_LABELS = {
   committed: 'Committed',
 };
 
-function stageLabel(stage) {
-  return PIPELINE_STAGE_LABELS[stage] || stage;
+function stageLabel(stage: string) {
+  return (PIPELINE_STAGE_LABELS as Record<string, string>)[stage] || stage;
 }
 
-function formatMoney(value, currency = 'INR') {
+function formatMoney(value: any, currency = 'INR') {
   if (value === null || value === undefined || value === '') return '—';
   const num = Number(value);
   if (Number.isNaN(num)) return '—';
@@ -32,9 +32,9 @@ function formatMoney(value, currency = 'INR') {
 }
 
 export default function InvestorComparePage() {
-  const { user } = useAuth();
+  const { user } = useAuth() as any;
   const [phase, setPhase] = useState('loading'); // loading|ready|error
-  const [deals, setDeals] = useState([]);
+  const [deals, setDeals] = useState<any[]>([]);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -47,7 +47,7 @@ export default function InvestorComparePage() {
         if (cancelled) return;
         setDeals(page.items);
         setPhase('ready');
-      } catch (err) {
+      } catch (err: any) {
         if (cancelled) return;
         setPhase('error');
         setError(err instanceof ApiError ? err.message : 'Could not load deals to compare.');
@@ -60,7 +60,7 @@ export default function InvestorComparePage() {
 
   const comparison = deals.slice(0, 3);
 
-  const row = (label, value) => [label, ...value];
+  const row = (label: string, value: any[]) => [label, ...value];
 
   const rows = comparison.length
     ? [
@@ -101,14 +101,18 @@ export default function InvestorComparePage() {
       ]
     : [];
 
+  const LegacyShell = InvestorShell as any;
+  const LegacyError = ErrorBlock as any;
+  const LegacyEmpty = EmptyBlock as any;
+
   return (
-    <InvestorShell
+    <LegacyShell
       active="Pipeline"
       module="Deal flow"
       title="Compare startups"
       description="Review shared facts and readiness metrics side-by-side using the same objective criteria."
     >
-      {({ notify }) => (
+      {({ notify }: { notify: any }) => (
         <>
           <div className="mb-6 rounded-lg bg-[#FFF8E8] p-3 text-xs text-[#806236] border border-[#E7D4B0]">
             These startups are at different stages and operate in different sectors. Metric
@@ -117,10 +121,10 @@ export default function InvestorComparePage() {
 
           {phase === 'loading' && <LoadingBlock label="Loading deals to compare…" />}
 
-          {phase === 'error' && <ErrorBlock message={error} />}
+          {phase === 'error' && <LegacyError message={error} />}
 
           {phase === 'ready' && deals.length === 0 && (
-            <EmptyBlock
+            <LegacyEmpty
               title="Nothing to compare yet"
               description="Add startups to your pipeline from Discover, then compare the ones you're actively evaluating here."
               action={
@@ -179,6 +183,6 @@ export default function InvestorComparePage() {
           <InvestorDisclaimer onLearnMore={() => notify('Platform disclaimer opened.')} />
         </>
       )}
-    </InvestorShell>
+    </LegacyShell>
   );
 }

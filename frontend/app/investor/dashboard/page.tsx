@@ -24,21 +24,21 @@ import { InvestorDashboardSkeleton } from './loading';
 import NotificationDropdown from '@/components/notification-dropdown';
 
 function InvestorDashboardContent() {
-  const { user } = useAuth();
+  const { user } = useAuth() as any;
   const { toast } = useToast();
 
-  const [summary, setSummary] = useState(null);
-  const [matches, setMatches] = useState([]);
+  const [summary, setSummary] = useState<any>(null);
+  const [matches, setMatches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [saved, setSaved] = useState([]);
-  const [drawer, setDrawer] = useState(null);
+  const [saved, setSaved] = useState<any[]>([]);
+  const [drawer, setDrawer] = useState<any>(null);
   const [modal, setModal] = useState('');
   const [message, setMessage] = useState('');
   const [sendingIntro, setSendingIntro] = useState(false);
 
   const notify = useCallback(
-    (title, variant = 'success') => {
+    (title: string, variant: 'default' | 'warn' = 'default') => {
       toast({ title, variant });
     },
     [toast],
@@ -54,7 +54,7 @@ function InvestorDashboardContent() {
       ]);
       setSummary(dash);
       setMatches(discover.items);
-    } catch (err) {
+    } catch (err: any) {
       setError(err?.message || 'Could not load your dashboard.');
       setSummary(null);
       setMatches([]);
@@ -67,13 +67,13 @@ function InvestorDashboardContent() {
     load();
   }, [load]);
 
-  const toggleSave = (id) => {
+  const toggleSave = (id: string) => {
     const exists = saved.includes(id);
     setSaved((prev) => (exists ? prev.filter((x) => x !== id) : [...prev, id]));
     notify(exists ? 'Removed from shortlist.' : 'Saved to shortlist.');
   };
 
-  const startupCard = (s) => (
+  const startupCard = (s: any) => (
     <Card key={s.org_id} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, minWidth: 0, flex: 1 }}>
@@ -174,7 +174,7 @@ function InvestorDashboardContent() {
           actions={
             <>
               <NotificationDropdown role="investor" />
-              <Badge variant="green">Verified investor</Badge>
+              <Badge variant="soft">Verified investor</Badge>
               <Link href="/investor/discover" className="fm-btn fm-btn--dark" style={{ color: 'var(--fm-cream)' }}>
                 <Icon name="search" size={16} />
                 <span>Discover startups</span>
@@ -315,12 +315,8 @@ function InvestorDashboardContent() {
                       icon="stageToolkit"
                       title="No matches yet"
                       description="Matched startups will appear here as your search criteria surface new deal flow."
-                      action={
-                        <Link href="/investor/discover" className="fm-btn fm-btn--ghost" style={{ color: 'var(--fm-ink)' }}>
-                          <Icon name="search" size={16} />
-                          Browse discovery
-                        </Link>
-                      }
+                      actionLabel="Browse discovery"
+                      actionHref="/investor/discover"
                     />
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -341,11 +337,8 @@ function InvestorDashboardContent() {
                       icon="pipeline"
                       title="No pipeline activity yet"
                       description="Startups you shortlist or advance will appear across pipeline stages here."
-                      action={
-                        <Link href="/investor/pipeline" className="fm-btn fm-btn--ghost">
-                          Open pipeline
-                        </Link>
-                      }
+                      actionLabel="Open pipeline"
+                      actionHref="/investor/pipeline"
                     />
                   ) : (
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(95px, 1fr))', gap: 8 }}>
@@ -359,7 +352,7 @@ function InvestorDashboardContent() {
                             textAlign: 'center',
                           }}
                         >
-                          <div className="fm-display" style={{ fontSize: 22, fontWeight: 800 }}>{count}</div>
+                          <div className="fm-display" style={{ fontSize: 22, fontWeight: 800 }}>{String(count ?? 0)}</div>
                           <div className="fm-muted" style={{ fontSize: 12, marginTop: 2 }}>{label}</div>
                         </div>
                       ))}
@@ -408,7 +401,7 @@ function InvestorDashboardContent() {
                     />
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column' }}>
-                      {summary.needs_reply.map((r, idx) => (
+                      {summary.needs_reply.map((r: any, idx: number) => (
                         <div
                           key={r.id}
                           style={{
@@ -445,7 +438,7 @@ function InvestorDashboardContent() {
               </aside>
             </div>
 
-            <InvestorDisclaimer onLearnMore={() => notify('Platform disclaimer opened.', 'info')} />
+            <InvestorDisclaimer onLearnMore={() => notify('Platform disclaimer opened.', 'default')} />
 
             {/* Quick Preview Drawer */}
             <Drawer
@@ -536,7 +529,7 @@ function InvestorDashboardContent() {
                         setModal('');
                         setMessage('');
                         load();
-                      } catch (err) {
+                      } catch (err: any) {
                         notify(
                           err?.message || 'Could not send introduction request.',
                           'warn',

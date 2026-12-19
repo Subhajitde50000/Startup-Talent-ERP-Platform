@@ -1,4 +1,5 @@
-import { CheckCircle2, Info } from 'lucide-react';
+import React from 'react';
+import { Badge, Icon } from '@/components/ui/index';
 
 export const offers = [
   {
@@ -60,8 +61,7 @@ export const holdings = [
     runway: '14 months',
     update: '12 days ago',
     status: 'Active',
-    highlight:
-      'Expanded to 126 customers; preparing a new reconciliation module.',
+    highlight: 'Expanded to 126 customers; preparing a new reconciliation module.',
   },
   {
     id: 'greenledger',
@@ -98,60 +98,12 @@ export const holdings = [
 ];
 
 export const logs = [
-  [
-    'Nov 05 · 10:42 AM',
-    'You',
-    'Data room',
-    'Viewed “Financial model Q3.xlsx”',
-    'Acme Studio · Financials',
-    'Success',
-    'Chrome · Kolkata',
-  ],
-  [
-    'Nov 05 · 10:20 AM',
-    'You',
-    'Profile view',
-    'Viewed investor profile',
-    'GreenLedger',
-    'Success',
-    'Chrome · Kolkata',
-  ],
-  [
-    'Nov 04 · 4:05 PM',
-    'You',
-    'Offer',
-    'Reviewed counter-offer v2',
-    'Acme Studio · offer-104',
-    'Success',
-    'Chrome · Kolkata',
-  ],
-  [
-    'Nov 04 · 3:58 PM',
-    'You',
-    'NDA',
-    'Signed NDA v2.1',
-    'Acme Studio',
-    'Success',
-    'Chrome · Kolkata',
-  ],
-  [
-    'Nov 03 · 9:12 AM',
-    'You',
-    'Security',
-    'New login · Chrome',
-    'Account security',
-    'Success',
-    'Chrome · Kolkata',
-  ],
-  [
-    'Nov 02 · 2:15 PM',
-    'You',
-    'Document',
-    'Download attempt blocked',
-    'OrbitPay · Legal',
-    'Blocked',
-    'Chrome · Kolkata',
-  ],
+  ['Nov 05 · 10:42 AM', 'You', 'Data room', 'Viewed “Financial model Q3.xlsx”', 'Acme Studio · Financials', 'Success', 'Chrome · Kolkata'],
+  ['Nov 05 · 10:20 AM', 'You', 'Profile view', 'Viewed investor profile', 'GreenLedger', 'Success', 'Chrome · Kolkata'],
+  ['Nov 04 · 4:05 PM', 'You', 'Offer', 'Reviewed counter-offer v2', 'Acme Studio · offer-104', 'Success', 'Chrome · Kolkata'],
+  ['Nov 04 · 3:58 PM', 'You', 'NDA', 'Signed NDA v2.1', 'Acme Studio', 'Success', 'Chrome · Kolkata'],
+  ['Nov 03 · 9:12 AM', 'You', 'Security', 'New login · Chrome', 'Account security', 'Success', 'Chrome · Kolkata'],
+  ['Nov 02 · 2:15 PM', 'You', 'Document', 'Download attempt blocked', 'OrbitPay · Legal', 'Blocked', 'Chrome · Kolkata'],
 ];
 
 export const threads = [
@@ -161,17 +113,13 @@ export const threads = [
     logo: 'A',
     sub: 'Prototype · Diligence',
     type: 'Startups',
-    preview:
-      'Thanks for the focused diligence questions. We uploaded the revised model.',
+    preview: 'Thanks for the focused diligence questions. We uploaded the revised model.',
     time: '10:42 AM',
     unread: 2,
     messages: [
       ['system', 'Intro accepted · Data room access granted · NDA signed'],
       ['me', 'Could you clarify the revenue reconciliation for Q3?'],
-      [
-        'them',
-        'Thanks for the focused diligence questions. We uploaded the revised model.',
-      ],
+      ['them', 'Thanks for the focused diligence questions. We uploaded the revised model.'],
     ],
   },
   {
@@ -226,32 +174,27 @@ export const threads = [
   },
 ];
 
-export function InvestorBadge({ children, gold = false }) {
+export function InvestorBadge({ children, gold = false }: { children: React.ReactNode; gold?: boolean }) {
   return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
-        gold ? 'bg-[#F3EBDD] text-[#806236]' : 'bg-[#E7F3EC] text-[#286749]'
-      }`}
-    >
-      <CheckCircle2 size={12} />
+    <Badge variant={gold ? 'warn' : 'soft'}>
+      <Icon name="done" size={12} />
       {children}
-    </span>
+    </Badge>
   );
 }
 
-export function InvestorDisclaimer({ onLearnMore }) {
+export function InvestorDisclaimer({ onLearnMore }: { onLearnMore?: () => void }) {
   return (
-    <p className="mt-8 flex items-start gap-2 text-xs leading-5 text-[#4A5568]">
-      <Info size={14} className="mt-0.5 shrink-0 text-[#806236]" />
+    <p className="mt-8 flex items-start gap-2 text-xs leading-5" style={{ color: 'var(--fm-muted)' }}>
+      <Icon name="info" size={14} className="mt-0.5 shrink-0" />
       <span>
-        The platform introduces startups and investors. It is not a broker or
-        adviser unless licensed. Do your own due diligence and take independent
-        advice.{' '}
+        The platform introduces startups and investors. It is not a broker or adviser unless licensed. Do your own due diligence and take independent advice.{' '}
         {onLearnMore && (
           <button
             type="button"
             onClick={onLearnMore}
-            className="font-semibold text-[#9A7A45] underline hover:text-ink"
+            className="font-semibold underline hover:opacity-80"
+            style={{ color: 'var(--fm-green)' }}
           >
             Learn more
           </button>

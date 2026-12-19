@@ -39,13 +39,13 @@ const STATUS_TABS = [
   { value: 'denied', label: 'Declined' },
 ];
 
-function statusBadgeVariant(status) {
-  if (status === 'approved') return 'green';
+function statusBadgeVariant(status: string) {
+  if (status === 'approved') return 'soft';
   if (status === 'expired' || status === 'revoked' || status === 'denied') return 'warn';
   return 'neutral';
 }
 
-function NewRequestModal({ open, onOpenChange, onSaved }) {
+function NewRequestModal({ open, onOpenChange, onSaved }: { open: boolean; onOpenChange: (v: boolean) => void; onSaved: () => void }) {
   const { toast } = useToast();
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
@@ -54,7 +54,7 @@ function NewRequestModal({ open, onOpenChange, onSaved }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [fields, setFields] = useState({});
+  const [fields, setFields] = useState<Record<string, any>>({});
 
   const resource = useResource(
     useCallback(
@@ -63,7 +63,7 @@ function NewRequestModal({ open, onOpenChange, onSaved }) {
     )
   );
 
-  const handleSubmit = async (event) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
@@ -74,12 +74,12 @@ function NewRequestModal({ open, onOpenChange, onSaved }) {
         startup_org_id: startupId,
         message: note || null,
       });
-      toast({ title: 'Data room access requested.', variant: 'success' });
+      toast({ title: 'Data room access requested.', variant: 'default' });
       setStartupId('');
       setNote('');
       onSaved();
       onOpenChange(false);
-    } catch (err) {
+    } catch (err: any) {
       setError(message(err));
       setFields(fieldErrorsFrom(err));
     } finally {
@@ -108,12 +108,12 @@ function NewRequestModal({ open, onOpenChange, onSaved }) {
           <div style={{ flex: 1, minWidth: 200 }}>
             <SearchPill
               value={search}
-              onChange={setSearch}
+              onChange={(e) => setSearch(e.target.value)}
               placeholder="Search discoverable startups..."
               label="Search startups"
             />
           </div>
-          <Button type="submit" variant="ghost" size="sm">
+          <Button type="submit" variant="ghost" >
             Search
           </Button>
         </form>
@@ -128,7 +128,7 @@ function NewRequestModal({ open, onOpenChange, onSaved }) {
           <Card variant="warn">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
               <span style={{ fontSize: 13 }}>{resource.error}</span>
-              <Button type="button" variant="primary" size="sm" onClick={resource.reload}>
+              <Button type="button" variant="primary"  onClick={resource.reload}>
                 Retry
               </Button>
             </div>
@@ -211,7 +211,7 @@ function NewRequestModal({ open, onOpenChange, onSaved }) {
                   <Button
                     type="button"
                     variant="ghost"
-                    size="sm"
+                    
                     disabled={offset === 0}
                     onClick={() => setOffset(Math.max(0, offset - page.limit))}
                   >
@@ -220,7 +220,7 @@ function NewRequestModal({ open, onOpenChange, onSaved }) {
                   <Button
                     type="button"
                     variant="ghost"
-                    size="sm"
+                    
                     disabled={offset + page.limit >= page.total}
                     onClick={() => setOffset(offset + page.limit)}
                   >
@@ -272,19 +272,19 @@ function NewRequestModal({ open, onOpenChange, onSaved }) {
   );
 }
 
-function AccessList({ org }) {
+function AccessList({ org }: { org: any }) {
   const { toast } = useToast();
   const [status, setStatus] = useState('approved');
   const [offset, setOffset] = useState(0);
   const [ndaOnly, setNdaOnly] = useState(false);
   const [requesting, setRequesting] = useState(false);
-  const [withdrawingId, setWithdrawingId] = useState(null);
+  const [withdrawingId, setWithdrawingId] = useState<any>(null);
   const [actionError, setActionError] = useState('');
 
   const write = ['owner', 'admin', 'member'].includes(org.my_role ?? '');
   const resource = useResource(
     useCallback(
-      (signal) => api.dataRoomAccess.list({ status, limit: 20, offset }, signal),
+      (signal) => api.dataRoomAccess.list({ status: status as any, limit: 20, offset }, signal),
       [status, offset]
     )
   );
@@ -311,18 +311,18 @@ function AccessList({ org }) {
       Date.parse(request.expires_at) <= Date.now() + 7 * 86400000
   ).length;
 
-  const withdraw = async (id) => {
+  const withdraw = async (id: string) => {
     if (withdrawingId) return;
     setWithdrawingId(id);
     setActionError('');
     try {
       await api.dataRoomAccess.withdraw(id);
-      toast({ title: 'Data room request withdrawn.', variant: 'success' });
+      toast({ title: 'Data room request withdrawn.', variant: 'default' });
       resource.reload();
-    } catch (err) {
+    } catch (err: any) {
       const msg = message(err);
       setActionError(msg);
-      toast({ title: msg, variant: 'error' });
+      toast({ title: msg, variant: 'warn' });
     } finally {
       setWithdrawingId(null);
     }
@@ -333,7 +333,7 @@ function AccessList({ org }) {
   return (
     <>
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
-        <Button variant="ghost" size="sm" onClick={resource.reload}>
+        <Button variant="ghost"  onClick={resource.reload}>
           Refresh
         </Button>
         <Button variant="primary" disabled={!write} onClick={() => setRequesting(true)}>
@@ -601,7 +601,7 @@ function AccessList({ org }) {
                                     <Button
                                       type="button"
                                       variant="ghost"
-                                      size="sm"
+                                      
                                       loading={withdrawingId === request.id}
                                       onClick={() => withdraw(request.id)}
                                     >
@@ -638,7 +638,7 @@ function AccessList({ org }) {
                               <Button
                                 type="button"
                                 variant="ghost"
-                                size="sm"
+                                
                                 disabled={offset === 0}
                                 onClick={() => setOffset(Math.max(0, offset - page.limit))}
                               >
@@ -647,7 +647,7 @@ function AccessList({ org }) {
                               <Button
                                 type="button"
                                 variant="ghost"
-                                size="sm"
+                                
                                 disabled={offset + page.limit >= page.total}
                                 onClick={() => setOffset(offset + page.limit)}
                               >
@@ -690,7 +690,7 @@ function AccessList({ org }) {
                           <div style={{ marginTop: 4 }}>
                             <Button
                               variant="light"
-                              size="sm"
+                              
                               disabled={!write}
                               onClick={() => setRequesting(true)}
                             >
@@ -722,7 +722,7 @@ function AccessList({ org }) {
       />
 
       <InvestorDisclaimer
-        onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'info' })}
+        onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'default' })}
       />
 
       <NewRequestModal

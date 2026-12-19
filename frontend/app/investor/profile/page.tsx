@@ -36,13 +36,13 @@ const TAB_OPTIONS = [
 ];
 
 function InvestorProfileContent() {
-  const { user, logout } = useAuth();
+  const { user, logout } = useAuth() as any;
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState('thesis');
-  const [orgId, setOrgId] = useState(null);
+  const [orgId, setOrgId] = useState<any>(null);
   const [orgStatus, setOrgStatus] = useState('loading'); // loading | ready | none | error
 
-  const notify = (msg, variant = 'success') => {
+  const notify = (msg: string, variant: 'default' | 'warn' = 'default') => {
     toast({ title: msg, variant });
   };
 
@@ -62,9 +62,9 @@ function InvestorProfileContent() {
     exitsCount: 0,
     capitalDeployed: '—',
     averageMoic: '—',
-    sectors: [],
+    sectors: [] as string[],
     thesis: '',
-    portfolio: [],
+    portfolio: [] as any[],
     social: {
       linkedin: '',
       twitter: '',
@@ -72,21 +72,21 @@ function InvestorProfileContent() {
     },
   });
 
-  const initialsFor = (name, email) => {
+  const initialsFor = (name: any, email: any) => {
     const src = (name || email || 'I').trim();
     const parts = src.split(/\s+/).filter(Boolean);
     if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
     return src.slice(0, 2).toUpperCase();
   };
 
-  const formatMoney = (amount, currency = 'INR') => {
+  const formatMoney = (amount: any, currency = 'INR') => {
     if (amount == null || amount === '') return null;
     const num = Number(amount);
     if (Number.isNaN(num)) return null;
     return `${currency} ${num.toLocaleString('en-IN')}`;
   };
 
-  const formatTicketRange = (minTicket, maxTicket) => {
+  const formatTicketRange = (minTicket: any, maxTicket: any) => {
     const minStr = formatMoney(minTicket);
     const maxStr = formatMoney(maxTicket);
     if (minStr && maxStr) return `${minStr} – ${maxStr}`;
@@ -95,7 +95,7 @@ function InvestorProfileContent() {
     return 'Not set';
   };
 
-  const hydrate = (org, me, extra = null) => {
+  const hydrate = (org: any, me: any, extra: any = null) => {
     setProfile((prev) => ({
       ...prev,
       firm: org ? org.name || '' : prev.firm,
@@ -134,7 +134,7 @@ function InvestorProfileContent() {
           api.commitments.listHoldings({ limit: 100 }),
         ]);
 
-        const extra = {};
+        const extra: Record<string, any> = {};
         if (prefRes.status === 'fulfilled') {
           const pref = prefRes.value;
           extra.sectors = pref.sectors || [];
@@ -179,9 +179,9 @@ function InvestorProfileContent() {
       } else {
         setOrgStatus('none');
       }
-    } catch (err) {
+    } catch (err: any) {
       setOrgStatus('error');
-      notify(err instanceof ApiError ? err.message : 'Could not load your organization.', 'error');
+      notify(err instanceof ApiError ? err.message : 'Could not load your organization.', 'warn');
     }
   };
 
@@ -274,7 +274,7 @@ function InvestorProfileContent() {
                         <h2 className="fm-display" style={{ margin: 0, fontSize: 26, fontWeight: 800, color: 'var(--fm-cream)', letterSpacing: '-0.02em' }}>
                           {profile.name || profile.firm || 'Investor Profile'}
                         </h2>
-                        <Badge variant={profile.verified ? 'green' : 'warn'}>
+                        <Badge variant={profile.verified ? 'soft' : 'warn'}>
                           {profile.verified ? 'Verified Investor' : 'Unverified'}
                         </Badge>
                       </div>
@@ -479,11 +479,8 @@ function InvestorProfileContent() {
                       icon="commitments"
                       title="No portfolio holdings recorded yet"
                       description="Your verified investments and follow-on exits will appear here."
-                      action={
-                        <Link href="/investor/portfolio" className="fm-btn fm-btn--primary">
-                          Manage portfolio
-                        </Link>
-                      }
+                      actionLabel="Manage portfolio"
+                      actionHref="/investor/portfolio"
                     />
                   </Card>
                 ) : (
@@ -493,7 +490,7 @@ function InvestorProfileContent() {
                         <div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                             <strong style={{ fontSize: 16 }}>{item.name}</strong>
-                            <Badge variant={item.status === 'exited' ? 'green' : 'neutral'}>{item.status}</Badge>
+                            <Badge variant={item.status === 'exited' ? 'soft' : 'neutral'}>{item.status}</Badge>
                           </div>
                           <div className="fm-muted" style={{ fontSize: 12, marginTop: 4 }}>
                             {item.sector} • {item.stage}
@@ -547,18 +544,18 @@ function InvestorProfileContent() {
   );
 }
 
-function CreateOrgInline({ onDone, notify, type_ }) {
+function CreateOrgInline({ onDone, notify, type_ }: { onDone: () => void; notify: (msg: string, variant?: 'default' | 'warn') => void; type_: string }) {
   const [name, setName] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const create = async () => {
     if (busy || !name.trim()) return;
     setBusy(true);
     try {
-      await api.organizations.create({ name: name.trim(), type: type_ });
+      await api.organizations.create({ name: name.trim(), type: type_ as any });
       notify('Organization created.');
       onDone();
-    } catch (err) {
-      notify(err instanceof ApiError ? err.message : 'Could not create the organization.', 'error');
+    } catch (err: any) {
+      notify(err instanceof ApiError ? err.message : 'Could not create the organization.', 'warn');
     } finally {
       setBusy(false);
     }

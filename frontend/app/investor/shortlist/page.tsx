@@ -36,21 +36,21 @@ const STATUS_LABELS = {
   waiting_for_startup: 'Waiting for startup',
 };
 
-function statusLabel(status) {
-  return STATUS_LABELS[status] || status;
+function statusLabel(status: string) {
+  return (STATUS_LABELS as Record<string, string>)[status] || status;
 }
 
-function stageLabel(stage) {
-  return STAGE_LABELS[stage] || stage;
+function stageLabel(stage: string) {
+  return (STAGE_LABELS as Record<string, string>)[stage] || stage;
 }
 
-function statusBadgeVariant(status) {
-  if (status === 'reviewing') return 'green';
+function statusBadgeVariant(status: string) {
+  if (status === 'reviewing') return 'soft';
   if (status === 'follow_up' || status === 'waiting_for_startup') return 'warn';
   return 'neutral';
 }
 
-function formatShortDate(value) {
+function formatShortDate(value: any) {
   if (!value) return '—';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '—';
@@ -58,16 +58,16 @@ function formatShortDate(value) {
 }
 
 function ShortlistContent() {
-  const { user } = useAuth();
+  const { user } = useAuth() as any;
   const { toast } = useToast();
   const [phase, setPhase] = useState('loading'); // loading | ready | error
-  const [entries, setEntries] = useState([]);
-  const [notes, setNotes] = useState({});
+  const [entries, setEntries] = useState<any[]>([]);
+  const [notes, setNotes] = useState<Record<string, any>>({});
   const [filter, setFilter] = useState('all');
   const [error, setError] = useState('');
-  const [movingId, setMovingId] = useState(null);
-  const [savingNoteId, setSavingNoteId] = useState(null);
-  const [removingId, setRemovingId] = useState(null);
+  const [movingId, setMovingId] = useState<any>(null);
+  const [savingNoteId, setSavingNoteId] = useState<any>(null);
+  const [removingId, setRemovingId] = useState<any>(null);
 
   const filteredEntries =
     filter === 'all' ? entries : entries.filter((e) => e.status === filter);
@@ -78,13 +78,13 @@ function ShortlistContent() {
     try {
       const list = await api.investorShortlist.list();
       setEntries(list);
-      const initialNotes = {};
-      list.forEach((e) => {
+      const initialNotes: Record<string, string> = {};
+      list.forEach((e: any) => {
         initialNotes[e.id] = e.note || '';
       });
       setNotes(initialNotes);
       setPhase('ready');
-    } catch (err) {
+    } catch (err: any) {
       setPhase('error');
       setError(err instanceof ApiError ? err.message : 'Could not load your shortlist.');
     }
@@ -95,7 +95,7 @@ function ShortlistContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
-  const countByStatus = (status) => entries.filter((e) => e.status === status).length;
+  const countByStatus = (status: string) => entries.filter((e) => e.status === status).length;
 
   const filterOptions = [
     { value: 'all', label: 'All', count: entries.length },
@@ -111,35 +111,35 @@ function ShortlistContent() {
 
   const featuredEntry = entries[0] || null;
 
-  const handleSaveNote = async (entry) => {
+  const handleSaveNote = async (entry: any) => {
     setSavingNoteId(entry.id);
     try {
       await api.investorShortlist.update(entry.id, { note: notes[entry.id] || null });
-      toast({ title: 'Private note saved.', variant: 'success' });
-    } catch (err) {
+      toast({ title: 'Private note saved.', variant: 'default' });
+    } catch (err: any) {
       toast({
         title: err instanceof ApiError ? err.message : 'Could not save note.',
-        variant: 'error',
+        variant: 'warn',
       });
     } finally {
       setSavingNoteId(null);
     }
   };
 
-  const handleStatusChange = async (entry, nextStatus) => {
+  const handleStatusChange = async (entry: any, nextStatus: any) => {
     try {
       const updated = await api.investorShortlist.update(entry.id, { status: nextStatus });
       setEntries((prev) => prev.map((x) => (x.id === entry.id ? updated : x)));
-      toast({ title: `Status set to ${statusLabel(nextStatus)}.`, variant: 'success' });
-    } catch (err) {
+      toast({ title: `Status set to ${statusLabel(nextStatus)}.`, variant: 'default' });
+    } catch (err: any) {
       toast({
         title: err instanceof ApiError ? err.message : 'Could not update status.',
-        variant: 'error',
+        variant: 'warn',
       });
     }
   };
 
-  const handleMoveToPipeline = async (entry) => {
+  const handleMoveToPipeline = async (entry: any) => {
     if (movingId) return;
     setMovingId(entry.id);
     try {
@@ -150,9 +150,9 @@ function ShortlistContent() {
       setEntries((prev) => prev.filter((x) => x.id !== entry.id));
       toast({
         title: `Moved ${entry.startup_name} into the pipeline (Interested).`,
-        variant: 'success',
+        variant: 'default',
       });
-    } catch (err) {
+    } catch (err: any) {
       if (err instanceof ApiError && err.status === 409) {
         setEntries((prev) => prev.filter((x) => x.id !== entry.id));
         try {
@@ -160,11 +160,11 @@ function ShortlistContent() {
         } catch {
           // Deal already exists; a later reload will reconcile the shortlist.
         }
-        toast({ title: `${entry.startup_name} is already in the pipeline.`, variant: 'info' });
+        toast({ title: `${entry.startup_name} is already in the pipeline.`, variant: 'default' });
       } else {
         toast({
           title: err instanceof ApiError ? err.message : 'Could not move to pipeline.',
-          variant: 'error',
+          variant: 'warn',
         });
       }
     } finally {
@@ -172,16 +172,16 @@ function ShortlistContent() {
     }
   };
 
-  const handleRemove = async (entry) => {
+  const handleRemove = async (entry: any) => {
     setRemovingId(entry.id);
     try {
       await api.investorShortlist.remove(entry.id);
-      toast({ title: 'Removed from shortlist.', variant: 'success' });
+      toast({ title: 'Removed from shortlist.', variant: 'default' });
       load();
-    } catch (err) {
+    } catch (err: any) {
       toast({
         title: err instanceof ApiError ? err.message : 'Could not remove.',
-        variant: 'error',
+        variant: 'warn',
       });
     } finally {
       setRemovingId(null);
@@ -393,7 +393,7 @@ function ShortlistContent() {
                             <div style={{ marginTop: 8 }}>
                               <Button
                                 variant="ghost"
-                                size="sm"
+                                
                                 loading={savingNoteId === e.id}
                                 onClick={() => handleSaveNote(e)}
                               >
@@ -433,7 +433,7 @@ function ShortlistContent() {
 
                             <Button
                               variant="dark"
-                              size="sm"
+                              
                               loading={movingId === e.id}
                               onClick={() => handleMoveToPipeline(e)}
                             >
@@ -443,7 +443,7 @@ function ShortlistContent() {
 
                             <Button
                               variant="ghost"
-                              size="sm"
+                              
                               loading={removingId === e.id}
                               onClick={() => handleRemove(e)}
                               style={{ color: 'var(--fm-amber-ink)' }}
@@ -545,7 +545,7 @@ function ShortlistContent() {
             </div>
 
             <InvestorDisclaimer
-              onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'info' })}
+              onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'default' })}
             />
           </>
         )}

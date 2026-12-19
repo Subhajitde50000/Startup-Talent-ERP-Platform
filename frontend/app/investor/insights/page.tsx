@@ -29,7 +29,7 @@ const INSIGHT_TABS = [
 
 function InsightsContent() {
   const { toast } = useToast();
-  const [insights, setInsights] = useState(null);
+  const [insights, setInsights] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [insightTab, setInsightTab] = useState('Overview');
@@ -39,7 +39,7 @@ function InsightsContent() {
     setError('');
     try {
       setInsights(await api.workspace.insights());
-    } catch (err) {
+    } catch (err: any) {
       setError(err?.message || 'Could not load platform insights.');
       setInsights(null);
     } finally {
@@ -51,7 +51,7 @@ function InsightsContent() {
     load();
   }, [load]);
 
-  const lastMonth = (list) => (list && list.length ? list[list.length - 1].count : 0);
+  const lastMonth = (list: any[]) => (list && list.length ? list[list.length - 1].count : 0);
 
   const stageTotal = insights?.startups_by_stage_total ?? 0;
   const maxStage = stageTotal || 1;
@@ -72,7 +72,7 @@ function InsightsContent() {
               onClick={() =>
                 toast({
                   title: 'Ecosystem insights report exported.',
-                  variant: 'success',
+                  variant: 'default',
                 })
               }
             >
@@ -187,17 +187,18 @@ function InsightsContent() {
                                   />
                                 ) : (
                                   <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                                    {Object.entries(insights.startups_by_stage).map(([stage, count]) => {
-                                      const pct = Math.round((count / maxStage) * 100);
+                                    {Object.entries(insights.startups_by_stage as Record<string, number>).map(([stage, count]) => {
+                                      const num = Number(count) || 0;
+                                      const pct = Math.round((num / maxStage) * 100);
                                       return (
                                         <div key={stage} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                                           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
                                             <span style={{ fontWeight: 600 }}>{stage}</span>
                                             <span className="fm-muted">
-                                              {count} ({pct}%)
+                                              {num} ({pct}%)
                                             </span>
                                           </div>
-                                          <ProgressBar value={count === 0 ? 0 : Math.max(6, pct)} />
+                                          <ProgressBar value={num === 0 ? 0 : Math.max(6, pct)} />
                                         </div>
                                       );
                                     })}
@@ -340,7 +341,7 @@ function InsightsContent() {
             />
 
             <InvestorDisclaimer
-              onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'info' })}
+              onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'default' })}
             />
           </>
         )}

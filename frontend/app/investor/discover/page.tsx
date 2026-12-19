@@ -23,7 +23,7 @@ import { api, ApiError } from '@/lib/api/client';
 import { InvestorDisclaimer } from '../investor-data';
 import { InvestorDiscoverSkeleton } from './loading';
 
-function formatMoney(value, currency = 'INR') {
+function formatMoney(value: any, currency = 'INR') {
   if (value === null || value === undefined || value === '') return '—';
   const num = Number(value);
   if (Number.isNaN(num)) return '—';
@@ -41,11 +41,11 @@ const STAGE_LABELS = {
   mature: 'Mature',
 };
 
-function stageLabel(stage) {
-  return STAGE_LABELS[stage] || stage;
+function stageLabel(stage: string) {
+  return (STAGE_LABELS as Record<string, string>)[stage] || stage;
 }
 
-function commitPct(target, committed) {
+function commitPct(target: any, committed: any) {
   if (target == null || target === 0 || committed == null) return '—';
   return `${Math.round((Number(committed) / Number(target)) * 100)}%`;
 }
@@ -62,7 +62,7 @@ const INPUT_STYLE = {
 };
 
 function InvestorDiscoverContent() {
-  const { user } = useAuth();
+  const { user } = useAuth() as any;
   const { toast } = useToast();
   const [filterStage, setFilterStage] = useState('');
   const [sector, setSector] = useState('');
@@ -70,19 +70,19 @@ function InvestorDiscoverContent() {
   const [readyOnly, setReadyOnly] = useState(false);
   const [query, setQuery] = useState('');
   const [view, setView] = useState('Cards');
-  const [drawer, setDrawer] = useState(null);
+  const [drawer, setDrawer] = useState<any>(null);
   const [modal, setModal] = useState('');
   const [searchName, setSearchName] = useState('');
   const [shortlistedIds, setShortlistedIds] = useState(new Set());
 
   const [phase, setPhase] = useState('loading'); // loading|ready|error
-  const [items, setItems] = useState([]);
+  const [items, setItems] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
-  const [facets, setFacets] = useState({ stages: [], sectors: [] });
+  const [facets, setFacets] = useState<{ stages: string[]; sectors: string[] }>({ stages: [], sectors: [] });
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
 
-  const notify = (title, variant = 'success') => {
+  const notify = (title: string, variant: 'default' | 'warn' = 'default') => {
     toast({ title, variant });
   };
 
@@ -94,7 +94,7 @@ function InvestorDiscoverContent() {
       try {
         const [page, filters] = await Promise.all([
           api.investorDiscovery.list({
-            stage: filterStage || undefined,
+            stage: (filterStage || undefined) as any,
             sector: sector || undefined,
             city: city || undefined,
             q: query || undefined,
@@ -115,7 +115,7 @@ function InvestorDiscoverContent() {
         } catch {
           // Shortlist is best-effort
         }
-      } catch (err) {
+      } catch (err: any) {
         if (cancelled) return;
         setPhase('error');
         setError(err instanceof ApiError ? err.message : 'Could not load startups.');
@@ -128,7 +128,7 @@ function InvestorDiscoverContent() {
 
   const available = items;
 
-  const toggleSave = async (startup) => {
+  const toggleSave = async (startup: any) => {
     const id = startup.slug;
     try {
       if (shortlistedIds.has(id)) {
@@ -148,8 +148,8 @@ function InvestorDiscoverContent() {
       await api.investorShortlist.add({ startup_org_id: startup.org_id });
       setShortlistedIds((prev) => new Set(prev).add(id));
       notify('Saved to shortlist.');
-    } catch (err) {
-      notify(err instanceof ApiError ? err.message : 'Could not update the shortlist.', 'error');
+    } catch (err: any) {
+      notify(err instanceof ApiError ? err.message : 'Could not update the shortlist.', 'warn');
     }
   };
 
@@ -161,7 +161,7 @@ function InvestorDiscoverContent() {
     setQuery('');
   };
 
-  const startupCard = (s) => (
+  const startupCard = (s: any) => (
     <Card key={s.slug} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, minWidth: 0, flex: 1 }}>
@@ -174,7 +174,7 @@ function InvestorDiscoverContent() {
               >
                 {s.name}
               </Link>
-              {s.mentor_verified && <Badge variant="green">Verified startup</Badge>}
+              {s.mentor_verified && <Badge variant="soft">Verified startup</Badge>}
               {s.investment_ready && <Badge variant="warn">Investment Ready</Badge>}
             </div>
             <p className="fm-muted" style={{ margin: '4px 0 0', fontSize: 12 }}>
@@ -286,7 +286,7 @@ function InvestorDiscoverContent() {
                   <div className="fm-eyebrow" style={{ marginBottom: 6 }}>Keywords</div>
                   <SearchPill
                     value={query}
-                    onChange={setQuery}
+                    onChange={(e) => setQuery(e.target.value)}
                     placeholder="Search name, sector, location"
                   />
                 </div>
@@ -336,7 +336,7 @@ function InvestorDiscoverContent() {
                     variant="sm"
                     onClick={() => {
                       resetFilters();
-                      notify('Filters reset.', 'info');
+                      notify('Filters reset.', 'default');
                     }}
                   >
                     Reset filters
@@ -406,11 +406,8 @@ function InvestorDiscoverContent() {
                   icon="search"
                   title="No matching startups"
                   description="No opted-in startups match the current filters. Try widening the stage or sector, or clear the search."
-                  action={
-                    <Button variant="primary" onClick={resetFilters}>
-                      Clear filters
-                    </Button>
-                  }
+                  actionLabel="Clear filters"
+                  onAction={resetFilters}
                 />
               </Card>
             )}
@@ -489,7 +486,7 @@ function InvestorDiscoverContent() {
           </div>
         </div>
 
-        <InvestorDisclaimer onLearnMore={() => notify('Platform disclaimer opened.', 'info')} />
+        <InvestorDisclaimer onLearnMore={() => notify('Platform disclaimer opened.', 'default')} />
 
         {/* Quick Preview Drawer */}
         <Drawer
@@ -504,7 +501,7 @@ function InvestorDiscoverContent() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {drawer.investment_ready && <Badge variant="warn">Investment Ready</Badge>}
-                {drawer.mentor_verified && <Badge variant="green">Verified startup</Badge>}
+                {drawer.mentor_verified && <Badge variant="soft">Verified startup</Badge>}
                 <Badge variant="neutral">{stageLabel(drawer.stage)}</Badge>
                 {drawer.sector && <Badge variant="neutral">{drawer.sector}</Badge>}
               </div>
@@ -597,8 +594,8 @@ function InvestorDiscoverContent() {
                     notify(`Saved search "${searchName.trim()}" created.`);
                     setSearchName('');
                     setModal('');
-                  } catch (err) {
-                    notify(err instanceof ApiError ? err.message : 'Could not save the search.', 'error');
+                  } catch (err: any) {
+                    notify(err instanceof ApiError ? err.message : 'Could not save the search.', 'warn');
                   }
                 }}
               >

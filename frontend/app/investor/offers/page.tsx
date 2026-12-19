@@ -49,13 +49,13 @@ const VIEW_OPTIONS = [
 
 const OPEN_STATUSES = ['draft', 'sent', 'countered'];
 
-function statusBadgeVariant(status) {
-  if (status === 'accepted') return 'green';
+function statusBadgeVariant(status: string) {
+  if (status === 'accepted') return 'soft';
   if (status === 'countered' || status === 'declined' || status === 'expired') return 'warn';
   return 'neutral';
 }
 
-function formatShortDate(value) {
+function formatShortDate(value: any) {
   if (!value) return '—';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '—';
@@ -66,7 +66,7 @@ function OffersContent() {
   const { toast } = useToast();
   const [tab, setTab] = useState('All');
   const [view, setView] = useState('Cards');
-  const [offersList, setOffersList] = useState([]);
+  const [offersList, setOffersList] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -76,7 +76,7 @@ function OffersContent() {
     try {
       const page = await api.offers.list({ limit: 100 });
       setOffersList(page.items);
-    } catch (err) {
+    } catch (err: any) {
       setError(err?.message || 'Could not load your offers.');
       setOffersList([]);
     } finally {
@@ -90,7 +90,7 @@ function OffersContent() {
 
   const filteredOffers = useMemo(() => {
     if (tab === 'All') return offersList;
-    const statuses = TAB_STATUSES[tab] || [];
+    const statuses = (TAB_STATUSES as Record<string, string[]>)[tab] || [];
     return offersList.filter((o) => statuses.includes(o.status));
   }, [offersList, tab]);
 
@@ -115,7 +115,7 @@ function OffersContent() {
     };
   }, [offersList]);
 
-  const fmtMoney = (n) =>
+  const fmtMoney = (n: number) =>
     new Intl.NumberFormat('en-IN', {
       style: 'currency',
       currency: 'INR',
@@ -514,7 +514,7 @@ function OffersContent() {
         )}
 
         <InvestorDisclaimer
-          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'info' })}
+          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'default' })}
         />
       </div>
     </AppShell>

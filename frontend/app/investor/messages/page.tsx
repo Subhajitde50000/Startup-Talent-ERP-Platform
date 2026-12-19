@@ -10,8 +10,12 @@ import {
   Building2,
   Paperclip,
 } from 'lucide-react';
-import { InvestorShell, Card, Button } from '@/components';
+import { InvestorShell, Card as RawCard, Button as RawButton } from '@/components';
 import { threads, InvestorDisclaimer } from '../investor-data';
+
+const Shell = InvestorShell as any;
+const Card = RawCard as any;
+const Button = RawButton as any;
 
 export default function InvestorMessagesPage() {
   const [activeId, setActiveId] = useState('acme');
@@ -30,7 +34,7 @@ export default function InvestorMessagesPage() {
   );
 
   return (
-    <InvestorShell
+    <Shell
       active="Messages"
       module="Deal flow"
       title="Deal conversations"
@@ -41,7 +45,7 @@ export default function InvestorMessagesPage() {
         </Button>
       }
     >
-      {({ notify }) => (
+      {({ notify }: { notify: any }) => (
         <>
           <div className="mb-6 rounded-lg bg-[#FAF8F4] p-3 text-xs text-[#4A5568] border border-[#E5E1D8]">
             Deal communications are encrypted and audited for NDA and regulatory recordkeeping. Never transmit bank wire details over chat.
@@ -307,6 +311,6 @@ export default function InvestorMessagesPage() {
           )}
         </>
       )}
-    </InvestorShell>
+    </Shell>
   );
 }

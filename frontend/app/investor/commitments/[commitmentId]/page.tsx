@@ -21,13 +21,13 @@ import { api, ApiError } from '@/lib/api/client';
 import { InvestorDisclaimer } from '../../investor-data';
 import InvestorCommitmentDetailLoading, { CommitmentDetailSkeleton } from './loading';
 
-function statusBadgeVariant(status) {
-  if (status === 'funded') return 'green';
+function statusBadgeVariant(status: string) {
+  if (status === 'funded') return 'soft';
   if (status === 'cancelled') return 'warn';
   return 'neutral';
 }
 
-function formatShortDate(value) {
+function formatShortDate(value: any) {
   if (!value) return '—';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '—';
@@ -35,11 +35,11 @@ function formatShortDate(value) {
 }
 
 function CommitmentDetailContent() {
-  const params = useParams();
+  const params = useParams<any>();
   const commitmentId = String(params?.commitmentId || '');
   const { toast } = useToast();
 
-  const [commitment, setCommitment] = useState(null);
+  const [commitment, setCommitment] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -56,7 +56,7 @@ function CommitmentDetailContent() {
     try {
       const data = await api.commitments.get(commitmentId);
       setCommitment(data);
-    } catch (err) {
+    } catch (err: any) {
       setError(err?.message || 'Could not load this commitment.');
       setCommitment(null);
     } finally {
@@ -68,22 +68,22 @@ function CommitmentDetailContent() {
     load();
   }, [load]);
 
-  const transition = async (status) => {
+  const transition = async (status: string) => {
     if (!commitment || busy) return;
     setBusy(true);
     try {
-      const updated = await api.commitments.changeStatus(commitment.id, status);
+      const updated = await api.commitments.changeStatus(commitment.id, status as any);
       setCommitment(updated);
       setModalOpen(false);
       toast({
         title: status === 'funded' ? 'Funds marked as sent.' : 'Commitment marked documented.',
-        variant: 'success',
+        variant: 'default',
       });
-    } catch (err) {
+    } catch (err: any) {
       const msg = err instanceof ApiError ? err.message : 'Could not update this commitment.';
       setModalOpen(false);
       setError(msg);
-      toast({ title: msg, variant: 'error' });
+      toast({ title: msg, variant: 'warn' });
     } finally {
       setBusy(false);
     }
@@ -395,7 +395,7 @@ function CommitmentDetailContent() {
             </div>
 
             <InvestorDisclaimer
-              onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'info' })}
+              onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'default' })}
             />
 
             <Modal

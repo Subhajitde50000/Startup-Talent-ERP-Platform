@@ -33,7 +33,7 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 const TAB_ITEMS = ['Upcoming', 'Requests', 'Needs notes', 'Past', 'Calendar'];
 
-function fmtDate(iso) {
+function fmtDate(iso: any) {
   if (!iso) return '';
   const d = new Date(iso);
   return d.toLocaleDateString('en-IN', {
@@ -43,7 +43,7 @@ function fmtDate(iso) {
   });
 }
 
-function fmtTime(iso) {
+function fmtTime(iso: any) {
   if (!iso) return '';
   return new Date(iso).toLocaleTimeString(undefined, {
     hour: '2-digit',
@@ -51,8 +51,8 @@ function fmtTime(iso) {
   });
 }
 
-function statusBadgeVariant(status) {
-  if (status === 'confirmed' || status === 'completed') return 'green';
+function statusBadgeVariant(status: string) {
+  if (status === 'confirmed' || status === 'completed') return 'soft';
   if (status === 'cancelled' || status === 'declined') return 'warn';
   return 'neutral';
 }
@@ -62,12 +62,12 @@ function MeetingsContent() {
   const [meetingTab, setMeetingTab] = useState('Upcoming');
   const [modalOpen, setModalOpen] = useState(false);
 
-  const [meetings, setMeetings] = useState([]);
+  const [meetings, setMeetings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [pendingCount, setPendingCount] = useState(0);
 
-  const [startups, setStartups] = useState([]);
+  const [startups, setStartups] = useState<any[]>([]);
   const [form, setForm] = useState({
     startup_org_id: '',
     meeting_type: 'intro_call',
@@ -88,7 +88,7 @@ function MeetingsContent() {
       ]);
       setMeetings(meetingPage.items);
       setPendingCount(pendingPage.total);
-    } catch (err) {
+    } catch (err: any) {
       setError(err?.message || 'Could not load your meetings.');
       setMeetings([]);
     } finally {
@@ -127,7 +127,7 @@ function MeetingsContent() {
             (m.status === 'proposed' || m.status === 'confirmed') &&
             new Date(m.scheduled_at).getTime() >= now
         )
-        .sort((a, b) => new Date(a.scheduled_at) - new Date(b.scheduled_at)),
+        .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime()),
     [meetings, now]
   );
 
@@ -135,7 +135,7 @@ function MeetingsContent() {
     () =>
       meetings
         .filter((m) => m.status === 'completed')
-        .sort((a, b) => new Date(b.scheduled_at) - new Date(a.scheduled_at)),
+        .sort((a, b) => new Date(b.scheduled_at).getTime() - new Date(a.scheduled_at).getTime()),
     [meetings]
   );
 
@@ -159,7 +159,7 @@ function MeetingsContent() {
     return byDay;
   }, [meetings]);
 
-  const onSchedule = async (e) => {
+  const onSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
     if (!form.startup_org_id) {
@@ -181,7 +181,7 @@ function MeetingsContent() {
         agenda: form.agenda || null,
         location: form.location || null,
       });
-      toast({ title: 'Meeting invitation sent.', variant: 'success' });
+      toast({ title: 'Meeting invitation sent.', variant: 'default' });
       setModalOpen(false);
       setForm({
         startup_org_id: '',
@@ -191,7 +191,7 @@ function MeetingsContent() {
         location: '',
       });
       await load();
-    } catch (err) {
+    } catch (err: any) {
       setFormError(err?.message || 'Could not schedule the meeting.');
     } finally {
       setSaving(false);
@@ -404,11 +404,11 @@ function MeetingsContent() {
                                         <Button
                                           type="button"
                                           variant="ghost"
-                                          size="sm"
+                                          
                                           onClick={() =>
                                             toast({
                                               title: 'Calendar invite (.ics) downloaded.',
-                                              variant: 'success',
+                                              variant: 'default',
                                             })
                                           }
                                         >
@@ -420,13 +420,13 @@ function MeetingsContent() {
                                             <Button
                                               type="button"
                                               variant="ghost"
-                                              size="sm"
+                                              
                                               onClick={async () => {
                                                 const url = `${window.location.origin}/room/${encodeURIComponent(m.room_name)}`;
                                                 await navigator.clipboard.writeText(url);
                                                 toast({
                                                   title: 'Meeting link copied.',
-                                                  variant: 'success',
+                                                  variant: 'default',
                                                 });
                                               }}
                                             >
@@ -658,7 +658,7 @@ function MeetingsContent() {
                                     Propose an introductory screening or full partner pitch with any discoverable startup.
                                   </p>
                                   <div style={{ marginTop: 4 }}>
-                                    <Button variant="light" size="sm" onClick={() => setModalOpen(true)}>
+                                    <Button variant="light"  onClick={() => setModalOpen(true)}>
                                       <Icon name="add" size={16} />
                                       Schedule meeting
                                     </Button>
@@ -696,7 +696,7 @@ function MeetingsContent() {
         )}
 
         <InvestorDisclaimer
-          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'info' })}
+          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'default' })}
         />
 
         <Modal

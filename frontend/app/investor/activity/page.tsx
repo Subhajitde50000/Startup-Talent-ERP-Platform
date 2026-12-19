@@ -24,15 +24,15 @@ import InvestorActivityLoading, { ActivitySkeleton } from './loading';
 
 function ActivityContent() {
   const { toast } = useToast();
-  const [events, setEvents] = useState([]);
-  const [stats, setStats] = useState(null);
+  const [events, setEvents] = useState<any[]>([]);
+  const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [eventType, setEventType] = useState('');
-  const [detail, setDetail] = useState(null);
+  const [detail, setDetail] = useState<any>(null);
 
-  const load = useCallback(async (type) => {
+  const load = useCallback(async (type: string) => {
     setLoading(true);
     setError('');
     try {
@@ -42,7 +42,7 @@ function ActivityContent() {
       ]);
       setEvents(page.items);
       setStats(statsRes);
-    } catch (err) {
+    } catch (err: any) {
       setError(err?.message || 'Could not load your activity log.');
       setEvents([]);
       setStats(null);
@@ -91,7 +91,7 @@ function ActivityContent() {
               onClick={() =>
                 toast({
                   title: 'Audit log exported.',
-                  variant: 'success',
+                  variant: 'default',
                 })
               }
             >
@@ -180,7 +180,7 @@ function ActivityContent() {
             <div style={{ maxWidth: 360 }}>
               <SearchPill
                 value={query}
-                onChange={setQuery}
+                onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search audit actions, companies, entities..."
                 label="Search audit log"
               />
@@ -282,7 +282,7 @@ function ActivityContent() {
                                 <Button
                                   type="button"
                                   variant="ghost"
-                                  size="sm"
+                                  
                                   onClick={(ev) => {
                                     ev.stopPropagation();
                                     setDetail(e);
@@ -347,7 +347,7 @@ function ActivityContent() {
             </div>
 
             <InvestorDisclaimer
-              onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'info' })}
+              onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'default' })}
             />
 
             <Modal

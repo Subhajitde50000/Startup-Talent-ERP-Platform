@@ -29,12 +29,12 @@ const STAGE_LABELS = {
   mature: 'Mature',
 };
 
-function formatCriteria(criteria) {
+function formatCriteria(criteria: any) {
   if (!criteria || Object.keys(criteria).length === 0) {
     return 'All stages · All sectors · Investment Ready included';
   }
   const parts = [];
-  if (criteria.stage) parts.push(STAGE_LABELS[criteria.stage] || criteria.stage);
+  if (criteria.stage) parts.push((STAGE_LABELS as Record<string, string>)[criteria.stage] || criteria.stage);
   if (criteria.sector) parts.push(criteria.sector);
   if (criteria.city) parts.push(criteria.city);
   if (criteria.q) parts.push(`"${criteria.q}"`);
@@ -44,7 +44,7 @@ function formatCriteria(criteria) {
   return parts.join(' · ');
 }
 
-function formatShortDate(value) {
+function formatShortDate(value: any) {
   if (!value) return '—';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '—';
@@ -52,21 +52,21 @@ function formatShortDate(value) {
 }
 
 function SearchesContent() {
-  const { user } = useAuth();
+  const { user } = useAuth() as any;
   const { toast } = useToast();
   const [searchTab, setSearchTab] = useState('Saved searches');
   const [modalOpen, setModalOpen] = useState(false);
   const [phase, setPhase] = useState('loading'); // loading | ready | error
-  const [searches, setSearches] = useState([]);
-  const [matchCounts, setMatchCounts] = useState({});
+  const [searches, setSearches] = useState<any[]>([]);
+  const [matchCounts, setMatchCounts] = useState<Record<string, any>>({});
   const [error, setError] = useState('');
   const [newSearchName, setNewSearchName] = useState('');
   const [newSearchStage, setNewSearchStage] = useState('');
   const [newSearchSector, setNewSearchSector] = useState('');
   const [creating, setCreating] = useState(false);
-  const [togglingId, setTogglingId] = useState(null);
-  const [duplicatingId, setDuplicatingId] = useState(null);
-  const [deletingId, setDeletingId] = useState(null);
+  const [togglingId, setTogglingId] = useState<any>(null);
+  const [duplicatingId, setDuplicatingId] = useState<any>(null);
+  const [deletingId, setDeletingId] = useState<any>(null);
 
   const load = async () => {
     setPhase('loading');
@@ -74,7 +74,7 @@ function SearchesContent() {
     try {
       const list = await api.investorSearches.list();
       setSearches(list);
-      const counts = {};
+      const counts: Record<string, number> = {};
       await Promise.all(
         list.map(async (s) => {
           try {
@@ -87,7 +87,7 @@ function SearchesContent() {
       );
       setMatchCounts(counts);
       setPhase('ready');
-    } catch (err) {
+    } catch (err: any) {
       setPhase('error');
       setError(err instanceof ApiError ? err.message : 'Could not load saved searches.');
     }
@@ -101,7 +101,7 @@ function SearchesContent() {
   const totalMatches = Object.values(matchCounts).reduce((a, b) => a + b, 0);
   const activeAlertsCount = searches.filter((s) => s.is_active).length;
 
-  const createSearch = async (ev) => {
+  const createSearch = async (ev: any) => {
     ev?.preventDefault?.();
     if (!newSearchName.trim() || creating) return;
     setCreating(true);
@@ -114,70 +114,70 @@ function SearchesContent() {
           investment_ready_only: false,
         },
       });
-      toast({ title: `Saved search "${newSearchName.trim()}" created.`, variant: 'success' });
+      toast({ title: `Saved search "${newSearchName.trim()}" created.`, variant: 'default' });
       setNewSearchName('');
       setNewSearchStage('');
       setNewSearchSector('');
       setModalOpen(false);
       load();
-    } catch (err) {
+    } catch (err: any) {
       toast({
         title: err instanceof ApiError ? err.message : 'Could not create the search.',
-        variant: 'error',
+        variant: 'warn',
       });
     } finally {
       setCreating(false);
     }
   };
 
-  const handleToggleAlert = async (search) => {
+  const handleToggleAlert = async (search: any) => {
     setTogglingId(search.id);
     try {
       await api.investorSearches.update(search.id, { is_active: !search.is_active });
       toast({
         title: search.is_active ? 'Alerts paused.' : 'Alerts resumed.',
-        variant: 'success',
+        variant: 'default',
       });
       load();
-    } catch (err) {
+    } catch (err: any) {
       toast({
         title: err instanceof ApiError ? err.message : 'Could not update alerts.',
-        variant: 'error',
+        variant: 'warn',
       });
     } finally {
       setTogglingId(null);
     }
   };
 
-  const handleDuplicate = async (search) => {
+  const handleDuplicate = async (search: any) => {
     setDuplicatingId(search.id);
     try {
       await api.investorSearches.create({
         name: `${search.name} (Copy)`,
         criteria: search.criteria,
       });
-      toast({ title: 'Search duplicated.', variant: 'success' });
+      toast({ title: 'Search duplicated.', variant: 'default' });
       load();
-    } catch (err) {
+    } catch (err: any) {
       toast({
         title: err instanceof ApiError ? err.message : 'Could not duplicate.',
-        variant: 'error',
+        variant: 'warn',
       });
     } finally {
       setDuplicatingId(null);
     }
   };
 
-  const handleDelete = async (search) => {
+  const handleDelete = async (search: any) => {
     setDeletingId(search.id);
     try {
       await api.investorSearches.remove(search.id);
-      toast({ title: 'Search deleted.', variant: 'success' });
+      toast({ title: 'Search deleted.', variant: 'default' });
       load();
-    } catch (err) {
+    } catch (err: any) {
       toast({
         title: err instanceof ApiError ? err.message : 'Could not delete.',
-        variant: 'error',
+        variant: 'warn',
       });
     } finally {
       setDeletingId(null);
@@ -334,7 +334,7 @@ function SearchesContent() {
                                   <span className="fm-display" style={{ fontSize: 16, fontWeight: 700 }}>
                                     {s.name}
                                   </span>
-                                  <Badge variant={s.is_active ? 'green' : 'neutral'}>
+                                  <Badge variant={s.is_active ? 'soft' : 'neutral'}>
                                     {s.is_active ? 'Alerts on' : 'Alerts paused'}
                                   </Badge>
                                 </div>
@@ -379,7 +379,7 @@ function SearchesContent() {
                               </Link>
                               <Button
                                 variant="ghost"
-                                size="sm"
+                                
                                 loading={togglingId === s.id}
                                 onClick={() => handleToggleAlert(s)}
                               >
@@ -387,7 +387,7 @@ function SearchesContent() {
                               </Button>
                               <Button
                                 variant="ghost"
-                                size="sm"
+                                
                                 loading={duplicatingId === s.id}
                                 onClick={() => handleDuplicate(s)}
                               >
@@ -395,7 +395,7 @@ function SearchesContent() {
                               </Button>
                               <Button
                                 variant="ghost"
-                                size="sm"
+                                
                                 loading={deletingId === s.id}
                                 onClick={() => handleDelete(s)}
                                 style={{ color: 'var(--fm-amber-ink)' }}
@@ -474,7 +474,7 @@ function SearchesContent() {
                         : 'Save a stage and sector filter to track matching startups without re-entering criteria.'}
                     </p>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
-                      <Button variant="light" size="sm" onClick={() => setModalOpen(true)}>
+                      <Button variant="light"  onClick={() => setModalOpen(true)}>
                         <Icon name="add" size={14} />
                         New saved search
                       </Button>
@@ -501,7 +501,7 @@ function SearchesContent() {
             </div>
 
             <InvestorDisclaimer
-              onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'info' })}
+              onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'default' })}
             />
 
             <Modal

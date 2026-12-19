@@ -2,8 +2,12 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Receipt, Check, CreditCard, X } from 'lucide-react';
-import { InvestorShell, Card, Button } from '@/components';
+import { InvestorShell, Card as RawCard, Button as RawButton } from '@/components';
 import { InvestorDisclaimer } from '../investor-data';
+
+const Shell = InvestorShell as any;
+const Card = RawCard as any;
+const Button = RawButton as any;
 
 export default function InvestorBillingPage() {
   const [tab, setTab] = useState('Plan');
@@ -12,7 +16,7 @@ export default function InvestorBillingPage() {
   const [modal, setModal] = useState('');
 
   return (
-    <InvestorShell
+    <Shell
       active="Billing"
       module="Deal flow"
       title="Membership & billing"
@@ -23,7 +27,7 @@ export default function InvestorBillingPage() {
         </span>
       }
     >
-      {({ notify }) => (
+      {({ notify }: { notify: any }) => (
         <>
           {/* Stat Strip */}
           <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -217,7 +221,7 @@ export default function InvestorBillingPage() {
                     <div className="mt-1.5 h-2 rounded-full bg-[#E5E1D8] overflow-hidden">
                       <div
                         className="h-full rounded-full bg-ink"
-                        style={{ width: `${(used / max) * 100}%` }}
+                        style={{ width: `${(Number(used) / Number(max)) * 100}%` }}
                       />
                     </div>
                     <span className="mt-1 block text-[11px] text-[#4A5568]">{hint}</span>
@@ -408,6 +412,6 @@ export default function InvestorBillingPage() {
           )}
         </>
       )}
-    </InvestorShell>
+    </Shell>
   );
 }

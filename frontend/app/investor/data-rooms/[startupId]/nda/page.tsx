@@ -36,21 +36,21 @@ const NDA_STEPS = [
   '4. Access granted',
 ];
 
-async function grantForStartup(startupId, signal) {
+async function grantForStartup(startupId: string, signal: AbortSignal) {
   const result = await api.dataRoomAccess.list({ startup_org_id: startupId, limit: 20 }, signal);
   return result.items.find((request) => request.status === 'approved') ?? result.items[0] ?? null;
 }
 
-function NdaForm({ grant, org, onSaved }) {
+function NdaForm({ grant, org, onSaved }: { grant: any; org: any; onSaved: (saved?: any) => void }) {
   const { toast } = useToast();
   const [legalName, setLegalName] = useState(grant.nda_legal_name ?? '');
   const [agreed, setAgreed] = useState(false);
   const [purposeAgreed, setPurposeAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [fields, setFields] = useState({});
+  const [fields, setFields] = useState<Record<string, any>>({});
 
-  const loader = useCallback((signal) => api.dataRoomAccess.nda(grant.id, signal), [grant.id]);
+  const loader = useCallback((signal: AbortSignal) => api.dataRoomAccess.nda(grant.id, signal), [grant.id]);
   const preview = usePrivatePreview(loader);
   const write = ['owner', 'admin', 'member'].includes(org.my_role ?? '');
 
@@ -62,7 +62,7 @@ function NdaForm({ grant, org, onSaved }) {
         ? 2
         : 1;
 
-  const handleSubmit = async (event) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (busy || grant.nda_signed_at) return;
     setBusy(true);
@@ -76,9 +76,9 @@ function NdaForm({ grant, org, onSaved }) {
         agreed,
         purpose_agreed: purposeAgreed,
       });
-      toast({ title: 'NDA acknowledgment recorded.', variant: 'success' });
+      toast({ title: 'NDA acknowledgment recorded.', variant: 'default' });
       onSaved();
-    } catch (err) {
+    } catch (err: any) {
       setError(message(err));
       setFields(fieldErrorsFrom(err));
     } finally {
@@ -94,7 +94,7 @@ function NdaForm({ grant, org, onSaved }) {
           {NDA_STEPS.map((step, index) => {
             const done = index < completedSteps;
             return (
-              <Badge key={step} variant={done ? 'green' : 'neutral'}>
+              <Badge key={step} variant={done ? 'soft' : 'neutral'}>
                 {step}
               </Badge>
             );
@@ -241,7 +241,7 @@ function NdaForm({ grant, org, onSaved }) {
 }
 
 function NdaContent() {
-  const params = useParams();
+  const params = useParams<any>();
   const startupId = String(params?.startupId || '');
   const { toast } = useToast();
 
@@ -354,7 +354,7 @@ function NdaContent() {
         )}
 
         <InvestorDisclaimer
-          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'info' })}
+          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'default' })}
         />
       </div>
     </AppShell>

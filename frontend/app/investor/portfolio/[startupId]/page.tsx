@@ -28,13 +28,13 @@ const PORTFOLIO_TABS = [
   'Meetings and notes',
 ];
 
-function statusBadgeVariant(status) {
-  if (status === 'active') return 'green';
+function statusBadgeVariant(status: string) {
+  if (status === 'active') return 'soft';
   if (status === 'written_off') return 'warn';
   return 'neutral';
 }
 
-function formatShortDate(value) {
+function formatShortDate(value: any) {
   if (!value) return '—';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '—';
@@ -42,11 +42,11 @@ function formatShortDate(value) {
 }
 
 function PortfolioCompanyContent() {
-  const params = useParams();
+  const params = useParams<any>();
   const startupId = String(params?.startupId || '');
   const { toast } = useToast();
 
-  const [holding, setHolding] = useState(null);
+  const [holding, setHolding] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [portfolioTab, setPortfolioTab] = useState('Overview');
@@ -65,7 +65,7 @@ function PortfolioCompanyContent() {
         (h) => h.startup_slug === startupId || h.startup_org_id === startupId
       );
       setHolding(match || null);
-    } catch (err) {
+    } catch (err: any) {
       setError(err?.message || 'Could not load this company view.');
       setHolding(null);
     } finally {
@@ -98,7 +98,7 @@ function PortfolioCompanyContent() {
                 onClick={() =>
                   toast({
                     title: 'Update request sent to the founding team.',
-                    variant: 'info',
+                    variant: 'default',
                   })
                 }
               >
@@ -425,7 +425,7 @@ function PortfolioCompanyContent() {
         )}
 
         <InvestorDisclaimer
-          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'info' })}
+          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'default' })}
         />
       </div>
     </AppShell>

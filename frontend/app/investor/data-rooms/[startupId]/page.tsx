@@ -25,18 +25,18 @@ import { api } from '@/lib/api/client';
 import { InvestorDisclaimer } from '../../investor-data';
 import InvestorDataRoomViewerLoading, { DataRoomViewerSkeleton } from './loading';
 
-async function grantForStartup(startupId, signal) {
+async function grantForStartup(startupId: string, signal: AbortSignal) {
   const result = await api.dataRoomAccess.list({ startup_org_id: startupId, limit: 20 }, signal);
   return result.items.find((request) => request.status === 'approved') ?? result.items[0] ?? null;
 }
 
-function RoomViewer({ startupId, grant, onInvalid }) {
+function RoomViewer({ startupId, grant, onInvalid }: { startupId: string; grant: any; onInvalid: () => void }) {
   const [folderId, setFolderId] = useState('');
   const [offset, setOffset] = useState(0);
-  const [selected, setSelected] = useState(null);
+  const [selected, setSelected] = useState<any>(null);
 
   const resource = useResource(
-    useCallback(async (signal) => {
+    useCallback(async (signal: AbortSignal) => {
       const [room, folders] = await Promise.all([
         api.dataRoomAccess.room(startupId, signal),
         api.dataRoomAccess.folders(startupId, { limit: 100 }, signal),
@@ -47,7 +47,7 @@ function RoomViewer({ startupId, grant, onInvalid }) {
 
   const documents = useResource(
     useCallback(
-      async (signal) =>
+      async (signal: AbortSignal) =>
         folderId
           ? api.dataRoomAccess.documents(startupId, { folder_id: folderId, limit: 20, offset }, signal)
           : null,
@@ -56,7 +56,7 @@ function RoomViewer({ startupId, grant, onInvalid }) {
   );
 
   const previewLoad = useCallback(
-    (signal) => api.dataRooms.content(selected.id, undefined, signal),
+    (signal: AbortSignal) => api.dataRooms.content(selected.id, undefined, signal),
     [selected]
   );
   const preview = usePrivatePreview(selected ? previewLoad : null);
@@ -98,7 +98,7 @@ function RoomViewer({ startupId, grant, onInvalid }) {
         Retrievals are logged. No watermark or download-prevention guarantee.
       </Banner>
 
-      {resource.loading && <DataRoomViewerSkeleton showBanner={false} />}
+      {resource.loading && <DataRoomViewerSkeleton />}
 
       {!resource.loading && resource.error && (
         <Card variant="warn">
@@ -195,7 +195,7 @@ function RoomViewer({ startupId, grant, onInvalid }) {
                 <Card variant="warn">
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     <span style={{ fontSize: 13 }}>{documents.error}</span>
-                    <Button variant="primary" size="sm" onClick={documents.reload}>
+                    <Button variant="primary"  onClick={documents.reload}>
                       Retry
                     </Button>
                   </div>
@@ -268,7 +268,7 @@ function RoomViewer({ startupId, grant, onInvalid }) {
                         <Button
                           type="button"
                           variant="ghost"
-                          size="sm"
+                          
                           disabled={offset === 0}
                           onClick={() => {
                             setSelected(null);
@@ -280,7 +280,7 @@ function RoomViewer({ startupId, grant, onInvalid }) {
                         <Button
                           type="button"
                           variant="ghost"
-                          size="sm"
+                          
                           disabled={offset + docPage.limit >= docPage.total}
                           onClick={() => {
                             setSelected(null);
@@ -333,7 +333,7 @@ function RoomViewer({ startupId, grant, onInvalid }) {
 }
 
 function ViewerContent() {
-  const params = useParams();
+  const params = useParams<any>();
   const startupId = String(params?.startupId || '');
   const { toast } = useToast();
 
@@ -451,7 +451,7 @@ function ViewerContent() {
         )}
 
         <InvestorDisclaimer
-          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'info' })}
+          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'default' })}
         />
       </div>
     </AppShell>

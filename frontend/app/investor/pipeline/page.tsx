@@ -53,11 +53,11 @@ const VIEW_OPTIONS = [
   { value: 'Funnel', label: 'Funnel' },
 ];
 
-function stageLabel(stage) {
-  return PIPELINE_STAGE_LABELS[stage] || stage;
+function stageLabel(stage: string) {
+  return (PIPELINE_STAGE_LABELS as Record<string, string>)[stage] || stage;
 }
 
-function formatMoney(value, currency = 'INR') {
+function formatMoney(value: any, currency = 'INR') {
   if (value === null || value === undefined || value === '') return '—';
   const num = Number(value);
   if (Number.isNaN(num)) return '—';
@@ -67,12 +67,12 @@ function formatMoney(value, currency = 'INR') {
   return sym + num.toLocaleString('en-IN');
 }
 
-function daysSince(dateStr) {
+function daysSince(dateStr: any) {
   if (!dateStr) return Infinity;
   return Math.floor((Date.now() - new Date(dateStr).getTime()) / (1000 * 60 * 60 * 24));
 }
 
-function formatShortDate(value) {
+function formatShortDate(value: any) {
   if (!value) return '—';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '—';
@@ -80,23 +80,23 @@ function formatShortDate(value) {
 }
 
 function PipelineContent() {
-  const { user } = useAuth();
+  const { user } = useAuth() as any;
   const { toast } = useToast();
   const [view, setView] = useState('Board');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
   const [phase, setPhase] = useState('loading'); // loading | ready | error
-  const [deals, setDeals] = useState([]);
+  const [deals, setDeals] = useState<any[]>([]);
   const [summary, setSummary] = useState({ counts: {}, total: 0 });
   const [error, setError] = useState('');
-  const [drawer, setDrawer] = useState(null);
-  const [draft, setDraft] = useState({});
+  const [drawer, setDrawer] = useState<any>(null);
+  const [draft, setDraft] = useState<Record<string, any>>({});
   const [savingDrawer, setSavingDrawer] = useState(false);
   const [removingDeal, setRemovingDeal] = useState(false);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [loadingAddModal, setLoadingAddModal] = useState(false);
-  const [shortlist, setShortlist] = useState([]);
-  const [addingShortlistId, setAddingShortlistId] = useState(null);
+  const [shortlist, setShortlist] = useState<any[]>([]);
+  const [addingShortlistId, setAddingShortlistId] = useState<any>(null);
 
   const load = async () => {
     setPhase('loading');
@@ -109,7 +109,7 @@ function PipelineContent() {
       setDeals(page.items);
       setSummary(sum);
       setPhase('ready');
-    } catch (err) {
+    } catch (err: any) {
       setPhase('error');
       setError(err instanceof ApiError ? err.message : 'Could not load your pipeline.');
     }
@@ -149,9 +149,9 @@ function PipelineContent() {
     .filter((d) => d.stage === 'offer' || d.stage === 'committed')
     .reduce((acc, d) => acc + (Number(d.ticket_size) || 0), 0);
 
-  const countsByStage = (stage) => summary.counts[stage] || 0;
+  const countsByStage = (stage: string) => (summary.counts as Record<string, number>)[stage] || 0;
 
-  const openDrawer = (deal) => {
+  const openDrawer = (deal: any) => {
     setDrawer(deal);
     setDraft({
       stage: deal.stage,
@@ -162,7 +162,7 @@ function PipelineContent() {
     });
   };
 
-  const saveDrawer = async (ev) => {
+  const saveDrawer = async (ev: any) => {
     ev?.preventDefault?.();
     if (!drawer || savingDrawer) return;
     setSavingDrawer(true);
@@ -183,12 +183,12 @@ function PipelineContent() {
         next_step: updated.next_step || '',
         fit_note: updated.fit_note || '',
       });
-      toast({ title: `Updated ${updated.startup_name}.`, variant: 'success' });
+      toast({ title: `Updated ${updated.startup_name}.`, variant: 'default' });
       load();
-    } catch (err) {
+    } catch (err: any) {
       const msg = err instanceof ApiError ? err.message : 'Could not save the deal.';
       setError(msg);
-      toast({ title: msg, variant: 'error' });
+      toast({ title: msg, variant: 'warn' });
     } finally {
       setSavingDrawer(false);
     }
@@ -199,13 +199,13 @@ function PipelineContent() {
     setRemovingDeal(true);
     try {
       await api.investorDeals.remove(drawer.id);
-      toast({ title: 'Deal removed from pipeline.', variant: 'success' });
+      toast({ title: 'Deal removed from pipeline.', variant: 'default' });
       setDrawer(null);
       load();
-    } catch (err) {
+    } catch (err: any) {
       toast({
         title: err instanceof ApiError ? err.message : 'Could not remove deal.',
-        variant: 'error',
+        variant: 'warn',
       });
     } finally {
       setRemovingDeal(false);
@@ -331,7 +331,7 @@ function PipelineContent() {
                   >
                     <SearchPill
                       value={search}
-                      onChange={setSearch}
+                      onChange={(e) => setSearch(e.target.value)}
                       placeholder="Search deals in pipeline..."
                       label="Search deals in pipeline"
                     />
@@ -382,7 +382,7 @@ function PipelineContent() {
                       <div>
                         <Button
                           variant="light"
-                          size="sm"
+                          
                           onClick={() => openDrawer(stalled[0])}
                         >
                           Update {stalled[0].startup_name}
@@ -390,7 +390,7 @@ function PipelineContent() {
                       </div>
                     ) : deals.length === 0 ? (
                       <div>
-                        <Button variant="light" size="sm" loading={loadingAddModal} onClick={openAdd}>
+                        <Button variant="light"  loading={loadingAddModal} onClick={openAdd}>
                           <Icon name="add" size={16} />
                           {loadingAddModal ? 'Loading…' : 'Add from shortlist'}
                         </Button>
@@ -574,22 +574,22 @@ function PipelineContent() {
                               onChange={async (e) => {
                                 try {
                                   const updated = await api.investorDeals.update(d.id, {
-                                    stage: e.target.value,
+                                    stage: e.target.value as any,
                                   });
                                   setDeals((prev) =>
                                     prev.map((x) => (x.id === updated.id ? updated : x))
                                   );
                                   toast({
                                     title: `Updated ${d.startup_name} stage to ${stageLabel(e.target.value)}.`,
-                                    variant: 'success',
+                                    variant: 'default',
                                   });
-                                } catch (err) {
+                                } catch (err: any) {
                                   toast({
                                     title:
                                       err instanceof ApiError
                                         ? err.message
                                         : 'Could not update stage.',
-                                    variant: 'error',
+                                    variant: 'warn',
                                   });
                                 }
                               }}
@@ -624,7 +624,7 @@ function PipelineContent() {
                             {formatShortDate(d.last_activity_at)}
                           </td>
                           <td style={{ padding: '12px 14px' }}>
-                            <Button variant="ghost" size="sm" onClick={() => openDrawer(d)}>
+                            <Button variant="ghost"  onClick={() => openDrawer(d)}>
                               Details
                               <Icon name="next" size={16} />
                             </Button>
@@ -722,7 +722,7 @@ function PipelineContent() {
                                 {stageLabel(d.stage)}
                               </div>
                             </div>
-                            <Button variant="ghost" size="sm" onClick={() => openDrawer(d)}>
+                            <Button variant="ghost"  onClick={() => openDrawer(d)}>
                               Schedule follow-up
                             </Button>
                           </div>
@@ -747,7 +747,7 @@ function PipelineContent() {
             </Card>
 
             <InvestorDisclaimer
-              onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'info' })}
+              onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'default' })}
             />
 
             {/* Deal Management Drawer */}
@@ -765,7 +765,7 @@ function PipelineContent() {
                   style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 12 }}
                 >
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                    <Badge variant="green">{stageLabel(draft.stage)}</Badge>
+                    <Badge variant="soft">{stageLabel(draft.stage)}</Badge>
                     {drawer.startup_sector && (
                       <Badge variant="neutral">{drawer.startup_sector}</Badge>
                     )}
@@ -934,7 +934,7 @@ function PipelineContent() {
                         </div>
                         <Button
                           variant="primary"
-                          size="sm"
+                          
                           loading={addingShortlistId === e.id}
                           onClick={async () => {
                             if (addingShortlistId) return;
@@ -947,10 +947,10 @@ function PipelineContent() {
                               setShortlist((prev) => prev.filter((entry) => entry.id !== e.id));
                               toast({
                                 title: `Added ${e.startup_name} to the pipeline.`,
-                                variant: 'success',
+                                variant: 'default',
                               });
                               load();
-                            } catch (err) {
+                            } catch (err: any) {
                               if (err instanceof ApiError && err.status === 409) {
                                 setShortlist((prev) => prev.filter((entry) => entry.id !== e.id));
                                 try {
@@ -960,13 +960,13 @@ function PipelineContent() {
                                 }
                                 toast({
                                   title: `${e.startup_name} is already in the pipeline.`,
-                                  variant: 'info',
+                                  variant: 'default',
                                 });
                               } else {
                                 toast({
                                   title:
                                     err instanceof ApiError ? err.message : 'Could not add deal.',
-                                  variant: 'error',
+                                  variant: 'warn',
                                 });
                               }
                             } finally {

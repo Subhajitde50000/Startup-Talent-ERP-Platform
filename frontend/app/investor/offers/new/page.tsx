@@ -32,12 +32,12 @@ const INSTRUMENTS = [
 function NewOfferContent() {
   const router = useRouter();
   const { toast } = useToast();
-  const [startups, setStartups] = useState([]);
+  const [startups, setStartups] = useState<any[]>([]);
   const [startupsLoading, setStartupsLoading] = useState(true);
   const [startupsError, setStartupsError] = useState('');
 
   const [startupOrgId, setStartupOrgId] = useState('');
-  const [rounds, setRounds] = useState([]);
+  const [rounds, setRounds] = useState<any[]>([]);
   const [roundsLoading, setRoundsLoading] = useState(false);
 
   const [form, setForm] = useState({
@@ -49,7 +49,7 @@ function NewOfferContent() {
     expires_on: '',
     notes: '',
   });
-  const [formErrors, setFormErrors] = useState({});
+  const [formErrors, setFormErrors] = useState<Record<string, any>>({});
   const [saving, setSaving] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
   const [submitError, setSubmitError] = useState('');
@@ -60,7 +60,7 @@ function NewOfferContent() {
     try {
       const page = await api.investorDiscovery.list({ limit: 50 });
       setStartups(page.items);
-    } catch (err) {
+    } catch (err: any) {
       setStartupsError(err?.message || 'Could not load startups.');
     } finally {
       setStartupsLoading(false);
@@ -100,7 +100,7 @@ function NewOfferContent() {
   const selectedStartup = startups.find((s) => s.org_id === startupOrgId);
   const selectedRound = rounds.find((r) => r.id === form.round_id);
 
-  const onSubmit = async (e) => {
+  const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormErrors({});
     setSubmitError('');
@@ -127,13 +127,13 @@ function NewOfferContent() {
       });
       // Create makes a draft; sending it puts it before the founder.
       await api.offers.send(created.id);
-      toast({ title: 'Offer submitted to founder.', variant: 'success' });
+      toast({ title: 'Offer submitted to founder.', variant: 'default' });
       router.push(`/investor/offers/${created.id}`);
-    } catch (err) {
+    } catch (err: any) {
       if (err instanceof ApiError) {
         setFormErrors(
           Object.fromEntries(
-            (err.details || []).map((d) => {
+            ((err.details as any[]) || []).map((d: any) => {
               const key = Array.isArray(d.loc) ? d.loc[d.loc.length - 1] : '';
               return [key, d.msg || 'Invalid value.'];
             })
@@ -162,12 +162,12 @@ function NewOfferContent() {
         expires_on: form.expires_on || null,
         notes: form.notes || null,
       });
-      toast({ title: 'Term sheet draft saved.', variant: 'success' });
+      toast({ title: 'Term sheet draft saved.', variant: 'default' });
       router.push(`/investor/offers/${created.id}`);
-    } catch (err) {
+    } catch (err: any) {
       toast({
         title: err instanceof ApiError ? err.message : 'Could not save the draft.',
-        variant: 'error',
+        variant: 'warn',
       });
     } finally {
       setSavingDraft(false);
@@ -218,7 +218,7 @@ function NewOfferContent() {
                 <Card variant="warn">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                     <span style={{ fontSize: 13 }}>{startupsError}</span>
-                    <Button type="button" variant="primary" size="sm" onClick={loadStartups}>
+                    <Button type="button" variant="primary"  onClick={loadStartups}>
                       Retry
                     </Button>
                   </div>
@@ -432,7 +432,7 @@ function NewOfferContent() {
               <Button
                 type="button"
                 variant="ghost"
-                onClick={() => toast({ title: 'Sample SAFE template downloaded.', variant: 'info' })}
+                onClick={() => toast({ title: 'Sample SAFE template downloaded.', variant: 'default' })}
               >
                 <Icon name="documents" size={16} />
                 Generate sample SAFE
@@ -522,7 +522,7 @@ function NewOfferContent() {
         </div>
 
         <InvestorDisclaimer
-          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'info' })}
+          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'default' })}
         />
       </div>
     </AppShell>

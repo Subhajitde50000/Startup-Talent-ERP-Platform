@@ -42,7 +42,7 @@ const SECTIONS = [
   { id: 'Danger zone', icon: 'warning' },
 ];
 
-const notifSlug = (label) =>
+const notifSlug = (label: string) =>
   label
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
@@ -52,7 +52,7 @@ const defaultNotif = () =>
   Object.fromEntries(NOTIF_CATEGORIES.map((label) => [label, [true, true, false]]));
 
 function SettingsContent() {
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser } = useAuth() as any;
   const { toast } = useToast();
 
   const [notif, setNotif] = useState(defaultNotif);
@@ -78,13 +78,14 @@ function SettingsContent() {
       try {
         const data = await api.notificationPreferences.get();
         if (cancelled) return;
-        if (data.items.length) {
+        const items = data.items || [];
+        if (items.length) {
           setNotif((prev) => {
             const next = { ...prev };
-            for (const item of data.items) {
+            for (const item of items) {
               const label = NOTIF_CATEGORIES.find((l) => notifSlug(l) === item.category);
               if (!label) continue;
-              const ch = { in_app: 0, email: 1, push: 2 }[item.channel];
+              const ch = ({ in_app: 0, email: 1, push: 2 } as Record<string, number>)[item.channel];
               if (ch != null) next[label][ch] = item.is_enabled;
             }
             return next;
@@ -113,18 +114,18 @@ function SettingsContent() {
         );
       }
       await api.notificationPreferences.update(items);
-      toast({ title: 'Notification preferences saved.', variant: 'success' });
-    } catch (err) {
+      toast({ title: 'Notification preferences saved.', variant: 'default' });
+    } catch (err: any) {
       toast({
         title: err instanceof ApiError ? err.message : 'Could not save preferences.',
-        variant: 'error',
+        variant: 'warn',
       });
     } finally {
       setNotifLoading(false);
     }
   };
 
-  const saveAccount = async (e) => {
+  const saveAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
     setSaving(true);
@@ -134,30 +135,30 @@ function SettingsContent() {
         phone: account.phone || null,
         timezone: account.timezone,
       });
-      await refreshUser();
-      toast({ title: 'Account profile details updated.', variant: 'success' });
-    } catch (err) {
+      await refreshUser?.();
+      toast({ title: 'Account profile details updated.', variant: 'default' });
+    } catch (err: any) {
       toast({
         title: err instanceof ApiError ? err.message : 'Could not save your profile.',
-        variant: 'error',
+        variant: 'warn',
       });
     } finally {
       setSaving(false);
     }
   };
 
-  const saveVisibility = async (value) => {
+  const saveVisibility = async (value: string) => {
     const next = value !== 'stealth';
     setProfilePublic(next);
     try {
       await api.users.updateMe({ profile_public: next });
-      await refreshUser();
-      toast({ title: 'Visibility updated.', variant: 'success' });
-    } catch (err) {
+      await refreshUser?.();
+      toast({ title: 'Visibility updated.', variant: 'default' });
+    } catch (err: any) {
       setProfilePublic(!next);
       toast({
         title: err instanceof ApiError ? err.message : 'Could not save visibility.',
-        variant: 'error',
+        variant: 'warn',
       });
     }
   };
@@ -167,9 +168,9 @@ function SettingsContent() {
     setDeleting(true);
     try {
       await api.users.createDeleteRequest();
-      toast({ title: 'Deletion request submitted.', variant: 'success' });
+      toast({ title: 'Deletion request submitted.', variant: 'default' });
       setModal('');
-    } catch (err) {
+    } catch (err: any) {
       toast({
         title:
           err instanceof ApiError && err.code === 'CONFLICT'
@@ -177,7 +178,7 @@ function SettingsContent() {
             : err instanceof ApiError
               ? err.message
               : 'Could not submit the request.',
-        variant: 'error',
+        variant: 'warn',
       });
       setModal('');
     } finally {
@@ -215,7 +216,7 @@ function SettingsContent() {
                 <strong>Active &amp; Compliant</strong>
               </span>
             </div>
-            <Badge variant="green">Full Access Level</Badge>
+            <Badge variant="soft">Full Access Level</Badge>
           </div>
         </Card>
 
@@ -256,7 +257,7 @@ function SettingsContent() {
                       cursor: 'pointer',
                     }}
                   >
-                    <Icon name={s.icon} size={16} />
+                    <Icon name={s.icon as any} size={16} />
                     <span>{s.id}</span>
                   </button>
                 );
@@ -381,7 +382,7 @@ function SettingsContent() {
                         Authenticator app (TOTP) enabled
                       </div>
                     </div>
-                    <Badge variant="green">Enabled</Badge>
+                    <Badge variant="soft">Enabled</Badge>
                   </div>
 
                   <div
@@ -405,9 +406,9 @@ function SettingsContent() {
                     <Button
                       type="button"
                       variant="ghost"
-                      size="sm"
+                      
                       onClick={() =>
-                        toast({ title: 'Terminated all remote sessions.', variant: 'success' })
+                        toast({ title: 'Terminated all remote sessions.', variant: 'default' })
                       }
                       style={{ color: 'var(--fm-amber-ink)' }}
                     >
@@ -430,7 +431,7 @@ function SettingsContent() {
                 <Button
                   variant="ghost"
                   onClick={() =>
-                    toast({ title: 'Investor certification documents displayed.', variant: 'info' })
+                    toast({ title: 'Investor certification documents displayed.', variant: 'default' })
                   }
                 >
                   <Icon name="documents" size={16} />
@@ -454,7 +455,7 @@ function SettingsContent() {
                   <h2 className="fm-display" style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>
                     Team members &amp; roles
                   </h2>
-                  <Button variant="primary" size="sm" onClick={() => setModal('invite-member')}>
+                  <Button variant="primary"  onClick={() => setModal('invite-member')}>
                     <Icon name="add" size={16} />
                     Invite colleague
                   </Button>
@@ -482,7 +483,7 @@ function SettingsContent() {
                       </div>
                     </div>
                   </div>
-                  <Badge variant="green">Active</Badge>
+                  <Badge variant="soft">Active</Badge>
                 </div>
               </Card>
             )}
@@ -571,7 +572,7 @@ function SettingsContent() {
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <Button
                     variant="primary"
-                    onClick={() => toast({ title: 'Preferences saved.', variant: 'success' })}
+                    onClick={() => toast({ title: 'Preferences saved.', variant: 'default' })}
                   >
                     Update criteria
                   </Button>
@@ -591,7 +592,7 @@ function SettingsContent() {
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    toast({ title: 'Data room defaults updated.', variant: 'success' });
+                    toast({ title: 'Data room defaults updated.', variant: 'default' });
                   }}
                   style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
                 >
@@ -628,7 +629,7 @@ function SettingsContent() {
                   <Button
                     type="button"
                     variant="ghost"
-                    onClick={() => toast({ title: 'Inbound requests paused.', variant: 'info' })}
+                    onClick={() => toast({ title: 'Inbound requests paused.', variant: 'default' })}
                   >
                     Pause inbound requests
                   </Button>
@@ -646,7 +647,7 @@ function SettingsContent() {
         </div>
 
         <InvestorDisclaimer
-          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'info' })}
+          onLearnMore={() => toast({ title: 'Platform disclaimer opened.', variant: 'default' })}
         />
 
         {/* Invite Member Modal */}
@@ -661,7 +662,7 @@ function SettingsContent() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              toast({ title: `Invitation sent to ${inviteEmail}.`, variant: 'success' });
+              toast({ title: `Invitation sent to ${inviteEmail}.`, variant: 'default' });
               setModal('');
               setInviteEmail('');
             }}
