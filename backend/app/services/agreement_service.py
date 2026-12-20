@@ -798,11 +798,18 @@ async def summary_for_workspace(
     rows = list(
         (
             await db.execute(
-                select(MentorAgreement).where(
-                    MentorAgreement.mentorship_id == m.id,
-                    MentorAgreement.status.in_(
-                        [AgreementStatus.signed.value, AgreementStatus.sent.value]
+                _visible(
+                    select(MentorAgreement).where(
+                        MentorAgreement.mentorship_id == m.id,
+                        MentorAgreement.status.in_(
+                            [
+                                AgreementStatus.signed.value,
+                                AgreementStatus.sent.value,
+                                AgreementStatus.draft.value,
+                            ]
+                        ),
                     ),
+                    side,
                 )
             )
         ).scalars()
@@ -823,7 +830,12 @@ async def summary_for_workspace(
         )
 
     current = next((r for r in rows if r.status == AgreementStatus.signed), None)
-    pending = next((r for r in rows if r.status == AgreementStatus.sent), None)
+    # Show the caller's own unsent draft ahead of a sent version so saving a
+    # draft and returning to the workspace always surfaces it. The other side
+    # never receives this draft because `_visible` already filtered it out.
+    pending = next((r for r in rows if r.status == AgreementStatus.draft), None) or next(
+        (r for r in rows if r.status == AgreementStatus.sent), None
+    )
     return AgreementSummary(
         current=read(current) if current else None, pending=read(pending) if pending else None
     )

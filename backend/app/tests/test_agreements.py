@@ -613,3 +613,48 @@ async def test_cancelling_the_mentorship_closes_agreements(client: AsyncClient) 
         await client.get(f"{API}/agreements/{signed['id']}", headers=ctx["mentor"]["headers"])
     ).json()
     assert body["status"] == "terminated" and body["can_terminate"] is False
+
+
+async def test_workspace_summary_shows_own_draft_without_leaking(client: AsyncClient) -> None:
+    ctx = await _pair(client, "agr-ws-draft")
+    ws = f"{API}/mentorships/{ctx['mid']}/workspace"
+
+    # Mentor saves a draft: visible to mentor in workspace pending, hidden from startup.
+    mentor_draft = await _draft(client, ctx, "mentor")
+    mentor_card = (await client.get(ws, headers=ctx["mentor"]["headers"])).json()["agreement"]
+    assert mentor_card["current"] is None
+    assert mentor_card["pending"]["id"] == mentor_draft["id"]
+    assert mentor_card["pending"]["status"] == "draft"
+    assert mentor_card["pending"]["can_edit"] is True
+
+    founder_card = (await client.get(ws, headers=ctx["founder"]["headers"])).json()["agreement"]
+    assert founder_card == {"current": None, "pending": None}
+
+    # Startup saves its own draft: each side sees only its own draft.
+    founder_draft = await _draft(client, ctx, "founder")
+    founder_card = (await client.get(ws, headers=ctx["founder"]["headers"])).json()["agreement"]
+    assert founder_card["pending"]["id"] == founder_draft["id"]
+    assert founder_card["pending"]["can_edit"] is True
+
+    mentor_card = (await client.get(ws, headers=ctx["mentor"]["headers"])).json()["agreement"]
+    assert mentor_card["pending"]["id"] == mentor_draft["id"]
+
+    # After mentor sends, mentor sees the sent version; startup sees its own
+    # draft until discarded, after which startup sees the sent version too.
+    sent = await _send(client, ctx, mentor_draft["id"])
+    mentor_card = (await client.get(ws, headers=ctx["mentor"]["headers"])).json()["agreement"]
+    assert mentor_card["pending"]["id"] == sent["id"]
+    assert mentor_card["pending"]["status"] == "sent"
+
+    # A new mentor draft while a sent version exists is surfaced to the mentor
+    # without leaking to the startup.
+    mentor_draft_2 = await _draft(client, ctx, "mentor", change_reason=REASON)
+    mentor_card = (await client.get(ws, headers=ctx["mentor"]["headers"])).json()["agreement"]
+    assert mentor_card["pending"]["id"] == mentor_draft_2["id"]
+    assert mentor_card["pending"]["status"] == "draft"
+
+    await client.delete(f"{API}/agreements/{founder_draft['id']}", headers=ctx["founder"]["headers"])
+    founder_card = (await client.get(ws, headers=ctx["founder"]["headers"])).json()["agreement"]
+    assert founder_card["pending"]["id"] == sent["id"]
+    assert founder_card["pending"]["status"] == "sent"
+

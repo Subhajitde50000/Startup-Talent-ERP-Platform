@@ -8,11 +8,11 @@ export function MentorshipBillingSkeleton() {
         <Skeleton width={260} height={28} />
         <Skeleton width={340} height={16} />
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 'var(--fm-gap)' }}>
-        <div style={{ gridColumn: 'span 2', display: 'flex', flexDirection: 'column', gap: 'var(--fm-gap)' }}>
+      <div className="fm-row" style={{ alignItems: 'flex-start' }}>
+        <div style={{ flex: '1.6 1 460px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 'var(--fm-gap)' }}>
           <Card variant="lg">
             <Skeleton width={180} height={18} />
-            <div style={{ marginTop: 14, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div style={{ marginTop: 14, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
               <Skeleton width="100%" height={56} />
               <Skeleton width="100%" height={56} />
               <Skeleton width="100%" height={56} />
@@ -29,7 +29,7 @@ export function MentorshipBillingSkeleton() {
             </div>
           </Card>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--fm-gap)' }}>
+        <div style={{ flex: '1 1 260px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 'var(--fm-gap)' }}>
           <Card>
             <Skeleton width={130} height={18} />
             <div style={{ marginTop: 12 }}>
