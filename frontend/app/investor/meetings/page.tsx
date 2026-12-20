@@ -18,6 +18,13 @@ import {
   useToast,
 } from '@/components/ui/index';
 import { api } from '@/lib/api/client';
+import {
+  buildMonthCells,
+  downloadMeetingIcs,
+  toDateTimeLocalInput,
+  toLocalDateKey,
+  toUtcIso,
+} from '@/lib/meeting-utils';
 import { InvestorDisclaimer } from '../investor-data';
 import InvestorMeetingsLoading, { MeetingsSkeleton } from './loading';
 
@@ -66,6 +73,17 @@ function MeetingsContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [pendingCount, setPendingCount] = useState(0);
+  const [busyId, setBusyId] = useState('');
+
+  const [rescheduleTarget, setRescheduleTarget] = useState<any>(null);
+  const [rescheduleTime, setRescheduleTime] = useState('');
+  const [rescheduleError, setRescheduleError] = useState('');
+  const [savingReschedule, setSavingReschedule] = useState(false);
+
+  const [calMonth, setCalMonth] = useState(() => {
+    const d = new Date();
+    return { year: d.getFullYear(), month: d.getMonth() };
+  });
 
   const [startups, setStartups] = useState<any[]>([]);
   const [form, setForm] = useState({
@@ -122,13 +140,19 @@ function MeetingsContent() {
   const upcoming = useMemo(
     () =>
       meetings
-        .filter(
-          (m) =>
-            (m.status === 'proposed' || m.status === 'confirmed') &&
-            new Date(m.scheduled_at).getTime() >= now
-        )
+        .filter((m) => m.status === 'proposed' || m.status === 'confirmed')
         .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime()),
-    [meetings, now]
+    [meetings]
+  );
+
+  const actionNeeded = useMemo(
+    () => upcoming.filter((m) => m.can_confirm || new Date(m.scheduled_at).getTime() < now),
+    [upcoming, now]
+  );
+
+  const awaitingConfirmation = useMemo(
+    () => meetings.filter((m) => m.status === 'proposed' && m.can_confirm),
+    [meetings]
   );
 
   const completed = useMemo(
@@ -139,25 +163,87 @@ function MeetingsContent() {
     [meetings]
   );
 
+  const pastMeetings = useMemo(
+    () =>
+      meetings
+        .filter((m) => m.status === 'completed' || m.status === 'cancelled')
+        .sort((a, b) => new Date(b.scheduled_at).getTime() - new Date(a.scheduled_at).getTime()),
+    [meetings]
+  );
+
   const meetingsThisWeek = useMemo(
     () =>
       meetings.filter((m) => {
         const t = new Date(m.scheduled_at).getTime();
-        return t >= now && t <= weekEnd;
+        return (m.status === 'proposed' || m.status === 'confirmed') && t >= now && t <= weekEnd;
       }).length,
     [meetings, now, weekEnd]
   );
 
-  // Calendar: group every meeting by its day.
+  // Calendar: group every meeting by its local day.
   const calendar = useMemo(() => {
-    const byDay = new Map();
+    const byDay = new Map<string, any[]>();
     for (const m of meetings) {
-      const key = new Date(m.scheduled_at).toISOString().slice(0, 10);
+      const key = toLocalDateKey(m.scheduled_at);
+      if (!key) continue;
       if (!byDay.has(key)) byDay.set(key, []);
-      byDay.get(key).push(m);
+      byDay.get(key)!.push(m);
     }
     return byDay;
   }, [meetings]);
+
+  const calendarCells = useMemo(
+    () => buildMonthCells(calMonth.year, calMonth.month),
+    [calMonth]
+  );
+
+  const handleTransition = async (m: any, status: 'confirmed' | 'cancelled' | 'completed') => {
+    setBusyId(m.id);
+    try {
+      await api.engagement.transitionMeeting(m.id, status);
+      toast({
+        title:
+          status === 'confirmed'
+            ? 'Meeting confirmed.'
+            : status === 'completed'
+              ? 'Meeting marked completed.'
+              : 'Meeting cancelled.',
+      });
+      await load();
+    } catch (err: any) {
+      toast({ title: err?.message || 'Could not update meeting.', variant: 'warn' });
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const openReschedule = (m: any) => {
+    setRescheduleTarget(m);
+    setRescheduleTime(toDateTimeLocalInput(m.scheduled_at));
+    setRescheduleError('');
+  };
+
+  const onReschedule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rescheduleTarget) return;
+    const iso = toUtcIso(rescheduleTime);
+    if (!iso) {
+      setRescheduleError('Pick a valid date and time.');
+      return;
+    }
+    setSavingReschedule(true);
+    setRescheduleError('');
+    try {
+      await api.engagement.updateMeeting(rescheduleTarget.id, { scheduled_at: iso });
+      toast({ title: 'Meeting rescheduled. Waiting for startup confirmation.' });
+      setRescheduleTarget(null);
+      await load();
+    } catch (err: any) {
+      setRescheduleError(err?.message || 'Could not reschedule the meeting.');
+    } finally {
+      setSavingReschedule(false);
+    }
+  };
 
   const onSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -166,7 +252,8 @@ function MeetingsContent() {
       setFormError('Choose a startup to meet.');
       return;
     }
-    if (!form.scheduled_at) {
+    const iso = toUtcIso(form.scheduled_at);
+    if (!iso) {
       setFormError('Pick a proposed time.');
       return;
     }
@@ -176,7 +263,7 @@ function MeetingsContent() {
       await api.engagement.createMeeting({
         startup_org_id: form.startup_org_id,
         meeting_type: form.meeting_type,
-        scheduled_at: form.scheduled_at,
+        scheduled_at: iso,
         duration_minutes: type?.minutes ?? 30,
         agenda: form.agenda || null,
         location: form.location || null,
@@ -275,17 +362,18 @@ function MeetingsContent() {
               </div>
               <div style={{ flex: '1 1 200px', minWidth: 0 }}>
                 <StatCard
-                  label="Meetings without notes"
-                  icon="edit"
-                  value={completed.length > 0 ? completed.length : undefined}
-                  hint="Ready for debrief"
+                  label="Action needed"
+                  icon="warning"
+                  value={actionNeeded.length > 0 ? actionNeeded.length : undefined}
+                  hint={actionNeeded.length > 0 ? 'To confirm or complete' : 'All caught up'}
                 />
               </div>
               <div style={{ flex: '1 1 200px', minWidth: 0 }}>
                 <StatCard
-                  label="Avg. days to decision"
-                  icon="analytics"
-                  hint="Calculated from closed deals"
+                  label="Completed meetings"
+                  icon="done"
+                  value={completed.length > 0 ? completed.length : undefined}
+                  hint="Ready for debrief"
                 />
               </div>
             </div>
@@ -368,6 +456,9 @@ function MeetingsContent() {
                                               <Badge variant={statusBadgeVariant(m.status)}>
                                                 {m.status}
                                               </Badge>
+                                              {new Date(m.scheduled_at).getTime() < now && (
+                                                <Badge variant="warn">Past due</Badge>
+                                              )}
                                             </div>
                                             <p style={{ margin: '4px 0 0', fontSize: 13, fontWeight: 600 }}>
                                               {fmtDate(m.scheduled_at)} · {fmtTime(m.scheduled_at)}
@@ -401,26 +492,69 @@ function MeetingsContent() {
                                         >
                                           Prepare profile &amp; deck
                                         </Link>
+                                        {m.can_confirm && (
+                                          <Button
+                                            type="button"
+                                            variant="primary"
+                                            disabled={busyId === m.id}
+                                            onClick={() => handleTransition(m, 'confirmed')}
+                                          >
+                                            Confirm
+                                          </Button>
+                                        )}
                                         <Button
                                           type="button"
                                           variant="ghost"
-                                          
-                                          onClick={() =>
+                                          disabled={busyId === m.id}
+                                          onClick={() => openReschedule(m)}
+                                        >
+                                          Reschedule
+                                        </Button>
+                                        {m.status === 'confirmed' && (
+                                          <Button
+                                            type="button"
+                                            variant="ghost"
+                                            disabled={busyId === m.id}
+                                            onClick={() => handleTransition(m, 'completed')}
+                                          >
+                                            Mark completed
+                                          </Button>
+                                        )}
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          disabled={busyId === m.id}
+                                          onClick={() => handleTransition(m, 'cancelled')}
+                                        >
+                                          Cancel
+                                        </Button>
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          onClick={() => {
+                                            downloadMeetingIcs({
+                                              id: m.id,
+                                              title: `Forma meeting with ${m.startup_name || 'Startup'}`,
+                                              scheduled_at: m.scheduled_at,
+                                              duration_minutes: m.duration_minutes,
+                                              agenda: m.agenda,
+                                              location: m.location,
+                                              room_name: m.room_name,
+                                            });
                                             toast({
                                               title: 'Calendar invite (.ics) downloaded.',
                                               variant: 'default',
-                                            })
-                                          }
+                                            });
+                                          }}
                                         >
                                           <Icon name="calendar" size={16} />
                                           Add to calendar
                                         </Button>
-                                        {m.room_name && (
+                                        {m.status === 'confirmed' && m.room_name && (
                                           <>
                                             <Button
                                               type="button"
                                               variant="ghost"
-                                              
                                               onClick={async () => {
                                                 const url = `${window.location.origin}/room/${encodeURIComponent(m.room_name)}`;
                                                 await navigator.clipboard.writeText(url);
@@ -450,13 +584,47 @@ function MeetingsContent() {
 
                           {meetingTab === 'Requests' && (
                             <Card>
-                              <EmptyState
-                                icon="requests"
-                                title="No incoming meeting invitations"
-                                description="Meetings are proposed by investors. Confirmations and reschedule requests from founders appear on the meetings you proposed."
-                                actionLabel="View upcoming meetings"
-                                onAction={() => setMeetingTab('Upcoming')}
-                              />
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
+                                <h2 className="fm-display" style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>
+                                  Awaiting your confirmation
+                                </h2>
+                                <Link href="/investor/requests" className="fm-link" style={{ fontSize: 13 }}>
+                                  View intro requests
+                                </Link>
+                              </div>
+                              {awaitingConfirmation.length === 0 ? (
+                                <EmptyState
+                                  icon="requests"
+                                  title="No meeting updates waiting"
+                                  description="Startup reschedules and counter-proposals will appear here for your confirmation."
+                                  actionLabel="View upcoming meetings"
+                                  onAction={() => setMeetingTab('Upcoming')}
+                                />
+                              ) : (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                                  {awaitingConfirmation.map((m) => (
+                                    <div key={m.id} style={{ border: '1px solid var(--fm-border)', borderRadius: 'var(--fm-r-md)', padding: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                                      <div>
+                                        <div style={{ fontWeight: 700, fontSize: 14 }}>{m.startup_name || 'Startup'} · {m.meeting_type}</div>
+                                        <div className="fm-muted" style={{ fontSize: 12.5, marginTop: 2 }}>
+                                          {fmtDate(m.scheduled_at)} · {fmtTime(m.scheduled_at)} · {m.duration_minutes} min
+                                        </div>
+                                      </div>
+                                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                        <Button type="button" variant="primary" disabled={busyId === m.id} onClick={() => handleTransition(m, 'confirmed')}>
+                                          Confirm
+                                        </Button>
+                                        <Button type="button" variant="ghost" disabled={busyId === m.id} onClick={() => openReschedule(m)}>
+                                          Reschedule
+                                        </Button>
+                                        <Button type="button" variant="ghost" disabled={busyId === m.id} onClick={() => handleTransition(m, 'cancelled')}>
+                                          Cancel
+                                        </Button>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
                             </Card>
                           )}
 
@@ -515,27 +683,35 @@ function MeetingsContent() {
                               <h2 className="fm-display" style={{ margin: '0 0 14px', fontSize: 18, fontWeight: 700 }}>
                                 Past meetings archive
                               </h2>
-                              {completed.length === 0 ? (
+                              {pastMeetings.length === 0 ? (
                                 <EmptyState
                                   icon="calendar"
                                   title="No past meetings"
-                                  description="Completed meetings will be archived here."
+                                  description="Completed and cancelled meetings will be archived here."
                                   actionLabel="Schedule meeting"
                                   onAction={() => setModalOpen(true)}
                                 />
                               ) : (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13.5 }}>
-                                  {completed.map((m) => (
+                                  {pastMeetings.map((m) => (
                                     <div
                                       key={m.id}
                                       style={{
                                         padding: '8px 0',
                                         borderBottom: '1px solid var(--fm-border)',
+                                        display: 'flex',
+                                        justifyContent: 'space-between',
+                                        alignItems: 'center',
+                                        gap: 8,
+                                        flexWrap: 'wrap',
                                       }}
                                     >
-                                      {fmtDate(m.scheduled_at)} ·{' '}
-                                      <strong>{m.startup_name || 'Unknown startup'}</strong> ·{' '}
-                                      {m.meeting_type} · {m.status}
+                                      <span>
+                                        {fmtDate(m.scheduled_at)} ·{' '}
+                                        <strong>{m.startup_name || 'Unknown startup'}</strong> ·{' '}
+                                        {m.meeting_type}
+                                      </span>
+                                      <Badge variant={statusBadgeVariant(m.status)}>{m.status}</Badge>
                                     </div>
                                   ))}
                                 </div>
@@ -545,13 +721,39 @@ function MeetingsContent() {
 
                           {meetingTab === 'Calendar' && (
                             <Card>
-                              <h2 className="fm-display" style={{ margin: '0 0 14px', fontSize: 18, fontWeight: 700 }}>
-                                Meeting calendar ·{' '}
-                                {new Date().toLocaleDateString(undefined, {
-                                  month: 'long',
-                                  year: 'numeric',
-                                })}
-                              </h2>
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+                                <h2 className="fm-display" style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>
+                                  Meeting calendar ·{' '}
+                                  {new Date(calMonth.year, calMonth.month, 1).toLocaleDateString(undefined, {
+                                    month: 'long',
+                                    year: 'numeric',
+                                  })}
+                                </h2>
+                                <div style={{ display: 'flex', gap: 6 }}>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    onClick={() =>
+                                      setCalMonth((p) =>
+                                        p.month === 0 ? { year: p.year - 1, month: 11 } : { year: p.year, month: p.month - 1 }
+                                      )
+                                    }
+                                  >
+                                    Prev
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    onClick={() =>
+                                      setCalMonth((p) =>
+                                        p.month === 11 ? { year: p.year + 1, month: 0 } : { year: p.year, month: p.month + 1 }
+                                      )
+                                    }
+                                  >
+                                    Next
+                                  </Button>
+                                </div>
+                              </div>
                               <div
                                 style={{
                                   display: 'grid',
@@ -566,15 +768,13 @@ function MeetingsContent() {
                                     {d}
                                   </span>
                                 ))}
-                                {Array.from({ length: 30 }, (_, i) => String(i + 1)).map((day) => {
-                                  const key = `${new Date().getFullYear()}-${String(
-                                    new Date().getMonth() + 1
-                                  ).padStart(2, '0')}-${day.padStart(2, '0')}`;
-                                  const dayMeetings = calendar.get(key) || [];
+                                {calendarCells.map((cell) => {
+                                  if (cell.day === null) return <div key={cell.key} />;
+                                  const dayMeetings = calendar.get(cell.key) || [];
                                   const hasMeet = dayMeetings.length > 0;
                                   return (
                                     <div
-                                      key={day}
+                                      key={cell.key}
                                       style={{
                                         borderRadius: 'var(--fm-r-sm)',
                                         padding: '10px 6px',
@@ -583,7 +783,7 @@ function MeetingsContent() {
                                         fontWeight: hasMeet ? 700 : 400,
                                       }}
                                     >
-                                      {day}
+                                      {cell.day}
                                       {hasMeet && (
                                         <span
                                           style={{
@@ -640,6 +840,7 @@ function MeetingsContent() {
                                     <Link
                                       href={`/investor/startups/${nextMeeting.startup_slug || nextMeeting.startup_org_id}`}
                                       className="fm-btn fm-btn--light fm-btn--sm"
+                                      style={{ backgroundColor: 'var(--fm-cream)', color: 'var(--fm-green-deep)' }}
                                     >
                                       Prepare dossier
                                       <Icon name="next" size={16} />
@@ -790,6 +991,42 @@ function MeetingsContent() {
               </Button>
               <Button type="submit" variant="primary" loading={saving}>
                 {saving ? 'Sending…' : 'Send invitation'}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+
+        <Modal
+          open={Boolean(rescheduleTarget)}
+          onOpenChange={(open) => {
+            if (!open) setRescheduleTarget(null);
+          }}
+          title="Reschedule meeting"
+          description={rescheduleTarget ? `Propose a new time for ${rescheduleTarget.startup_name || 'this startup'}.` : undefined}
+        >
+          <form onSubmit={onReschedule} style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 12 }}>
+            <label htmlFor="resched-time" style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
+              New time
+              <input
+                id="resched-time"
+                type="datetime-local"
+                required
+                className="fm-input"
+                value={rescheduleTime}
+                onChange={(e) => setRescheduleTime(e.target.value)}
+              />
+            </label>
+            {rescheduleError && (
+              <p role="alert" style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--fm-amber-ink)' }}>
+                {rescheduleError}
+              </p>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <Button type="button" variant="ghost" onClick={() => setRescheduleTarget(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" loading={savingReschedule}>
+                {savingReschedule ? 'Saving…' : 'Propose new time'}
               </Button>
             </div>
           </form>

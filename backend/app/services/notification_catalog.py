@@ -699,6 +699,79 @@ EVENT_CATALOG: dict[str, EventDefinition] = dict(
             email_body_template="{startup_name} is unable to accept your introduction request at this time. Sign in to view your requests on Forma.",
         ),
         _e(
+            "investor_meeting_proposed",
+            "investor_pipeline",
+            default_role=UserRole.startup,
+            is_urgent=True,
+            icon="Calendar",
+            action_label="Review meeting",
+            title_template="New investor meeting proposed",
+            detail_template="{actor_org_name} proposed a {meeting_type} for {scheduled_label}.",
+            email_subject_template="New meeting proposed by {actor_org_name}",
+            email_body_template=(
+                "{actor_org_name} proposed a {meeting_type} scheduled for {scheduled_label} on Forma.\n"
+                "Please review the invitation to confirm or propose another time."
+            ),
+        ),
+        _e(
+            "investor_meeting_rescheduled",
+            "investor_pipeline",
+            default_role=UserRole.startup,
+            is_urgent=True,
+            icon="Calendar",
+            action_label="Review new time",
+            title_template="Meeting rescheduled",
+            detail_template="{actor_org_name} proposed a new time for your {meeting_type}: {scheduled_label}.",
+            email_subject_template="Meeting rescheduled by {actor_org_name}",
+            email_body_template=(
+                "{actor_org_name} updated the schedule for your {meeting_type} to {scheduled_label} on Forma.\n"
+                "Please review and confirm the new time."
+            ),
+        ),
+        _e(
+            "investor_meeting_confirmed",
+            "investor_pipeline",
+            default_role=UserRole.investor,
+            icon="CheckCircle",
+            action_label="View meeting",
+            title_template="Meeting confirmed",
+            detail_template="{actor_org_name} confirmed your {meeting_type} on {scheduled_label}.",
+            email_subject_template="Meeting confirmed with {actor_org_name}",
+            email_body_template=(
+                "{actor_org_name} confirmed your {meeting_type} scheduled for {scheduled_label} on Forma.\n"
+                "Your meeting link will be ready 10 minutes before start time."
+            ),
+        ),
+        _e(
+            "investor_meeting_cancelled",
+            "investor_pipeline",
+            default_role=UserRole.investor,
+            is_urgent=True,
+            icon="Calendar",
+            action_label="View meetings",
+            title_template="Meeting cancelled",
+            detail_template="{actor_org_name} cancelled your {meeting_type} scheduled for {scheduled_label}.",
+            email_subject_template="Meeting cancelled by {actor_org_name}",
+            email_body_template=(
+                "{actor_org_name} cancelled the {meeting_type} scheduled for {scheduled_label} on Forma.\n"
+                "Sign in to view your meetings or coordinate a new time."
+            ),
+        ),
+        _e(
+            "investor_meeting_completed",
+            "investor_pipeline",
+            default_role=UserRole.investor,
+            icon="CheckCircle",
+            action_label="View meetings",
+            title_template="Meeting marked completed",
+            detail_template="{actor_org_name} marked your {meeting_type} on {scheduled_label} as completed.",
+            email_subject_template="Meeting completed with {actor_org_name}",
+            email_body_template=(
+                "{actor_org_name} marked your {meeting_type} from {scheduled_label} as completed on Forma.\n"
+                "Sign in to review notes and next steps."
+            ),
+        ),
+        _e(
             "data_room_access_requested",
             "investor_pipeline",
             default_role=UserRole.startup,

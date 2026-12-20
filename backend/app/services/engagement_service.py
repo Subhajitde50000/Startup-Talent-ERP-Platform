@@ -37,11 +37,11 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import BackgroundTasks
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.exceptions import conflict, not_found, rate_limited, validation_error
+from app.core.exceptions import conflict, forbidden, not_found, rate_limited, validation_error
 from app.models.activity import ActivityEventType
 from app.models.investor_deal import InvestorDeal
 from app.models.investor_engagement import (
@@ -315,12 +315,65 @@ def _as_startup_request_read(
     )
 
 
+_MEETING_JOIN_LEAD_MINUTES = 10
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+def _validate_meeting_future(scheduled_at: datetime) -> None:
+    if _aware(scheduled_at) < datetime.now(UTC) - timedelta(minutes=1):
+        raise validation_error("scheduled_at must be in the future.")
+
+
+async def _check_meeting_overlap(
+    db: AsyncSession,
+    *,
+    investor_org_id: uuid.UUID,
+    startup_org_id: uuid.UUID,
+    scheduled_at: datetime,
+    duration_minutes: int,
+    exclude_meeting_id: uuid.UUID | None = None,
+) -> None:
+    start = _aware(scheduled_at)
+    end = start + timedelta(minutes=duration_minutes)
+    stmt = select(InvestorMeeting).where(
+        InvestorMeeting.deleted_at.is_(None),
+        InvestorMeeting.status.in_([MeetingStatus.proposed, MeetingStatus.confirmed]),
+        or_(
+            InvestorMeeting.investor_org_id == investor_org_id,
+            InvestorMeeting.startup_org_id == startup_org_id,
+        ),
+    )
+    if exclude_meeting_id is not None:
+        stmt = stmt.where(InvestorMeeting.id != exclude_meeting_id)
+    for existing in (await db.execute(stmt)).scalars().all():
+        ex_start = _aware(existing.scheduled_at)
+        ex_end = ex_start + timedelta(minutes=existing.duration_minutes)
+        if start < ex_end and ex_start < end:
+            raise conflict(
+                "Another meeting overlaps with the selected time.",
+                code="SLOT_TAKEN",
+            )
+
+
 def _as_meeting_read(
     meeting: InvestorMeeting,
     names: dict[uuid.UUID, tuple[str, str]],
+    *,
+    viewer_side: str,
 ) -> MeetingRead:
     startup_name, startup_slug = names.get(meeting.startup_org_id, ("", ""))
     investor_name, investor_slug = names.get(meeting.investor_org_id, ("", ""))
+    now = datetime.now(UTC)
+    start = _aware(meeting.scheduled_at)
+    can_confirm = meeting.status == MeetingStatus.proposed and (
+        meeting.proposed_by_side is None or meeting.proposed_by_side != viewer_side
+    )
+    can_join = meeting.status == MeetingStatus.confirmed and now >= start - timedelta(
+        minutes=_MEETING_JOIN_LEAD_MINUTES
+    )
     return MeetingRead(
         id=meeting.id,
         investor_org_id=meeting.investor_org_id,
@@ -340,6 +393,9 @@ def _as_meeting_read(
         room_name=meeting.room_name,
         organizer_org_id=meeting.organizer_org_id,
         created_by=meeting.created_by,
+        proposed_by_side=meeting.proposed_by_side,  # type: ignore[arg-type]
+        can_confirm=can_confirm,
+        can_join=can_join,
         created_at=meeting.created_at,
         updated_at=meeting.updated_at,
     )
@@ -677,8 +733,9 @@ async def _notify_engagement_event(
     context: dict[str, str],
     action_url: str,
     dedupe_key: str,
+    entity_type: str = "engagement_request",
 ) -> bool:
-    """Send an engagement request notification inside a savepoint so failures never abort the action."""
+    """Send an engagement notification inside a savepoint so failures never abort the action."""
     try:
         async with db.begin_nested():
             notifs = await notify(
@@ -690,7 +747,7 @@ async def _notify_engagement_event(
                 role=role,
                 context=context,
                 action_url=action_url,
-                entity_type="engagement_request",
+                entity_type=entity_type,
                 entity_id=str(request_id),
                 dedupe_key=dedupe_key,
             )
@@ -807,7 +864,7 @@ async def list_meetings(
     names = await _org_name_map(
         db, {m.startup_org_id for m in rows} | {m.investor_org_id for m in rows}
     )
-    return [_as_meeting_read(m, names) for m in rows], total
+    return [_as_meeting_read(m, names, viewer_side="investor") for m in rows], total
 
 
 async def get_meeting(
@@ -819,11 +876,56 @@ async def get_meeting(
     names = await _org_name_map(
         db, {meeting.startup_org_id, meeting.investor_org_id}
     )
-    return _as_meeting_read(meeting, names)
+    return _as_meeting_read(meeting, names, viewer_side="investor")
+
+
+async def _notify_meeting_event(
+    db: AsyncSession,
+    *,
+    event_key: str,
+    meeting: InvestorMeeting,
+    names: dict[uuid.UUID, tuple[str, str]],
+    actor: User,
+    actor_side: str,
+    dedupe_key: str,
+) -> bool:
+    """Queue in-app + email notifications for the opposite side of an investor meeting."""
+    target_org_id = (
+        meeting.startup_org_id if actor_side == "investor" else meeting.investor_org_id
+    )
+    target_role = UserRole.startup if actor_side == "investor" else UserRole.investor
+    actor_org_id = (
+        meeting.investor_org_id if actor_side == "investor" else meeting.startup_org_id
+    )
+    actor_org_name = names.get(actor_org_id, ("", ""))[0] or actor_side.title()
+    scheduled_label = _aware(meeting.scheduled_at).astimezone(UTC).strftime(
+        "%d %b %Y, %H:%M UTC"
+    )
+    action_url = "/startup/meetings" if actor_side == "investor" else "/investor/meetings"
+    return await _notify_engagement_event(
+        db,
+        event_key=event_key,
+        request_id=meeting.id,
+        org_id=target_org_id,
+        exclude_user_ids=[actor.id],
+        role=target_role,
+        context={
+            "actor_org_name": actor_org_name,
+            "meeting_type": meeting.meeting_type.value.replace("_", " "),
+            "scheduled_label": scheduled_label,
+        },
+        action_url=action_url,
+        entity_type="meeting",
+        dedupe_key=dedupe_key,
+    )
 
 
 async def create_meeting(
-    db: AsyncSession, user: User, payload: MeetingCreate
+    db: AsyncSession,
+    user: User,
+    payload: MeetingCreate,
+    *,
+    background_tasks: BackgroundTasks | None = None,
 ) -> MeetingRead:
     await _enforce_engagement_write_limit(user)
     org = await _investor_org_or_404(db, user)
@@ -833,6 +935,14 @@ async def create_meeting(
     startup = await organization_service.startup_org_or_404(db, payload.startup_org_id)
     if startup.id == org.id:
         raise validation_error("An investor firm cannot meet itself.")
+    _validate_meeting_future(payload.scheduled_at)
+    await _check_meeting_overlap(
+        db,
+        investor_org_id=org.id,
+        startup_org_id=startup.id,
+        scheduled_at=payload.scheduled_at,
+        duration_minutes=payload.duration_minutes,
+    )
 
     meeting = InvestorMeeting(
         investor_org_id=org.id,
@@ -844,6 +954,7 @@ async def create_meeting(
         duration_minutes=payload.duration_minutes,
         agenda=payload.agenda,
         status=MeetingStatus.proposed,
+        proposed_by_side="investor",
         location=payload.location,
         room_name=f"meeting-{uuid.uuid4().hex[:12]}",
         organizer_org_id=org.id,
@@ -861,13 +972,24 @@ async def create_meeting(
         entity_id=meeting.id,
         data={"scheduled_at": meeting.scheduled_at.isoformat(), "startup_org_id": str(startup.id)},
     )
-    await db.commit()
-    await db.refresh(meeting)
     names = {
         startup.id: (startup.name, startup.slug),
         org.id: (org.name, org.slug),
     }
-    return _as_meeting_read(meeting, names)
+    should_flush_email = await _notify_meeting_event(
+        db,
+        event_key="investor_meeting_proposed",
+        meeting=meeting,
+        names=names,
+        actor=user,
+        actor_side="investor",
+        dedupe_key=f"investor_meeting_proposed:{meeting.id}",
+    )
+    await db.commit()
+    if background_tasks is not None and should_flush_email:
+        background_tasks.add_task(flush_email_outbox)
+    await db.refresh(meeting)
+    return _as_meeting_read(meeting, names, viewer_side="investor")
 
 
 async def update_meeting(
@@ -875,6 +997,8 @@ async def update_meeting(
     user: User,
     meeting_id: uuid.UUID,
     payload: MeetingUpdate,
+    *,
+    background_tasks: BackgroundTasks | None = None,
 ) -> MeetingRead:
     await _enforce_engagement_write_limit(user)
     org = await _investor_org_or_404(db, user)
@@ -888,11 +1012,21 @@ async def update_meeting(
         meeting.meeting_type = MeetingType(payload.meeting_type)
         changed = True
     if payload.scheduled_at is not None:
+        _validate_meeting_future(payload.scheduled_at)
         meeting.scheduled_at = payload.scheduled_at
         changed = True
     if payload.duration_minutes is not None:
         meeting.duration_minutes = payload.duration_minutes
         changed = True
+    if payload.scheduled_at is not None or payload.duration_minutes is not None:
+        await _check_meeting_overlap(
+            db,
+            investor_org_id=meeting.investor_org_id,
+            startup_org_id=meeting.startup_org_id,
+            scheduled_at=meeting.scheduled_at,
+            duration_minutes=meeting.duration_minutes,
+            exclude_meeting_id=meeting.id,
+        )
     if payload.agenda is not None:
         meeting.agenda = payload.agenda
         changed = True
@@ -902,6 +1036,12 @@ async def update_meeting(
     if changed and meeting.status == MeetingStatus.confirmed:
         # D5: a confirmed meeting whose schedule changes is re-proposed.
         meeting.status = MeetingStatus.proposed
+    if changed and (payload.scheduled_at is not None or payload.duration_minutes is not None):
+        meeting.proposed_by_side = "investor"
+    names = await _org_name_map(
+        db, {meeting.startup_org_id, meeting.investor_org_id}
+    )
+    should_flush_email = False
     if changed:
         activity_service.record(
             db,
@@ -912,22 +1052,44 @@ async def update_meeting(
             entity_type="meeting",
             entity_id=meeting.id,
         )
+        should_flush_email = await _notify_meeting_event(
+            db,
+            event_key="investor_meeting_rescheduled",
+            meeting=meeting,
+            names=names,
+            actor=user,
+            actor_side="investor",
+            dedupe_key=(
+                f"investor_meeting_rescheduled:{meeting.id}:investor:"
+                f"{_aware(meeting.scheduled_at).isoformat()}"
+            ),
+        )
         await db.commit()
+        if background_tasks is not None and should_flush_email:
+            background_tasks.add_task(flush_email_outbox)
         await db.refresh(meeting)
-    names = await _org_name_map(
-        db, {meeting.startup_org_id, meeting.investor_org_id}
-    )
-    return _as_meeting_read(meeting, names)
+    return _as_meeting_read(meeting, names, viewer_side="investor")
 
 
 async def transition_meeting(
-    db: AsyncSession, user: User, meeting_id: uuid.UUID, target: MeetingStatus
+    db: AsyncSession,
+    user: User,
+    meeting_id: uuid.UUID,
+    target: MeetingStatus,
+    *,
+    background_tasks: BackgroundTasks | None = None,
 ) -> MeetingRead:
     await _enforce_engagement_write_limit(user)
     org = await _investor_org_or_404(db, user)
     await _require_member(db, org, user, write=True)
     meeting = await _meeting_or_404(db, org.id, meeting_id)
     _check_meeting_transition(meeting.status, target)
+    if (
+        target == MeetingStatus.confirmed
+        and meeting.proposed_by_side is not None
+        and meeting.proposed_by_side == "investor"
+    ):
+        raise forbidden("Only the other party can confirm this meeting.")
     meeting.status = target
     activity_service.record(
         db,
@@ -938,12 +1100,23 @@ async def transition_meeting(
         entity_type="meeting",
         entity_id=meeting.id,
     )
-    await db.commit()
-    await db.refresh(meeting)
     names = await _org_name_map(
         db, {meeting.startup_org_id, meeting.investor_org_id}
     )
-    return _as_meeting_read(meeting, names)
+    should_flush_email = await _notify_meeting_event(
+        db,
+        event_key=f"investor_meeting_{target.value}",
+        meeting=meeting,
+        names=names,
+        actor=user,
+        actor_side="investor",
+        dedupe_key=f"investor_meeting_{target.value}:{meeting.id}:investor",
+    )
+    await db.commit()
+    if background_tasks is not None and should_flush_email:
+        background_tasks.add_task(flush_email_outbox)
+    await db.refresh(meeting)
+    return _as_meeting_read(meeting, names, viewer_side="investor")
 
 
 async def list_startup_meetings(
@@ -977,7 +1150,7 @@ async def list_startup_meetings(
     names = await _org_name_map(
         db, {m.startup_org_id for m in rows} | {m.investor_org_id for m in rows}
     )
-    return [_as_meeting_read(m, names) for m in rows], total
+    return [_as_meeting_read(m, names, viewer_side="startup") for m in rows], total
 
 
 async def get_startup_meeting(
@@ -988,7 +1161,7 @@ async def get_startup_meeting(
     names = await _org_name_map(
         db, {meeting.startup_org_id, meeting.investor_org_id}
     )
-    return _as_meeting_read(meeting, names)
+    return _as_meeting_read(meeting, names, viewer_side="startup")
 
 
 async def update_startup_meeting(
@@ -997,6 +1170,8 @@ async def update_startup_meeting(
     user: User,
     meeting_id: uuid.UUID,
     payload: MeetingUpdate,
+    *,
+    background_tasks: BackgroundTasks | None = None,
 ) -> MeetingRead:
     await _enforce_engagement_write_limit(user)
     await organization_service.require_membership(
@@ -1011,11 +1186,21 @@ async def update_startup_meeting(
         meeting.meeting_type = MeetingType(payload.meeting_type)
         changed = True
     if payload.scheduled_at is not None:
+        _validate_meeting_future(payload.scheduled_at)
         meeting.scheduled_at = payload.scheduled_at
         changed = True
     if payload.duration_minutes is not None:
         meeting.duration_minutes = payload.duration_minutes
         changed = True
+    if payload.scheduled_at is not None or payload.duration_minutes is not None:
+        await _check_meeting_overlap(
+            db,
+            investor_org_id=meeting.investor_org_id,
+            startup_org_id=meeting.startup_org_id,
+            scheduled_at=meeting.scheduled_at,
+            duration_minutes=meeting.duration_minutes,
+            exclude_meeting_id=meeting.id,
+        )
     if payload.agenda is not None:
         meeting.agenda = payload.agenda
         changed = True
@@ -1025,6 +1210,11 @@ async def update_startup_meeting(
     if changed and meeting.status == MeetingStatus.confirmed:
         # D5: a startup re-proposal returns the meeting to proposed.
         meeting.status = MeetingStatus.proposed
+    if changed and (payload.scheduled_at is not None or payload.duration_minutes is not None):
+        meeting.proposed_by_side = "startup"
+    names = await _org_name_map(
+        db, {meeting.startup_org_id, meeting.investor_org_id}
+    )
     if changed:
         activity_service.record(
             db,
@@ -1035,12 +1225,23 @@ async def update_startup_meeting(
             entity_type="meeting",
             entity_id=meeting.id,
         )
+        should_flush_email = await _notify_meeting_event(
+            db,
+            event_key="investor_meeting_rescheduled",
+            meeting=meeting,
+            names=names,
+            actor=user,
+            actor_side="startup",
+            dedupe_key=(
+                f"investor_meeting_rescheduled:{meeting.id}:startup:"
+                f"{_aware(meeting.scheduled_at).isoformat()}"
+            ),
+        )
         await db.commit()
+        if background_tasks is not None and should_flush_email:
+            background_tasks.add_task(flush_email_outbox)
         await db.refresh(meeting)
-    names = await _org_name_map(
-        db, {meeting.startup_org_id, meeting.investor_org_id}
-    )
-    return _as_meeting_read(meeting, names)
+    return _as_meeting_read(meeting, names, viewer_side="startup")
 
 
 async def transition_startup_meeting(
@@ -1049,6 +1250,8 @@ async def transition_startup_meeting(
     user: User,
     meeting_id: uuid.UUID,
     target: MeetingStatus,
+    *,
+    background_tasks: BackgroundTasks | None = None,
 ) -> MeetingRead:
     await _enforce_engagement_write_limit(user)
     await organization_service.require_membership(
@@ -1056,6 +1259,12 @@ async def transition_startup_meeting(
     )
     meeting = await _startup_meeting_or_404(db, org.id, meeting_id)
     _check_meeting_transition(meeting.status, target)
+    if (
+        target == MeetingStatus.confirmed
+        and meeting.proposed_by_side is not None
+        and meeting.proposed_by_side == "startup"
+    ):
+        raise forbidden("Only the other party can confirm this meeting.")
     meeting.status = target
     activity_service.record(
         db,
@@ -1066,12 +1275,23 @@ async def transition_startup_meeting(
         entity_type="meeting",
         entity_id=meeting.id,
     )
-    await db.commit()
-    await db.refresh(meeting)
     names = await _org_name_map(
         db, {meeting.startup_org_id, meeting.investor_org_id}
     )
-    return _as_meeting_read(meeting, names)
+    should_flush_email = await _notify_meeting_event(
+        db,
+        event_key=f"investor_meeting_{target.value}",
+        meeting=meeting,
+        names=names,
+        actor=user,
+        actor_side="startup",
+        dedupe_key=f"investor_meeting_{target.value}:{meeting.id}:startup",
+    )
+    await db.commit()
+    if background_tasks is not None and should_flush_email:
+        background_tasks.add_task(flush_email_outbox)
+    await db.refresh(meeting)
+    return _as_meeting_read(meeting, names, viewer_side="startup")
 
 
 __all__ = [

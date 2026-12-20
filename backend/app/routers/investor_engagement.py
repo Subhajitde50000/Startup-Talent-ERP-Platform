@@ -145,10 +145,13 @@ async def list_meetings(
 )
 async def create_meeting(
     payload: MeetingCreate,
+    background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> MeetingRead:
-    return await engagement_service.create_meeting(db, user, payload)
+    return await engagement_service.create_meeting(
+        db, user, payload, background_tasks=background_tasks
+    )
 
 
 @router.get(
@@ -172,10 +175,13 @@ async def get_meeting(
 async def update_meeting(
     meeting_id: uuid.UUID,
     payload: MeetingUpdate,
+    background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> MeetingRead:
-    return await engagement_service.update_meeting(db, user, meeting_id, payload)
+    return await engagement_service.update_meeting(
+        db, user, meeting_id, payload, background_tasks=background_tasks
+    )
 
 
 @router.post(
@@ -186,11 +192,16 @@ async def update_meeting(
 async def transition_meeting(
     meeting_id: uuid.UUID,
     payload: MeetingStatusUpdate,
+    background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> MeetingRead:
     return await engagement_service.transition_meeting(
-        db, user, meeting_id, MeetingStatus(payload.status)
+        db,
+        user,
+        meeting_id,
+        MeetingStatus(payload.status),
+        background_tasks=background_tasks,
     )
 
 
@@ -292,12 +303,13 @@ async def update_startup_meeting(
     org_id: uuid.UUID,
     meeting_id: uuid.UUID,
     payload: MeetingUpdate,
+    background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> MeetingRead:
     org = await organization_service.startup_org_or_404(db, org_id)
     return await engagement_service.update_startup_meeting(
-        db, org, user, meeting_id, payload
+        db, org, user, meeting_id, payload, background_tasks=background_tasks
     )
 
 
@@ -310,12 +322,18 @@ async def transition_startup_meeting(
     org_id: uuid.UUID,
     meeting_id: uuid.UUID,
     payload: MeetingStatusUpdate,
+    background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> MeetingRead:
     org = await organization_service.startup_org_or_404(db, org_id)
     return await engagement_service.transition_startup_meeting(
-        db, org, user, meeting_id, MeetingStatus(payload.status)
+        db,
+        org,
+        user,
+        meeting_id,
+        MeetingStatus(payload.status),
+        background_tasks=background_tasks,
     )
 
 

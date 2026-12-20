@@ -305,10 +305,11 @@ async def test_meeting_lifecycle_and_reproposal(client: AsyncClient) -> None:
     assert meeting["organizer_org_id"] == firm["org"]["id"]
 
     # confirm
+    # startup confirms investor's proposal (investor cannot self-confirm)
     resp = await client.post(
-        f"/api/v1/investors/meetings/{meeting['id']}/status",
+        f"/api/v1/organizations/{startup['org']['id']}/investor-meetings/{meeting['id']}/status",
         json={"status": "confirmed"},
-        headers=firm["owner"]["headers"],
+        headers=startup["founder"]["headers"],
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["status"] == "confirmed"
@@ -881,3 +882,221 @@ async def test_startup_respond_to_intro_succeeds_even_if_notify_fails(
     )
     assert acc.status_code == 200, acc.text
     assert acc.json()["status"] == "accepted"
+
+
+async def test_meeting_self_confirm_overlap_past_time_and_can_join(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.models.investor_engagement import InvestorMeeting
+
+    firm = await _make_investor_firm(client, suffix="p1guard")
+    startup = await _make_startup(client, suffix="p1guard")
+    org_id = startup["org"]["id"]
+    inv_h = firm["owner"]["headers"]
+    st_h = startup["founder"]["headers"]
+
+    # Past time is rejected.
+    past_iso = (datetime.now(UTC) - timedelta(hours=2)).isoformat()
+    bad = await client.post(
+        "/api/v1/investors/meetings",
+        json={"startup_org_id": org_id, "meeting_type": "intro_call", "scheduled_at": past_iso},
+        headers=inv_h,
+    )
+    assert bad.status_code == 422
+
+    # Investor proposes a future meeting.
+    slot1 = (datetime.now(UTC) + timedelta(days=2)).isoformat()
+    created = await client.post(
+        "/api/v1/investors/meetings",
+        json={
+            "startup_org_id": org_id,
+            "meeting_type": "pitch",
+            "scheduled_at": slot1,
+            "duration_minutes": 45,
+        },
+        headers=inv_h,
+    )
+    assert created.status_code == 201, created.text
+    m = created.json()
+    mid = m["id"]
+    assert m["proposed_by_side"] == "investor"
+    assert m["can_confirm"] is False
+    assert m["can_join"] is False
+
+    # Overlapping meeting is rejected with 409 SLOT_TAKEN.
+    overlap_slot = (datetime.now(UTC) + timedelta(days=2, minutes=15)).isoformat()
+    ov = await client.post(
+        "/api/v1/investors/meetings",
+        json={
+            "startup_org_id": org_id,
+            "meeting_type": "intro_call",
+            "scheduled_at": overlap_slot,
+            "duration_minutes": 30,
+        },
+        headers=inv_h,
+    )
+    assert ov.status_code == 409
+    assert ov.json()["error"]["code"] == "SLOT_TAKEN"
+
+    # Investor cannot self-confirm.
+    self_conf = await client.post(
+        f"/api/v1/investors/meetings/{mid}/status",
+        json={"status": "confirmed"},
+        headers=inv_h,
+    )
+    assert self_conf.status_code == 403
+
+    # Startup confirms.
+    st_conf = await client.post(
+        f"/api/v1/organizations/{org_id}/investor-meetings/{mid}/status",
+        json={"status": "confirmed"},
+        headers=st_h,
+    )
+    assert st_conf.status_code == 200, st_conf.text
+    assert st_conf.json()["status"] == "confirmed"
+
+    # Startup reschedules -> proposed, startup cannot self-confirm, investor can.
+    slot2 = (datetime.now(UTC) + timedelta(days=3)).isoformat()
+    moved = await client.patch(
+        f"/api/v1/organizations/{org_id}/investor-meetings/{mid}",
+        json={"scheduled_at": slot2},
+        headers=st_h,
+    )
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["status"] == "proposed"
+    assert moved.json()["proposed_by_side"] == "startup"
+    assert moved.json()["can_confirm"] is False
+    assert (
+        await client.post(
+            f"/api/v1/organizations/{org_id}/investor-meetings/{mid}/status",
+            json={"status": "confirmed"},
+            headers=st_h,
+        )
+    ).status_code == 403
+    inv_conf = await client.post(
+        f"/api/v1/investors/meetings/{mid}/status",
+        json={"status": "confirmed"},
+        headers=inv_h,
+    )
+    assert inv_conf.status_code == 200, inv_conf.text
+
+    # Confirmed meeting stays joinable past scheduled duration until completed.
+    row = await db_session.get(InvestorMeeting, uuid.UUID(mid))
+    assert row is not None
+    row.scheduled_at = datetime.now(UTC) - timedelta(hours=2)
+    await db_session.commit()
+    still_open = (
+        await client.get(f"/api/v1/investors/meetings/{mid}", headers=inv_h)
+    ).json()
+    assert still_open["can_join"] is True
+    done = await client.post(
+        f"/api/v1/investors/meetings/{mid}/status",
+        json={"status": "completed"},
+        headers=inv_h,
+    )
+    assert done.status_code == 200, done.text
+    assert done.json()["can_join"] is False
+
+
+async def test_meeting_notifications_all_events(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.models.notification import Notification, NotificationDelivery
+
+    firm = await _make_investor_firm(client, suffix="p2notif")
+    startup = await _make_startup(client, suffix="p2notif")
+    org_id = startup["org"]["id"]
+    inv_h = firm["owner"]["headers"]
+    st_h = startup["founder"]["headers"]
+    inv_id = (await client.get("/api/v1/users/me", headers=inv_h)).json()["id"]
+    st_id = (await client.get("/api/v1/users/me", headers=st_h)).json()["id"]
+
+    # 1. Investor proposes -> startup notified (in-app + email), not investor.
+    slot1 = (datetime.now(UTC) + timedelta(days=2)).isoformat()
+    created = await client.post(
+        "/api/v1/investors/meetings",
+        json={"startup_org_id": org_id, "meeting_type": "intro_call", "scheduled_at": slot1},
+        headers=inv_h,
+    )
+    assert created.status_code == 201, created.text
+    mid = created.json()["id"]
+
+    proposed = (
+        await db_session.execute(
+            select(Notification).where(
+                Notification.entity_id == mid,
+                Notification.event_key == "investor_meeting_proposed",
+            )
+        )
+    ).scalars().all()
+    assert [str(n.user_id) for n in proposed] == [st_id]
+    assert inv_id not in {str(n.user_id) for n in proposed}
+    assert proposed[0].action_url == "/startup/meetings"
+
+    # 2. Startup confirms -> investor notified.
+    conf = await client.post(
+        f"/api/v1/organizations/{org_id}/investor-meetings/{mid}/status",
+        json={"status": "confirmed"},
+        headers=st_h,
+    )
+    assert conf.status_code == 200, conf.text
+    confirmed = (
+        await db_session.execute(
+            select(Notification).where(
+                Notification.entity_id == mid,
+                Notification.event_key == "investor_meeting_confirmed",
+            )
+        )
+    ).scalars().all()
+    assert inv_id in {str(n.user_id) for n in confirmed}
+    assert st_id not in {str(n.user_id) for n in confirmed}
+    assert all(n.action_url == "/investor/meetings" for n in confirmed)
+
+    # 3. Startup reschedules -> investor notified.
+    slot2 = (datetime.now(UTC) + timedelta(days=4)).isoformat()
+    moved = await client.patch(
+        f"/api/v1/organizations/{org_id}/investor-meetings/{mid}",
+        json={"scheduled_at": slot2},
+        headers=st_h,
+    )
+    assert moved.status_code == 200, moved.text
+    resched = (
+        await db_session.execute(
+            select(Notification).where(
+                Notification.entity_id == mid,
+                Notification.event_key == "investor_meeting_rescheduled",
+            )
+        )
+    ).scalars().all()
+    assert inv_id in {str(n.user_id) for n in resched}
+    assert st_id not in {str(n.user_id) for n in resched}
+
+    # 4. Investor marks completed -> startup notified with email delivery queued.
+    done = await client.post(
+        f"/api/v1/investors/meetings/{mid}/status",
+        json={"status": "completed"},
+        headers=inv_h,
+    )
+    assert done.status_code == 200, done.text
+    completed = (
+        await db_session.execute(
+            select(Notification).where(
+                Notification.entity_id == mid,
+                Notification.event_key == "investor_meeting_completed",
+            )
+        )
+    ).scalars().all()
+    assert [str(n.user_id) for n in completed] == [st_id]
+    all_notifs = [*proposed, *confirmed, *resched, *completed]
+    deliveries = (
+        await db_session.execute(
+            select(NotificationDelivery).where(
+                NotificationDelivery.notification_id.in_([n.id for n in all_notifs])
+            )
+        )
+    ).scalars().all()
+    assert len(deliveries) == len(all_notifs)

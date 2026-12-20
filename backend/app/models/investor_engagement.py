@@ -251,6 +251,7 @@ class InvestorMeeting(Base):
         default=MeetingStatus.proposed,
         server_default="proposed",
     )
+    proposed_by_side: Mapped[str | None] = mapped_column(String(16), nullable=True)
     location: Mapped[str | None] = mapped_column(String(200), nullable=True)
     room_name: Mapped[str] = mapped_column(
         String(120),
@@ -291,6 +292,10 @@ class InvestorMeeting(Base):
         CheckConstraint(
             "organizer_org_id IN (investor_org_id, startup_org_id)",
             name="meeting_organizer_valid",
+        ),
+        CheckConstraint(
+            "proposed_by_side IS NULL OR proposed_by_side IN ('investor','startup')",
+            name="investor_meetings_proposed_by_side_check",
         ),
         Index(
             "investor_meetings_investor_idx",

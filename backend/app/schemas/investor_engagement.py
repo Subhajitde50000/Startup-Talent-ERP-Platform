@@ -8,6 +8,7 @@ maps blank -> None and enforces the length bound.
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -269,6 +270,9 @@ class MeetingRead(BaseModel):
     room_name: str
     organizer_org_id: uuid.UUID
     created_by: uuid.UUID | None
+    proposed_by_side: Literal["investor", "startup"] | None = None
+    can_confirm: bool = False
+    can_join: bool = False
     created_at: datetime
     updated_at: datetime
 
