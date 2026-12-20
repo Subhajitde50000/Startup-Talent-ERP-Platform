@@ -30,7 +30,7 @@ export const ROLE_NAV_ITEMS: Record<FormaRole, NavItem[]> = {
     { label: 'Startup profile', href: '/startup/profile', icon: 'startupProfile' },
     { label: 'Documents', href: '/startup/data-room', icon: 'documents' },
     { label: 'Mentor', href: '/startup/mentors', icon: 'mentor', matchPrefixes: ['/startup/mentors', '/startup/sessions', '/startup/readiness'] },
-    { label: 'Investors', href: '/startup/investors', icon: 'investors', matchPrefixes: ['/startup/investors', '/startup/rounds'] },
+    { label: 'Investors', href: '/startup/investors', icon: 'investors', matchPrefixes: ['/startup/investors', '/startup/rounds', '/startup/meetings'] },
     { label: 'Opportunities', href: '/startup/opportunities', icon: 'hires' },
     { label: 'Events', href: '/startup/events', icon: 'events' },
     { label: 'Hiring', href: '/startup/hiring', icon: 'hiring' },

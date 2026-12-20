@@ -211,6 +211,10 @@ export default function InvestorsHubPage() {
             subtitle="Track fundraising rounds, investor interest, and intro requests."
             actions={
               <>
+                <Link href="/startup/meetings" className="fm-btn fm-btn--ghost">
+                  <Icon name="calendar" size={16} />
+                  <span>Meetings</span>
+                </Link>
                 <Link href="/startup/investors/pipeline" className="fm-btn fm-btn--ghost">
                   <Icon name="pipeline" size={16} />
                   <span>Pipeline</span>
