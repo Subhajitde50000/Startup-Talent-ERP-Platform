@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Badge, Button, Card, Icon } from '@/components/ui/index';
 import type { IconName } from '@/lib/icons';
 import { api, ApiError } from '@/lib/api/client';
-import { landingPath, useAuth } from '@/lib/auth-context';
+import { landingPath, needsOnboarding, useAuth } from '@/lib/auth-context';
 import {
   clearPendingEmail,
   clearSignupDraft,
@@ -77,7 +77,7 @@ export default function AuthScreen({ page }: { page: AuthPageMode }) {
 
   useEffect(() => {
     if (page !== 'login' || authLoading || !user) return;
-    if (nextUrl) {
+    if (nextUrl && !needsOnboarding(user)) {
       router.replace(nextUrl);
     } else {
       router.replace(landingPath(user));
@@ -107,7 +107,7 @@ export default function AuthScreen({ page }: { page: AuthPageMode }) {
         }
         setBusy(true);
         const me = await login(email, password);
-        if (nextUrl) {
+        if (nextUrl && !needsOnboarding(me)) {
           router.replace(nextUrl);
         } else {
           router.replace(landingPath(me));
@@ -167,7 +167,7 @@ export default function AuthScreen({ page }: { page: AuthPageMode }) {
         const me = await verifyEmail(pending, code);
         clearPendingEmail();
         clearSignupDraft();
-        if (nextUrl) {
+        if (nextUrl && !needsOnboarding(me)) {
           router.replace(nextUrl);
         } else {
           router.replace(landingPath(me));

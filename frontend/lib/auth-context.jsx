@@ -98,17 +98,29 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(async (email, password) => {
     await api.auth.login({ email, password });
-    const me = await api.users.me();
-    setUser(me);
-    return me;
+    try {
+      const me = await api.users.me();
+      setUser(me);
+      return me;
+    } catch (err) {
+      clearTokens();
+      setUser(null);
+      throw err;
+    }
   }, []);
 
   const verifyEmail = useCallback(async (email, code) => {
     const tokens = await api.auth.verifyEmail({ email, code });
     setTokens(tokens);
-    const me = await api.users.me();
-    setUser(me);
-    return me;
+    try {
+      const me = await api.users.me();
+      setUser(me);
+      return me;
+    } catch (err) {
+      clearTokens();
+      setUser(null);
+      throw err;
+    }
   }, []);
 
   const logout = useCallback(async () => {

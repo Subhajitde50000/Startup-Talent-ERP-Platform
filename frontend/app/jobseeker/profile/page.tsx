@@ -125,6 +125,7 @@ function JobSeekerProfileContent() {
   };
 
   useEffect(() => {
+    if (!user) return;
     hydrate(user);
   }, [user, hydrate]);
 

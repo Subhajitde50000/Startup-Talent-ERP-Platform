@@ -3,10 +3,11 @@
 import React from 'react';
 import Link from 'next/link';
 import { Badge, Button, Icon } from '@/components/ui/index';
-import { clearTokens } from '@/lib/api/client';
+import { useAuth } from '@/lib/auth-context';
 import '../onboarding.css';
 
 export default function OnboardingShell({ children }: { children: React.ReactNode }) {
+  const { logout } = useAuth() as { logout: () => Promise<void> };
   return (
     <div className="fm-app flex min-h-screen flex-col">
       <header
@@ -51,14 +52,7 @@ export default function OnboardingShell({ children }: { children: React.ReactNod
             <Button
               variant="light"
               onClick={() => {
-                try {
-                  clearTokens();
-                  window.localStorage.clear();
-                  window.sessionStorage.clear();
-                } catch {
-                  // ignore storage errors
-                }
-                window.location.href = '/login';
+                void logout();
               }}
             >
               <Icon name="logout" size={14} />
