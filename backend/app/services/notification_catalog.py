@@ -577,11 +577,29 @@ EVENT_CATALOG: dict[str, EventDefinition] = dict(
             default_role=UserRole.mentor,
             is_urgent=True,
             icon="FileSignature",
-            action_label="Review agreement",
-            title_template="Mentorship agreement ready for signature",
-            detail_template="A mentorship agreement is waiting for your review and signature.",
-            email_subject_template="Mentorship agreement ready to sign",
-            email_body_template="A mentorship agreement on Forma is ready for your review and signature.",
+            action_label="Review & sign",
+            title_template="New agreement proposal (v{version})",
+            detail_template="{actor_name} sent a mentorship agreement proposal for {counterparty_name}. Please review and sign.",
+            email_subject_template="Action required: New mentorship agreement proposal (v{version})",
+            email_body_template=(
+                "{actor_name} has sent a mentorship agreement proposal (Version {version}) for {counterparty_name} on Forma.\n"
+                "Please review the terms and sign to activate this agreement."
+            ),
+        ),
+        _e(
+            "agreement_change_proposed",
+            "mentorship",
+            default_role=UserRole.mentor,
+            is_urgent=True,
+            icon="FileSignature",
+            action_label="Review proposal",
+            title_template="Agreement change proposed (v{version})",
+            detail_template="{actor_name} proposed updated terms (Version {version}) for {counterparty_name}.{reason_suffix}",
+            email_subject_template="Action required: Mentorship agreement change proposed (v{version})",
+            email_body_template=(
+                "{actor_name} has proposed updated mentorship agreement terms (Version {version}) for {counterparty_name} on Forma.{reason_suffix}\n"
+                "Please review the revised terms and respond or sign."
+            ),
         ),
         _e(
             "agreement_signed",
@@ -589,10 +607,13 @@ EVENT_CATALOG: dict[str, EventDefinition] = dict(
             default_role=UserRole.mentor,
             icon="CheckCircle",
             action_label="View agreement",
-            title_template="Mentorship agreement signed",
-            detail_template="The mentorship agreement has been signed by all parties.",
-            email_subject_template="Mentorship agreement signed",
-            email_body_template="Your mentorship agreement on Forma has been signed.",
+            title_template="{status_title}",
+            detail_template="{actor_name} reviewed and signed agreement Version {version} for {counterparty_name}.{outcome_suffix}",
+            email_subject_template="{status_title} (v{version})",
+            email_body_template=(
+                "{actor_name} has reviewed and signed mentorship agreement Version {version} for {counterparty_name} on Forma.{outcome_suffix}\n"
+                "You can view the signed record and current terms at any time."
+            ),
         ),
         _e(
             "session_review_received",

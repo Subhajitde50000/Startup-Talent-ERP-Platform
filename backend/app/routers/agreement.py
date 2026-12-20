@@ -13,7 +13,7 @@ Thin layer (AGENTS.md section 3): every authorization decision, including
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_user, require_role
@@ -144,8 +144,15 @@ async def discard_agreement(agreement_id: uuid.UUID, db: DB, user: CurrentUser) 
     summary="Send your draft for signature",
     responses={**_NOT_FOUND, **_VIEWER, **_STATE},
 )
-async def send_agreement(agreement_id: uuid.UUID, db: DB, user: CurrentUser) -> AgreementRead:
-    return await agreement_service.send(db, user, agreement_id)
+async def send_agreement(
+    agreement_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
+    db: DB,
+    user: CurrentUser,
+) -> AgreementRead:
+    return await agreement_service.send(
+        db, user, agreement_id, background_tasks=background_tasks
+    )
 
 
 @router.post(
@@ -160,9 +167,15 @@ async def send_agreement(agreement_id: uuid.UUID, db: DB, user: CurrentUser) -> 
     },
 )
 async def sign_agreement(
-    agreement_id: uuid.UUID, payload: AgreementSign, db: DB, user: CurrentUser
+    agreement_id: uuid.UUID,
+    payload: AgreementSign,
+    background_tasks: BackgroundTasks,
+    db: DB,
+    user: CurrentUser,
 ) -> AgreementRead:
-    return await agreement_service.sign(db, user, agreement_id, payload)
+    return await agreement_service.sign(
+        db, user, agreement_id, payload, background_tasks=background_tasks
+    )
 
 
 @router.post(

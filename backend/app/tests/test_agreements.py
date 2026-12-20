@@ -31,6 +31,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.activity import ActivityEvent
+from app.models.notification import BackgroundJob, Notification, NotificationDelivery
 from app.tests.test_deliverable import _member
 from app.tests.test_session import GOAL, PASSWORD, _at, _mentor, _org, _pair, _signup
 
@@ -657,4 +658,109 @@ async def test_workspace_summary_shows_own_draft_without_leaking(client: AsyncCl
     founder_card = (await client.get(ws, headers=ctx["founder"]["headers"])).json()["agreement"]
     assert founder_card["pending"]["id"] == sent["id"]
     assert founder_card["pending"]["status"] == "sent"
+
+
+async def test_agreement_notifications_all_triggers(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    ctx = await _pair(client, "agr-notif")
+    member = await _member(client, ctx["founder"], ctx["org_id"], "mem-agr-notif@d8.dev", "member")
+    viewer = await _member(client, ctx["founder"], ctx["org_id"], "vw-agr-notif@d8.dev", "viewer")
+
+    # 1. Mentor sends v1 proposal -> founder + member get in-app & email; viewer + mentor do not.
+    draft1 = await _draft(client, ctx, "mentor")
+    sent1 = await _send(client, ctx, draft1["id"])
+    notifs = (
+        await db_session.execute(
+            select(Notification).where(
+                Notification.entity_id == sent1["id"],
+                Notification.event_key == "agreement_sent",
+            )
+        )
+    ).scalars().all()
+    recipients = {str(n.user_id) for n in notifs}
+    assert recipients == {ctx["founder"]["id"], member["id"]}
+    assert ctx["mentor"]["id"] not in recipients
+    assert viewer["id"] not in recipients
+    assert all(n.action_url == f"/startup/mentors/{ctx['mid']}/billing" for n in notifs)
+
+    deliveries = (
+        await db_session.execute(
+            select(NotificationDelivery).where(
+                NotificationDelivery.notification_id.in_([n.id for n in notifs])
+            )
+        )
+    ).scalars().all()
+    assert len(deliveries) == len(notifs)
+    jobs = (
+        await db_session.execute(
+            select(BackgroundJob).where(
+                BackgroundJob.job_type == "send_notification_email",
+                BackgroundJob.status == "queued",
+            )
+        )
+    ).scalars().all()
+    assert any(j.payload.get("event_key") == "agreement_sent" for j in jobs)
+
+    # 2. Failed sign (wrong password) sends NO notification.
+    bad_sign = await client.post(
+        f"{API}/agreements/{sent1['id']}/sign",
+        json={"current_password": "wrong-password"},
+        headers=ctx["mentor"]["headers"],
+    )
+    assert bad_sign.status_code == 403
+    signed_after_fail = (
+        await db_session.execute(
+            select(Notification).where(
+                Notification.entity_id == sent1["id"],
+                Notification.event_key == "agreement_signed",
+            )
+        )
+    ).scalars().all()
+    assert signed_after_fail == []
+
+    # 3. Mentor signs v1 -> startup owner + member notified (not mentor, not viewer).
+    await _sign(client, ctx["mentor"], sent1["id"])
+    mentor_signed_notifs = (
+        await db_session.execute(
+            select(Notification).where(
+                Notification.entity_id == sent1["id"],
+                Notification.event_key == "agreement_signed",
+            )
+        )
+    ).scalars().all()
+    assert {str(n.user_id) for n in mentor_signed_notifs} == {
+        ctx["founder"]["id"],
+        member["id"],
+    }
+
+    # 4. Startup founder signs v1 -> mentor notified with link to /mentor/agreements/{id}.
+    await _sign(client, ctx["founder"], sent1["id"])
+    all_signed_notifs = (
+        await db_session.execute(
+            select(Notification).where(
+                Notification.entity_id == sent1["id"],
+                Notification.event_key == "agreement_signed",
+            )
+        )
+    ).scalars().all()
+    mentor_notifs = [n for n in all_signed_notifs if str(n.user_id) == ctx["mentor"]["id"]]
+    assert len(mentor_notifs) == 1
+    assert mentor_notifs[0].action_url == f"/mentor/agreements/{sent1['id']}"
+    assert "both parties" in mentor_notifs[0].title.lower()
+
+    # 5. Startup proposes change (v2) -> mentor receives agreement_change_proposed.
+    draft2 = await _draft(client, ctx, "founder", change_reason=REASON)
+    sent2 = await _send(client, ctx, draft2["id"], "founder")
+    change_notifs = (
+        await db_session.execute(
+            select(Notification).where(
+                Notification.entity_id == sent2["id"],
+                Notification.event_key == "agreement_change_proposed",
+            )
+        )
+    ).scalars().all()
+    assert [str(n.user_id) for n in change_notifs] == [ctx["mentor"]["id"]]
+    assert change_notifs[0].action_url == f"/mentor/agreements/{sent2['id']}"
+    assert REASON in (change_notifs[0].detail or "")
 

@@ -27,11 +27,13 @@ totals are summed from completed session rows, the fee breakdown uses the
 from it (``fee_for_session``, called by 8d — Q5).
 """
 
+import logging
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
+from fastapi import BackgroundTasks
 from sqlalchemy import Select, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -50,7 +52,7 @@ from app.models.agreement import (
 from app.models.mentorship import Mentorship, MentorshipStatus
 from app.models.organization import Organization, OrganizationMember, OrgRole
 from app.models.session import MentoringSession, SessionStatus
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.schemas.agreement import (
     AgreementCreate,
     AgreementDetail,
@@ -65,6 +67,10 @@ from app.schemas.agreement import (
     AgreementUpdate,
 )
 from app.services import activity_service, earning_service, rate_limiter
+from app.services.notification_service import notify
+from app.workers.notification_worker import flush_email_outbox
+
+logger = logging.getLogger(__name__)
 
 SIGNER_ROLES: frozenset[str] = frozenset({OrgRole.owner.value, OrgRole.admin.value})
 READER_ROLES: frozenset[str] = SIGNER_ROLES | {OrgRole.member.value}
@@ -354,6 +360,76 @@ def _audit(
     )
 
 
+async def _notify_agreement(
+    db: AsyncSession,
+    *,
+    event_key: str,
+    m: Mentorship,
+    row: MentorAgreement,
+    actor: User,
+    actor_side: AgreementSide,
+    context: dict[str, object],
+    dedupe_key: str,
+) -> bool:
+    """Queue in-app + email notifications for the opposite side without failing the write."""
+    try:
+        async with db.begin_nested():
+            startup_name = (
+                await db.execute(
+                    select(Organization.name).where(Organization.id == m.startup_org_id)
+                )
+            ).scalar_one_or_none() or "your startup"
+            actor_name = actor.display_name or actor.primary_email or (
+                "Mentor" if actor_side is AgreementSide.mentor else startup_name
+            )
+            full_context = {
+                "actor_name": actor_name,
+                "startup_name": startup_name,
+                "counterparty_name": (
+                    startup_name if actor_side is AgreementSide.mentor else "your mentorship"
+                ),
+                "version": row.version or 1,
+                **context,
+            }
+            if actor_side is AgreementSide.mentor:
+                # Notify authorized startup team members (owners, admins, members);
+                # viewers get 403 on agreement endpoints.
+                notifs = await notify(
+                    db,
+                    event_key,
+                    org_id=m.startup_org_id,
+                    org_roles=list(READER_ROLES),
+                    exclude_user_ids=[actor.id],
+                    role=UserRole.startup,
+                    context=full_context,
+                    action_url=f"/startup/mentors/{m.id}/billing",
+                    entity_type="mentor_agreement",
+                    entity_id=str(row.id),
+                    dedupe_key=dedupe_key,
+                )
+            else:
+                notifs = await notify(
+                    db,
+                    event_key,
+                    user_ids=[m.mentor_id],
+                    exclude_user_ids=[actor.id],
+                    role=UserRole.mentor,
+                    context=full_context,
+                    action_url=f"/mentor/agreements/{row.id}",
+                    entity_type="mentor_agreement",
+                    entity_id=str(row.id),
+                    dedupe_key=dedupe_key,
+                )
+            return bool(notifs)
+    except Exception:
+        logger.exception(
+            "Failed to send %s notification for agreement=%s",
+            event_key,
+            row.id,
+        )
+        return False
+
+
 # ------------------------------------------------------------------- writes
 
 
@@ -448,7 +524,13 @@ async def discard(db: AsyncSession, user: User, agreement_id: uuid.UUID) -> None
     await db.commit()
 
 
-async def send(db: AsyncSession, user: User, agreement_id: uuid.UUID) -> AgreementRead:
+async def send(
+    db: AsyncSession,
+    user: User,
+    agreement_id: uuid.UUID,
+    *,
+    background_tasks: BackgroundTasks | None = None,
+) -> AgreementRead:
     await _limit(user)
     row, m, side, role = await _editable(db, user, agreement_id)
     if m.status not in _DRAFTABLE:
@@ -498,13 +580,32 @@ async def send(db: AsyncSession, user: User, agreement_id: uuid.UUID) -> Agreeme
         f"Agreement version {version} sent for signature.",
         {"side": side.value},
     )
+    event_key = "agreement_change_proposed" if version > 1 else "agreement_sent"
+    reason_suffix = f" Reason: {row.change_reason}" if row.change_reason else ""
+    should_flush_email = await _notify_agreement(
+        db,
+        event_key=event_key,
+        m=m,
+        row=row,
+        actor=user,
+        actor_side=side,
+        context={"reason_suffix": reason_suffix},
+        dedupe_key=f"{event_key}:{row.id}",
+    )
     await _commit(db)
+    if background_tasks is not None and should_flush_email:
+        background_tasks.add_task(flush_email_outbox)
     await db.refresh(row)
     return await _as_read(db, row, m, side, role)
 
 
 async def sign(
-    db: AsyncSession, user: User, agreement_id: uuid.UUID, payload: AgreementSign
+    db: AsyncSession,
+    user: User,
+    agreement_id: uuid.UUID,
+    payload: AgreementSign,
+    *,
+    background_tasks: BackgroundTasks | None = None,
 ) -> AgreementRead:
     await _limit(user, sign=True)
     row, m, side, role = await _load(db, user, agreement_id)
@@ -559,7 +660,33 @@ async def sign(
         ),
         {"side": side.value, "fully_signed": fully},
     )
+    status_title = (
+        "Agreement signed by both parties"
+        if fully
+        else (
+            "Mentor signed the agreement"
+            if side is AgreementSide.mentor
+            else "Startup signed the agreement"
+        )
+    )
+    outcome_suffix = (
+        " This agreement is now active and in force."
+        if fully
+        else " Please review and add your signature to finalize the agreement."
+    )
+    should_flush_email = await _notify_agreement(
+        db,
+        event_key="agreement_signed",
+        m=m,
+        row=row,
+        actor=user,
+        actor_side=side,
+        context={"status_title": status_title, "outcome_suffix": outcome_suffix},
+        dedupe_key=f"agreement_signed:{row.id}:{side.value}",
+    )
     await _commit(db)
+    if background_tasks is not None and should_flush_email:
+        background_tasks.add_task(flush_email_outbox)
     await db.refresh(row)
     return await _as_read(db, row, m, side, role)
 
