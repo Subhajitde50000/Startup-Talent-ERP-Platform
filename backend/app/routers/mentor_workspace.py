@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_user, require_role
 from app.db.session import get_db
+from app.models.startup import StartupStage
 from app.models.user import User, UserRole
 from app.schemas.mentor_workspace import (
     ImpactRead,
@@ -37,9 +38,10 @@ async def readiness(
     db: DB,
     user: CurrentUser,
     exit_criteria: Annotated[bool, Query()] = False,
+    stage: Annotated[StartupStage | None, Query()] = None,
 ) -> ScopedReadinessBoard:
     return await mentor_workspace_service.readiness(
-        db, user, mentorship_id, exit_criteria=exit_criteria
+        db, user, mentorship_id, exit_criteria=exit_criteria, stage=stage
     )
 
 

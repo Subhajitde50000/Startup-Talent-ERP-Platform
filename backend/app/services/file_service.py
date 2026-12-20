@@ -87,7 +87,35 @@ async def file_access(
     if row is None:
         raise not_found("File not found.")
     if row.owner_org_id is not None:
-        membership = await org_access(db, user, row.owner_org_id, write=action != "read")
+        if action == "read":
+            # Allow active mentors to read files attached as readiness/exit evidence.
+            try:
+                membership = await org_access(db, user, row.owner_org_id, write=False)
+            except Exception:
+                from app.models.mentorship import Mentorship, MentorshipStatus
+                from app.models.readiness import StartupReadiness
+
+                allowed = (
+                    await db.execute(
+                        select(StartupReadiness.id)
+                        .join(
+                            Mentorship,
+                            Mentorship.startup_org_id == StartupReadiness.org_id,
+                        )
+                        .where(
+                            StartupReadiness.evidence_file_id == row.id,
+                            Mentorship.mentor_id == user.id,
+                            Mentorship.status == MentorshipStatus.active,
+                            Mentorship.deleted_at.is_(None),
+                        )
+                        .limit(1)
+                    )
+                ).first()
+                if allowed is not None:
+                    return row
+                raise
+        else:
+            membership = await org_access(db, user, row.owner_org_id, write=True)
         if (
             action in {"confirm", "delete"}
             and membership.role == OrgRole.member

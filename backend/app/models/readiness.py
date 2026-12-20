@@ -154,6 +154,11 @@ class StartupReadiness(Base):
     )
     # Plan D6: free text (the schema gives us one column, no history table).
     evidence: Mapped[str | None] = mapped_column(Text, nullable=True)
+    evidence_file_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("files.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     # Plan D4: reserved for a future weighted rubric; never written in 5f.
     score: Mapped[int | None] = mapped_column(
         SmallInteger,

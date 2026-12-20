@@ -50,6 +50,7 @@ class ReadinessUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     evidence: str | None = Field(default=None, max_length=_MAX_EVIDENCE)
+    evidence_file_id: uuid.UUID | None = None
     notes: str | None = Field(default=None, max_length=_MAX_NOTES)
 
     @field_validator("evidence", "notes")
@@ -95,6 +96,8 @@ class ReadinessRead(BaseModel):
     # Per-org state.
     status: ReadinessStatus
     evidence: str | None
+    evidence_file_id: uuid.UUID | None = None
+    evidence_file_name: str | None = None
     notes: str | None
     signed_off_by: uuid.UUID | None
     # Step 8f: the engagement a mentor signed off through (None for admin).

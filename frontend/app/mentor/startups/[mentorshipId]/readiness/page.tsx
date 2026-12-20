@@ -29,6 +29,14 @@ const STATUS_LABEL: Record<string, string> = {
   rejected: 'Changes requested',
 };
 
+const STAGE_LIST = [
+  { id: 'idea', label: 'Idea' },
+  { id: 'prototype', label: 'Prototype' },
+  { id: 'early_revenue', label: 'Early revenue' },
+  { id: 'growth', label: 'Growth' },
+  { id: 'mature', label: 'Mature' },
+] as const;
+
 function formatDate(value?: string | null): string | null {
   if (!value) return null;
   const d = new Date(value);
@@ -52,6 +60,10 @@ function StartupReadinessContent() {
   const [rejectItem, setRejectItem] = useState<any>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [rejectError, setRejectError] = useState('');
+
+  const [selectedStage, setSelectedStage] = useState<string | null>(null);
+  const [stagePanelItems, setStagePanelItems] = useState<any[]>([]);
+  const [stagePanelLoading, setStagePanelLoading] = useState(false);
 
   useEffect(() => {
     if (!mentorshipId) {
@@ -100,6 +112,36 @@ function StartupReadinessContent() {
     };
   }, [mentorshipId, tab, reload]);
 
+  const openDocument = async (fileId: string) => {
+    try {
+      const dl = await api.files.download(fileId, 'original', undefined, true);
+      window.open(dl.url, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      toast({
+        title: err instanceof ApiError ? err.message : 'Could not open document.',
+        variant: 'warn',
+      });
+    }
+  };
+
+  const openStagePanel = async (stageId: string) => {
+    setSelectedStage(stageId);
+    if (!mentorshipId) return;
+    setStagePanelLoading(true);
+    try {
+      const res = await api.mentorWorkspace.readiness(mentorshipId, undefined, true, stageId as any);
+      setStagePanelItems(res.items || []);
+    } catch (err) {
+      setStagePanelItems([]);
+      toast({
+        title: err instanceof ApiError ? err.message : 'Could not load stage exit criteria.',
+        variant: 'warn',
+      });
+    } finally {
+      setStagePanelLoading(false);
+    }
+  };
+
   const handleSignOff = async (item: any) => {
     if (!mentorshipId || busyId) return;
     setBusyId(item.criterion_id);
@@ -107,6 +149,7 @@ function StartupReadinessContent() {
       await api.readiness.mentorSignOff(mentorshipId, item.criterion_id);
       toast({ title: `Signed off "${item.title}".` });
       setReload((n) => n + 1);
+      if (selectedStage) openStagePanel(selectedStage);
     } catch (err) {
       toast({
         title: err instanceof ApiError ? err.message : 'Could not sign off this item.',
@@ -124,6 +167,7 @@ function StartupReadinessContent() {
       await api.readiness.mentorRevoke(mentorshipId, item.criterion_id);
       toast({ title: `Withdrew sign-off for "${item.title}".` });
       setReload((n) => n + 1);
+      if (selectedStage) openStagePanel(selectedStage);
     } catch (err) {
       toast({
         title: err instanceof ApiError ? err.message : 'Could not revoke this sign-off.',
@@ -155,6 +199,7 @@ function StartupReadinessContent() {
       setRejectItem(null);
       setRejectReason('');
       setReload((n) => n + 1);
+      if (selectedStage) openStagePanel(selectedStage);
     } catch (err) {
       setRejectError(err instanceof ApiError ? err.message : 'Could not request changes.');
     } finally {
@@ -284,6 +329,20 @@ function StartupReadinessContent() {
                   { value: 'exit', label: 'Stage exit criteria' },
                 ]}
               />
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                <span className="fm-muted" style={{ fontSize: 12, marginRight: 4 }}>Stages:</span>
+                {STAGE_LIST.map((st, idx) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => openStagePanel(st.id)}
+                    className={`fm-btn ${selectedStage === st.id ? 'fm-btn--dark' : 'fm-btn--ghost'}`}
+                    style={{ minHeight: 30, padding: '0 10px', fontSize: 12 }}
+                  >
+                    {idx + 1}. {st.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="fm-row" style={{ alignItems: 'flex-start' }}>
@@ -344,16 +403,31 @@ function StartupReadinessContent() {
                               style={{
                                 marginTop: 10,
                                 display: 'flex',
-                                alignItems: 'flex-start',
-                                gap: 8,
+                                flexDirection: 'column',
+                                gap: 6,
                                 fontSize: 13,
                                 color: item.evidence ? 'var(--fm-ink)' : 'var(--fm-muted)',
                               }}
                             >
-                              <Icon name="documents" size={15} />
-                              <span style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                                {item.evidence || 'No evidence submitted yet.'}
-                              </span>
+                              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                                <Icon name="documents" size={15} />
+                                <span style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                                  {item.evidence || (item.evidence_file_id ? 'Document attached' : 'No evidence submitted yet.')}
+                                </span>
+                              </div>
+                              {item.evidence_file_id && (
+                                <div>
+                                  <button
+                                    type="button"
+                                    onClick={() => openDocument(item.evidence_file_id)}
+                                    className="fm-btn fm-btn--ghost"
+                                    style={{ minHeight: 30, padding: '0 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                                  >
+                                    <Icon name="openElsewhere" size={13} />
+                                    <span>{item.evidence_file_name || 'View attached document'}</span>
+                                  </button>
+                                </div>
+                              )}
                             </div>
 
                             {isRejected && item.notes && (
@@ -433,7 +507,86 @@ function StartupReadinessContent() {
                 )}
               </div>
 
-              <aside style={{ flex: '1 1 250px', minWidth: 0 }}>
+              <aside style={{ flex: '1 1 320px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 'var(--fm-gap)', position: 'sticky', top: 20 }}>
+                {selectedStage && (
+                  <Card variant="lg">
+                    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
+                      <div>
+                        <div className="fm-eyebrow">Stage exit criteria</div>
+                        <h2 className="fm-section-title" style={{ fontSize: 16, marginTop: 4 }}>
+                          {STAGE_LIST.find((s) => s.id === selectedStage)?.label || selectedStage}
+                        </h2>
+                      </div>
+                      <Button variant="ghost" onClick={() => setSelectedStage(null)} style={{ minHeight: 30, padding: '0 8px' }}>
+                        ×
+                      </Button>
+                    </div>
+                    {stagePanelLoading ? (
+                      <p className="fm-muted" style={{ fontSize: 13, margin: 0 }}>Loading stage criteria…</p>
+                    ) : stagePanelItems.length === 0 ? (
+                      <p className="fm-muted" style={{ fontSize: 13, margin: 0 }}>No exit criteria published for this stage.</p>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {stagePanelItems.map((si: any) => {
+                          const isBusy = busyId === si.criterion_id;
+                          const isSub = si.status === 'submitted';
+                          const isSig = si.status === 'signed_off';
+                          const byMe = isSig && si.signed_off_mentorship_id === mentorship.id;
+                          return (
+                            <div
+                              key={si.criterion_id}
+                              style={{
+                                padding: 10,
+                                borderRadius: 12,
+                                border: '1px solid var(--fm-border)',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: 6,
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6 }}>
+                                <strong style={{ fontSize: 12 }}>{si.title}</strong>
+                                <Badge variant={isSig ? 'soft' : isSub || si.status === 'rejected' ? 'warn' : 'neutral'}>
+                                  {STATUS_LABEL[si.status] || si.status}
+                                </Badge>
+                              </div>
+                              {si.evidence && (
+                                <p className="fm-muted" style={{ fontSize: 12, margin: 0, whiteSpace: 'pre-wrap' }}>{si.evidence}</p>
+                              )}
+                              {si.evidence_file_id && (
+                                <button
+                                  type="button"
+                                  onClick={() => openDocument(si.evidence_file_id)}
+                                  className="fm-link"
+                                  style={{ background: 'none', border: 0, padding: 0, textAlign: 'left', fontSize: 12, cursor: 'pointer' }}
+                                >
+                                  View document: {si.evidence_file_name || 'Attachment'}
+                                </button>
+                              )}
+                              {isSub && (
+                                <div style={{ display: 'flex', gap: 6, marginTop: 2 }}>
+                                  <Button variant="primary" loading={isBusy} disabled={Boolean(busyId)} onClick={() => handleSignOff(si)} style={{ minHeight: 28, padding: '0 10px', fontSize: 11 }}>
+                                    Sign off
+                                  </Button>
+                                  <Button variant="ghost" disabled={Boolean(busyId)} onClick={() => openReject(si)} style={{ minHeight: 28, padding: '0 10px', fontSize: 11 }}>
+                                    Request changes
+                                  </Button>
+                                </div>
+                              )}
+                              {byMe && (
+                                <div>
+                                  <Button variant="sm" loading={isBusy} disabled={Boolean(busyId)} onClick={() => handleRevoke(si)}>
+                                    Revoke
+                                  </Button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </Card>
+                )}
                 <Card variant="lg">
                   <h2 className="fm-section-title" style={{ fontSize: 16 }}>Startup details</h2>
                   <div style={{ marginTop: 10 }}>

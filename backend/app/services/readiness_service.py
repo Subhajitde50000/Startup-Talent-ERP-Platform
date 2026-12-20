@@ -46,6 +46,7 @@ from app.core.exceptions import (
 )
 from app.models.activity import ActivityEventType
 from app.models.audit import AuditAction, AuditTargetType
+from app.models.file import File
 from app.models.mentorship import Mentorship, MentorshipStatus
 from app.models.organization import Organization, OrganizationMember, OrgRole
 from app.models.readiness import (
@@ -513,6 +514,7 @@ def criterion_read(
     criterion: ReadinessCriterion,
     state: StartupReadiness,
     signed_off_by_name: str | None = None,
+    evidence_file_name: str | None = None,
 ) -> ReadinessRead:
     return ReadinessRead(
         # The startup_readiness row id — what ``tasks.readiness_id`` points
@@ -527,6 +529,8 @@ def criterion_read(
         is_exit_criterion=criterion.is_exit_criterion,
         status=state.status,
         evidence=state.evidence,
+        evidence_file_id=state.evidence_file_id,
+        evidence_file_name=evidence_file_name,
         notes=state.notes,
         signed_off_by=state.signed_off_by,
         signed_off_mentorship_id=state.signed_off_mentorship_id,
@@ -534,6 +538,48 @@ def criterion_read(
         signed_off_at=state.signed_off_at,
         updated_at=state.updated_at,
     )
+
+
+async def _file_names(
+    db: AsyncSession, states: list[StartupReadiness]
+) -> dict[uuid.UUID, str]:
+    """Resolve evidence_file_id ids to file names in ONE query."""
+    ids = {st.evidence_file_id for st in states if st.evidence_file_id is not None}
+    if not ids:
+        return {}
+    rows = await db.execute(
+        select(File.id, File.file_name).where(
+            File.id.in_(ids), File.deleted_at.is_(None)
+        )
+    )
+    return {fid: fname for fid, fname in rows.all()}
+
+
+async def _validate_evidence_file(
+    db: AsyncSession, org_id: uuid.UUID, file_id: uuid.UUID
+) -> File:
+    row = (
+        await db.execute(
+            select(File).where(
+                File.id == file_id,
+                File.owner_org_id == org_id,
+                File.deleted_at.is_(None),
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        message = "Attached file must belong to this organization."
+        raise validation_error(
+            message,
+            details=[
+                {
+                    "loc": ["body", "evidence_file_id"],
+                    "msg": message,
+                    "type": "value_error",
+                }
+            ],
+        )
+    return row
 
 
 async def _signer_names(
@@ -681,11 +727,14 @@ async def _board_for_org(db: AsyncSession, org_id: uuid.UUID) -> ReadinessBoard:
             state = await state_for(db, org_id, criterion)
         states.append(state)
     names = await _signer_names(db, states)
+    file_names = await _file_names(db, states)
 
     items = [
         criterion_read(
-            criterion, state,
+            criterion,
+            state,
             names.get(state.signed_off_by) if state.signed_off_by else None,
+            file_names.get(state.evidence_file_id) if state.evidence_file_id else None,
         )
         for criterion, state in zip(criteria, states, strict=True)
     ]
@@ -739,6 +788,8 @@ async def update_evidence(
 
     previously_signed_off = state.status == ReadinessStatus.signed_off
     data = payload.model_dump(exclude_unset=True)
+    if "evidence_file_id" in data and data["evidence_file_id"] is not None:
+        await _validate_evidence_file(db, org.id, data["evidence_file_id"])
     for field, value in data.items():
         setattr(state, field, value)
     if state.status == ReadinessStatus.not_started:
@@ -757,7 +808,12 @@ async def update_evidence(
         if state.signed_off_by
         else None
     )
-    return criterion_read(criterion, state, name)
+    fname = (
+        (await _file_names(db, [state])).get(state.evidence_file_id)
+        if state.evidence_file_id
+        else None
+    )
+    return criterion_read(criterion, state, name, fname)
 
 
 async def submit(
@@ -777,8 +833,10 @@ async def submit(
     state = await state_for(db, org.id, criterion)
 
     _require_transition(state.status, _SUBMITTABLE, "submit")
-    if not (state.evidence and state.evidence.strip()):
-        message = "Add evidence before submitting this item for review."
+    has_text = bool(state.evidence and state.evidence.strip())
+    has_file = state.evidence_file_id is not None
+    if not has_text and not has_file:
+        message = "Add evidence or attach a document before submitting this item for review."
         raise validation_error(
             message,
             details=[

@@ -36,6 +36,8 @@ type ReadinessItem = {
   description?: string | null;
   status: string;
   evidence?: string | null;
+  evidence_file_id?: string | null;
+  evidence_file_name?: string | null;
   notes?: string | null;
   signed_off_at?: string | null;
   signed_off_by_name?: string | null;
@@ -97,6 +99,9 @@ function ReadinessContent() {
   const [filter, setFilter] = useState<'all' | 'action' | 'submitted' | 'signed_off'>('all');
   const [evidenceFor, setEvidenceFor] = useState<string | null>(null);
   const [evidenceDraft, setEvidenceDraft] = useState('');
+  const [evidenceFileId, setEvidenceFileId] = useState<string | null>(null);
+  const [evidenceFileName, setEvidenceFileName] = useState<string | null>(null);
+  const [uploadingFile, setUploadingFile] = useState(false);
   const [fieldErrs, setFieldErrs] = useState<Record<string, string>>({});
   const [formErr, setFormErr] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -190,19 +195,56 @@ function ReadinessContent() {
   const openEvidence = (item: ReadinessItem) => {
     setEvidenceFor(item.criterion_id);
     setEvidenceDraft(item.evidence || '');
+    setEvidenceFileId(item.evidence_file_id || null);
+    setEvidenceFileName(item.evidence_file_name || null);
     setFieldErrs({});
     setFormErr('');
   };
 
+  const handleFileUpload = async (file: File | null) => {
+    if (!file || !org) return;
+    setUploadingFile(true);
+    setFieldErrs({});
+    try {
+      const uploaded = await api.files.uploadOrganization(org.id, 'document', file);
+      setEvidenceFileId(uploaded.id);
+      setEvidenceFileName(uploaded.file_name);
+      toast({ title: `Attached ${uploaded.file_name}. Save evidence to apply.` });
+    } catch (err) {
+      toast({
+        title: err instanceof ApiError ? err.message : 'Could not upload document.',
+        variant: 'warn',
+      });
+    } finally {
+      setUploadingFile(false);
+    }
+  };
+
+  const openDocument = async (fileId: string) => {
+    try {
+      const dl = await api.files.download(fileId, 'original', undefined, true);
+      window.open(dl.url, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      toast({
+        title: err instanceof ApiError ? err.message : 'Could not open document.',
+        variant: 'warn',
+      });
+    }
+  };
+
   const saveEvidence = (item: ReadinessItem) => {
     if (!org) return Promise.resolve(null);
-    if (!evidenceDraft.trim()) {
-      setFieldErrs({ evidence: 'Add evidence before saving, or cancel.' });
+    if (!evidenceDraft.trim() && !evidenceFileId) {
+      setFieldErrs({ evidence: 'Add evidence text or attach a document before saving.' });
       return Promise.resolve(null);
     }
     return runWrite(
       item.criterion_id,
-      () => api.readiness.update(org.id, item.criterion_id, { evidence: evidenceDraft }) as Promise<ReadinessItem>,
+      () =>
+        api.readiness.update(org.id, item.criterion_id, {
+          evidence: evidenceDraft.trim() || null,
+          evidence_file_id: evidenceFileId,
+        } as any) as Promise<ReadinessItem>,
       { toastMsg: 'Evidence saved.', closeEditorFor: item.criterion_id, fieldFor: item.criterion_id }
     );
   };
@@ -498,10 +540,54 @@ function ReadinessContent() {
                                         {fieldErrs.evidence}
                                       </p>
                                     )}
+                                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 10 }}>
+                                      <label
+                                        className="fm-btn fm-btn--ghost"
+                                        style={{ minHeight: 34, padding: '0 12px', fontSize: 12, cursor: uploadingFile ? 'wait' : 'pointer' }}
+                                      >
+                                        <Icon name="documents" size={14} />
+                                        <span>{uploadingFile ? 'Uploading…' : evidenceFileId ? 'Replace document' : 'Attach document'}</span>
+                                        <input
+                                          type="file"
+                                          hidden
+                                          disabled={uploadingFile || isBusy}
+                                          accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt"
+                                          onChange={(e) => {
+                                            handleFileUpload(e.target.files?.[0] || null);
+                                            e.target.value = '';
+                                          }}
+                                        />
+                                      </label>
+                                      {evidenceFileId && (
+                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+                                          <strong>{evidenceFileName || 'Attached document'}</strong>
+                                          <button
+                                            type="button"
+                                            className="fm-link"
+                                            style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 12 }}
+                                            onClick={() => openDocument(evidenceFileId)}
+                                          >
+                                            View
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="fm-link"
+                                            style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 12, color: 'var(--fm-amber-ink)' }}
+                                            onClick={() => {
+                                              setEvidenceFileId(null);
+                                              setEvidenceFileName(null);
+                                            }}
+                                          >
+                                            Remove
+                                          </button>
+                                        </span>
+                                      )}
+                                    </div>
                                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
                                       <Button
                                         variant="dark"
                                         loading={isBusy}
+                                        disabled={uploadingFile}
                                         onClick={() => saveEvidence(item)}
                                         style={{ minHeight: 38, padding: '0 14px', fontSize: 13 }}
                                       >
@@ -524,15 +610,30 @@ function ReadinessContent() {
                                     style={{
                                       marginTop: 10,
                                       display: 'flex',
-                                      alignItems: 'flex-start',
-                                      gap: 8,
+                                      flexDirection: 'column',
+                                      gap: 6,
                                       fontSize: 13,
                                     }}
                                   >
-                                    <Icon name="documents" size={15} />
-                                    <span className={item.evidence ? '' : 'fm-muted'}>
-                                      {item.evidence || 'No evidence yet'}
-                                    </span>
+                                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                                      <Icon name="documents" size={15} />
+                                      <span className={item.evidence ? '' : 'fm-muted'}>
+                                        {item.evidence || (item.evidence_file_id ? 'Document attached' : 'No evidence yet')}
+                                      </span>
+                                    </div>
+                                    {item.evidence_file_id && (
+                                      <div>
+                                        <button
+                                          type="button"
+                                          onClick={() => openDocument(item.evidence_file_id!)}
+                                          className="fm-btn fm-btn--ghost"
+                                          style={{ minHeight: 30, padding: '0 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                                        >
+                                          <Icon name="openElsewhere" size={13} />
+                                          <span>{item.evidence_file_name || 'View attached document'}</span>
+                                        </button>
+                                      </div>
+                                    )}
                                   </div>
                                 )}
 

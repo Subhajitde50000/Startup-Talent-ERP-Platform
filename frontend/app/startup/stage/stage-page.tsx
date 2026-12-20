@@ -210,8 +210,16 @@ function StagePageInner({ stage }: { stage: string }) {
 
   const [evidenceCriterion, setEvidenceCriterion] = useState<any>(null);
   const [evidenceDraft, setEvidenceDraft] = useState('');
+  const [evidenceFileId, setEvidenceFileId] = useState<string | null>(null);
+  const [evidenceFileName, setEvidenceFileName] = useState<string | null>(null);
+  const [uploadingFile, setUploadingFile] = useState(false);
   const [evidenceError, setEvidenceError] = useState('');
   const [busyCriterionId, setBusyCriterionId] = useState<string | null>(null);
+
+  const [selectedStageId, setSelectedStageId] = useState<string | null>(null);
+  const [panelCriteria, setPanelCriteria] = useState<any[]>([]);
+  const [panelLoading, setPanelLoading] = useState(false);
+  const [panelTools, setPanelTools] = useState<any[]>([]);
 
   const notify = (title: string, variant: 'default' | 'warn' = 'default') => toast({ title, variant });
 
@@ -414,24 +422,75 @@ function StagePageInner({ stage }: { stage: string }) {
   const openCriterionEvidence = (c: any) => {
     setEvidenceCriterion(c);
     setEvidenceDraft(c.evidence || '');
+    setEvidenceFileId(c.evidence_file_id || null);
+    setEvidenceFileName(c.evidence_file_name || null);
     setEvidenceError('');
+  };
+
+  const handleEvidenceFileUpload = async (file: File | null) => {
+    if (!file || !org) return;
+    setUploadingFile(true);
+    setEvidenceError('');
+    try {
+      const uploaded = await api.files.uploadOrganization(org.id, 'document', file);
+      setEvidenceFileId(uploaded.id);
+      setEvidenceFileName(uploaded.file_name);
+      notify(`Attached ${uploaded.file_name}.`);
+    } catch (err: any) {
+      setEvidenceError(err instanceof ApiError ? err.message : 'Could not upload document.');
+    } finally {
+      setUploadingFile(false);
+    }
+  };
+
+  const openDocument = async (fileId: string) => {
+    try {
+      const dl = await api.files.download(fileId, 'original', undefined, true);
+      window.open(dl.url, '_blank', 'noopener,noreferrer');
+    } catch (err: any) {
+      notify(err instanceof ApiError ? err.message : 'Could not open document.', 'warn');
+    }
+  };
+
+  const selectStagePanel = async (stageUrlId: string) => {
+    setSelectedStageId(stageUrlId);
+    if (!org) return;
+    const apiStage = stageUrlId === 'early-revenue' ? 'early_revenue' : stageUrlId;
+    setPanelLoading(true);
+    try {
+      const [cBoard, tBoard] = await Promise.all([
+        api.stage.criteria(org.id, apiStage as any),
+        api.stage.tools(org.id, apiStage as any),
+      ]);
+      setPanelCriteria(cBoard.items || []);
+      setPanelTools(tBoard.items || []);
+    } catch {
+      setPanelCriteria([]);
+      setPanelTools([]);
+    } finally {
+      setPanelLoading(false);
+    }
   };
 
   const saveCriterionEvidence = async () => {
     if (!org || !evidenceCriterion || busyCriterionId) return;
-    if (!evidenceDraft.trim()) {
-      setEvidenceError('Add evidence before saving.');
+    if (!evidenceDraft.trim() && !evidenceFileId) {
+      setEvidenceError('Add evidence text or attach a document before saving.');
       return;
     }
     setBusyCriterionId(evidenceCriterion.criterion_id);
     setEvidenceError('');
     try {
       const updated = await api.readiness.update(org.id, evidenceCriterion.criterion_id, {
-        evidence: evidenceDraft.trim(),
-      });
+        evidence: evidenceDraft.trim() || null,
+        evidence_file_id: evidenceFileId,
+      } as any);
       setCriteria((prev) => prev.map((x) => (x.criterion_id === updated.criterion_id ? updated : x)));
+      setPanelCriteria((prev) => prev.map((x) => (x.criterion_id === updated.criterion_id ? updated : x)));
       setEvidenceCriterion(null);
       setEvidenceDraft('');
+      setEvidenceFileId(null);
+      setEvidenceFileName(null);
       notify('Evidence saved.');
     } catch (err: any) {
       setEvidenceError(err instanceof ApiError ? err.message : 'Could not save evidence.');
@@ -446,7 +505,8 @@ function StagePageInner({ stage }: { stage: string }) {
     try {
       const updated = await api.readiness.submit(org.id, c.criterion_id);
       setCriteria((prev) => prev.map((x) => (x.criterion_id === updated.criterion_id ? updated : x)));
-      notify('Submitted for review.');
+      setPanelCriteria((prev) => prev.map((x) => (x.criterion_id === updated.criterion_id ? updated : x)));
+      notify('Submitted for mentor & platform review.');
     } catch (err: any) {
       notify(err instanceof ApiError ? err.message : 'Could not submit this criterion.', 'warn');
     } finally {
@@ -460,6 +520,7 @@ function StagePageInner({ stage }: { stage: string }) {
     try {
       const updated = await api.readiness.withdraw(org.id, c.criterion_id);
       setCriteria((prev) => prev.map((x) => (x.criterion_id === updated.criterion_id ? updated : x)));
+      setPanelCriteria((prev) => prev.map((x) => (x.criterion_id === updated.criterion_id ? updated : x)));
       notify('Submission withdrawn.');
     } catch (err: any) {
       notify(err instanceof ApiError ? err.message : 'Could not withdraw this submission.', 'warn');
@@ -695,6 +756,19 @@ function StagePageInner({ stage }: { stage: string }) {
                                   <strong>Evidence:</strong> {c.evidence}
                                 </div>
                               )}
+                              {c.evidence_file_id && (
+                                <div style={{ marginTop: 6 }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => openDocument(c.evidence_file_id)}
+                                    className="fm-btn fm-btn--ghost"
+                                    style={{ minHeight: 28, padding: '0 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                                  >
+                                    <Icon name="openElsewhere" size={12} />
+                                    <span>{c.evidence_file_name || 'View attached document'}</span>
+                                  </button>
+                                </div>
+                              )}
                               {c.status === 'rejected' && c.notes && (
                                 <div style={{ fontSize: 12, marginTop: 6, color: 'var(--fm-amber-ink)' }}>
                                   Changes requested: {c.notes}
@@ -831,32 +905,42 @@ function StagePageInner({ stage }: { stage: string }) {
                   Stage journey
                 </h2>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
-                  {stages.map((s, i) => (
-                    <Link
-                      key={s.id}
-                      href={paths[i]}
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 6,
-                        padding: 16,
-                        borderRadius: 16,
-                        border: i === storedIdx ? '1px solid var(--fm-green)' : '1px solid var(--fm-border)',
-                        background: i === storedIdx ? 'var(--fm-green-soft)' : 'var(--fm-surface)',
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                        <span style={{ fontWeight: 700, fontSize: 13 }}>
-                          {i + 1}. {s.title}
-                        </span>
-                        <Badge variant={completed(i) ? 'soft' : i === storedIdx ? 'warn' : 'neutral'}>
-                          {completed(i) ? 'Earlier' : i === storedIdx ? 'Current' : 'Upcoming'}
-                        </Badge>
-                      </div>
-                      <div style={{ fontSize: 12, color: 'var(--fm-muted)' }}>{s.focus}</div>
-                      <div style={{ fontSize: 12, fontWeight: 500, marginTop: 'auto' }}>{s.goal}</div>
-                    </Link>
-                  ))}
+                  {stages.map((s, i) => {
+                    const isSelected = selectedStageId === s.id;
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => selectStagePanel(s.id)}
+                        style={{
+                          textAlign: 'left',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 6,
+                          padding: 16,
+                          borderRadius: 16,
+                          border: isSelected
+                            ? '2px solid var(--fm-green)'
+                            : i === storedIdx
+                              ? '1px solid var(--fm-green)'
+                              : '1px solid var(--fm-border)',
+                          background: isSelected || i === storedIdx ? 'var(--fm-green-soft)' : 'var(--fm-surface)',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                          <span style={{ fontWeight: 700, fontSize: 13 }}>
+                            {i + 1}. {s.title}
+                          </span>
+                          <Badge variant={completed(i) ? 'soft' : i === storedIdx ? 'warn' : 'neutral'}>
+                            {completed(i) ? 'Earlier' : i === storedIdx ? 'Current' : 'Upcoming'}
+                          </Badge>
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--fm-muted)' }}>{s.focus}</div>
+                        <div style={{ fontSize: 12, fontWeight: 500, marginTop: 'auto' }}>{s.goal}</div>
+                      </button>
+                    );
+                  })}
                 </div>
               </Card>
 
@@ -910,7 +994,119 @@ function StagePageInner({ stage }: { stage: string }) {
             </div>
 
             {/* Right Column */}
-            <div style={{ flex: '1 1 300px', display: 'flex', flexDirection: 'column', gap: 'var(--fm-gap)' }}>
+            <div style={{ flex: '1 1 320px', display: 'flex', flexDirection: 'column', gap: 'var(--fm-gap)', position: 'sticky', top: 20 }}>
+              {selectedStageId && (() => {
+                const selIdx = stages.findIndex((s) => s.id === selectedStageId);
+                const selStage = stages[selIdx];
+                if (!selStage) return null;
+                return (
+                  <Card>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
+                      <div>
+                        <div className="fm-eyebrow">Stage details</div>
+                        <h2 className="fm-display" style={{ margin: '4px 0 0', fontSize: 18, fontWeight: 700 }}>
+                          {selIdx + 1}. {selStage.title}
+                        </h2>
+                      </div>
+                      <Button variant="ghost" onClick={() => setSelectedStageId(null)} style={{ minHeight: 30, padding: '0 8px' }}>
+                        ×
+                      </Button>
+                    </div>
+                    <p style={{ margin: '0 0 10px', fontSize: 13, color: 'var(--fm-muted)' }}>
+                      {selStage.focus}. {selStage.goal}
+                    </p>
+                    {panelLoading ? (
+                      <SkeletonCard lines={3} />
+                    ) : (
+                      <>
+                        <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 6 }}>
+                          Exit criteria ({panelCriteria.filter((c) => c.status === 'signed_off').length}/{panelCriteria.length})
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 }}>
+                          {panelCriteria.map((pc) => {
+                            const isBusy = busyCriterionId === pc.criterion_id;
+                            return (
+                              <div
+                                key={pc.criterion_id}
+                                style={{
+                                  padding: 10,
+                                  borderRadius: 10,
+                                  border: '1px solid var(--fm-border)',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: 6,
+                                  fontSize: 12,
+                                }}
+                              >
+                                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+                                  <span style={{ flex: 1, minWidth: 0, fontWeight: 500 }}>{pc.title}</span>
+                                  <Badge variant={criterionBadgeVariant(pc.status)}>
+                                    {CRITERION_LABEL[pc.status] || pc.status}
+                                  </Badge>
+                                </div>
+                                {canEdit && (pc.status === 'not_started' || pc.status === 'in_progress' || pc.status === 'rejected') && (
+                                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                    <Button
+                                      variant="ghost"
+                                      disabled={isBusy}
+                                      onClick={() => openCriterionEvidence(pc)}
+                                      style={{ minHeight: 28, padding: '0 8px', fontSize: 11 }}
+                                    >
+                                      {pc.evidence || pc.evidence_file_id ? 'Edit evidence' : 'Add evidence'}
+                                    </Button>
+                                    {(pc.status === 'in_progress' || pc.status === 'rejected') && (
+                                      <Button
+                                        variant="primary"
+                                        loading={isBusy}
+                                        onClick={() => submitCriterion(pc)}
+                                        style={{ minHeight: 28, padding: '0 8px', fontSize: 11 }}
+                                      >
+                                        Submit
+                                      </Button>
+                                    )}
+                                  </div>
+                                )}
+                                {canEdit && pc.status === 'submitted' && (
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                    <span style={{ fontSize: 11, color: 'var(--fm-amber-ink)' }}>In review</span>
+                                    <Button variant="sm" loading={isBusy} onClick={() => withdrawCriterion(pc)}>
+                                      Withdraw
+                                    </Button>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        {panelTools.length > 0 && (
+                          <>
+                            <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 6 }}>
+                              Tools ({panelTools.length})
+                            </div>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+                              {panelTools.map((pt) => (
+                                <Badge key={pt.tool_key} variant={pt.status === 'done' ? 'soft' : 'neutral'}>
+                                  {pt.name}
+                                </Badge>
+                              ))}
+                            </div>
+                          </>
+                        )}
+                      </>
+                    )}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      <Link href={paths[selIdx]} className="fm-btn fm-btn--primary" style={{ color: '#fff', fontSize: 12, minHeight: 34, padding: '0 12px' }}>
+                        Open {selStage.title} toolkit
+                      </Link>
+                      {canEdit && selStage.id !== storedUrlId && (
+                        <Button variant="ghost" onClick={() => openStageModal(selStage.id)} style={{ fontSize: 12, minHeight: 34, padding: '0 12px' }}>
+                          Set as current
+                        </Button>
+                      )}
+                    </div>
+                  </Card>
+                );
+              })()}
               <Card variant="soft">
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
                   <h2 className="fm-display" style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
@@ -1092,22 +1288,67 @@ function StagePageInner({ stage }: { stage: string }) {
               </>
             }
           >
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-              Evidence
-              <textarea
-                value={evidenceDraft}
-                onChange={(e) => setEvidenceDraft(e.target.value)}
-                rows={4}
-                maxLength={2000}
-                placeholder="Share links, summary metrics, interview findings, or where the proof lives…"
-                style={{ borderRadius: 12, border: '1px solid var(--fm-border)', padding: 12, fontWeight: 400 }}
-              />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
+                Evidence
+                <textarea
+                  value={evidenceDraft}
+                  onChange={(e) => setEvidenceDraft(e.target.value)}
+                  rows={4}
+                  maxLength={2000}
+                  placeholder="Share links, summary metrics, interview findings, or where the proof lives…"
+                  style={{ borderRadius: 12, border: '1px solid var(--fm-border)', padding: 12, fontWeight: 400 }}
+                />
+              </label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+                <label
+                  className="fm-btn fm-btn--ghost"
+                  style={{ minHeight: 34, padding: '0 12px', fontSize: 12, cursor: uploadingFile ? 'wait' : 'pointer' }}
+                >
+                  <Icon name="documents" size={14} />
+                  <span>{uploadingFile ? 'Uploading…' : evidenceFileId ? 'Replace document' : 'Attach document'}</span>
+                  <input
+                    type="file"
+                    hidden
+                    disabled={uploadingFile}
+                    accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt"
+                    onChange={(e) => {
+                      handleEvidenceFileUpload(e.target.files?.[0] || null);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                {evidenceFileId && (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+                    <strong>{evidenceFileName || 'Attached document'}</strong>
+                    <button
+                      type="button"
+                      className="fm-link"
+                      style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 12 }}
+                      onClick={() => openDocument(evidenceFileId)}
+                    >
+                      View
+                    </button>
+                    <button
+                      type="button"
+                      className="fm-link"
+                      style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 12, color: 'var(--fm-amber-ink)' }}
+                      onClick={() => {
+                        setEvidenceFileId(null);
+                        setEvidenceFileName(null);
+                      }}
+                    >
+                      Remove
+                    </button>
+                  </span>
+                )}
+              </div>
               {evidenceError && (
                 <span style={{ color: 'var(--fm-amber-ink)', fontSize: 12, fontWeight: 500 }}>
                   {evidenceError}
                 </span>
               )}
-            </label>
+            </div>
           </Modal>
 
           {/* Move / Change Stage Modal */}

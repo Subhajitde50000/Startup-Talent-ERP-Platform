@@ -4095,12 +4095,16 @@ export const api = {
   },
   mentorWorkspace: {
     get: (id: string, signal?: AbortSignal) => apiRequest<WorkspaceRead>(`/mentorships/${id}/workspace`, { method: "GET", signal }),
-    readiness: (id: string, signal?: AbortSignal, exitCriteria = false) =>
-      apiRequest<ScopedReadinessBoard>(`/mentorships/${id}/readiness`, {
+    readiness: (id: string, signal?: AbortSignal, exitCriteria = false, stage?: StartupStage) => {
+      const query: Record<string, string | boolean> = {};
+      if (exitCriteria) query.exit_criteria = true;
+      if (stage) query.stage = stage;
+      return apiRequest<ScopedReadinessBoard>(`/mentorships/${id}/readiness`, {
         method: "GET",
-        query: exitCriteria ? { exit_criteria: true } : undefined,
+        query: Object.keys(query).length > 0 ? query : undefined,
         signal,
-      }),
+      });
+    },
     dashboard: (query: { limit?: number; offset?: number } = {}, signal?: AbortSignal) => apiRequest<MentorDashboardRead>("/mentor/dashboard", { method: "GET", query, signal }),
     impact: (signal?: AbortSignal) => apiRequest<ImpactRead>("/mentor/impact", { method: "GET", signal }),
     overview: (orgId: string, query: { limit?: number; offset?: number } = {}, signal?: AbortSignal) => apiRequest<StartupMentorshipOverview>(`/organizations/${orgId}/mentorships/overview`, { method: "GET", query, signal }),

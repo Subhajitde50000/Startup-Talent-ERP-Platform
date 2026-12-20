@@ -507,12 +507,23 @@ async def get_stage_criteria(
     profile, current = await _stage_of(db, org.id)
 
     criteria, existing = await _exit_criteria(db, org.id, stage)
-    items: list[ReadinessRead] = []
+    states: list[StartupReadiness] = []
     for criterion in criteria:
         state = existing.get(criterion.id)
         if state is None:
             state = await readiness_service.state_for(db, org.id, criterion)
-        items.append(readiness_service.criterion_read(criterion, state))
+        states.append(state)
+    signer_names = await readiness_service._signer_names(db, states)
+    file_names = await readiness_service._file_names(db, states)
+    items: list[ReadinessRead] = [
+        readiness_service.criterion_read(
+            criterion,
+            state,
+            signer_names.get(state.signed_off_by) if state.signed_off_by else None,
+            file_names.get(state.evidence_file_id) if state.evidence_file_id else None,
+        )
+        for criterion, state in zip(criteria, states, strict=True)
+    ]
     await db.commit()
 
     return StageCriteriaBoard(

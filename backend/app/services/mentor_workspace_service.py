@@ -69,6 +69,7 @@ async def readiness(
     mentorship_id: uuid.UUID,
     *,
     exit_criteria: bool = False,
+    stage: StartupStage | None = None,
 ) -> ScopedReadinessBoard:
     m = await mentorship_service.get_row(db, mentorship_id)
     await mentorship_service.require_can_read(db, m, user)
@@ -79,12 +80,13 @@ async def readiness(
         )
     # Unlike the startup board, this scoped GET must not create startup rows.
     if exit_criteria:
-        profile_stage = (
-            await db.execute(
-                select(StartupProfile.stage).where(StartupProfile.org_id == m.startup_org_id)
-            )
-        ).scalar_one_or_none()
-        stage = StartupStage(str(profile_stage)) if profile_stage else StartupStage.idea
+        if stage is None:
+            profile_stage = (
+                await db.execute(
+                    select(StartupProfile.stage).where(StartupProfile.org_id == m.startup_org_id)
+                )
+            ).scalar_one_or_none()
+            stage = StartupStage(str(profile_stage)) if profile_stage else StartupStage.idea
         criteria = list(
             (
                 await db.execute(
@@ -113,14 +115,16 @@ async def readiness(
     )
     states_by_criterion = {state.criterion_id: state for state in states}
     names = await readiness_service._signer_names(db, states)
+    file_names = await readiness_service._file_names(db, states)
     items = []
     for criterion in criteria:
         state = states_by_criterion.get(criterion.id)
         if state is not None:
             name = names.get(state.signed_off_by) if state.signed_off_by else None
+            fname = file_names.get(state.evidence_file_id) if state.evidence_file_id else None
             items.append(
                 ScopedReadinessItem(
-                    **readiness_service.criterion_read(criterion, state, name).model_dump()
+                    **readiness_service.criterion_read(criterion, state, name, fname).model_dump()
                 )
             )
         else:
@@ -136,6 +140,8 @@ async def readiness(
                     is_exit_criterion=criterion.is_exit_criterion,
                     status=ReadinessStatus.not_started,
                     evidence=None,
+                    evidence_file_id=None,
+                    evidence_file_name=None,
                     notes=None,
                     signed_off_by=None,
                     signed_off_mentorship_id=None,
