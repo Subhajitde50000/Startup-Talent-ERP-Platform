@@ -1085,3 +1085,56 @@ async def test_mentor_session_controls_succeed_even_if_notify_fails(
         headers=ctx["mentor"]["headers"],
     )
     assert canc.status_code == 200, canc.text
+
+
+async def test_only_opposite_side_can_confirm_after_schedule_or_reschedule(
+    client: AsyncClient,
+) -> None:
+    ctx = await _pair(client, "self-confirm")
+    # Mentor schedules: mentor cannot self-confirm; startup can.
+    created = await client.post(
+        f"/api/v1/mentorships/{ctx['mid']}/sessions",
+        json={"scheduled_at": _at(6)},
+        headers=ctx["mentor"]["headers"],
+    )
+    assert created.status_code == 201, created.text
+    s = created.json()
+    sid = s["id"]
+    assert s["proposed_by_side"] == "mentor"
+    assert s["can_confirm"] is False
+
+    self_conf = await client.post(
+        f"/api/v1/sessions/{sid}/confirm", headers=ctx["mentor"]["headers"]
+    )
+    assert self_conf.status_code == 403
+
+    startup_view = (
+        await client.get(f"/api/v1/sessions/{sid}", headers=ctx["founder"]["headers"])
+    ).json()
+    assert startup_view["can_confirm"] is True
+    assert (
+        await client.post(f"/api/v1/sessions/{sid}/confirm", headers=ctx["founder"]["headers"])
+    ).status_code == 200
+
+    # Startup reschedules: startup cannot self-confirm; mentor now can.
+    moved = await client.post(
+        f"/api/v1/sessions/{sid}/reschedule",
+        json={"scheduled_at": _at(7)},
+        headers=ctx["founder"]["headers"],
+    )
+    assert moved.status_code == 200, moved.text
+    ms = moved.json()
+    assert ms["status"] == "scheduled"
+    assert ms["proposed_by_side"] == "startup"
+    assert ms["can_confirm"] is False
+    assert (
+        await client.post(f"/api/v1/sessions/{sid}/confirm", headers=ctx["founder"]["headers"])
+    ).status_code == 403
+
+    mentor_view = (
+        await client.get(f"/api/v1/sessions/{sid}", headers=ctx["mentor"]["headers"])
+    ).json()
+    assert mentor_view["can_confirm"] is True
+    assert (
+        await client.post(f"/api/v1/sessions/{sid}/confirm", headers=ctx["mentor"]["headers"])
+    ).status_code == 200

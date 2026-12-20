@@ -270,7 +270,9 @@ function MentorSessionDetailContent() {
                   Sessions
                 </Link>
                 {session.status === 'scheduled' && (
-                  <Badge variant="warn">Awaiting startup acceptance</Badge>
+                  <Badge variant="warn">
+                    {session.can_confirm ? 'Awaiting your confirmation' : 'Awaiting startup acceptance'}
+                  </Badge>
                 )}
                 {session.status === 'confirmed' && (
                   <Button
@@ -479,8 +481,18 @@ function MentorSessionDetailContent() {
                 {isMentor && !isCompleted && !isCancelled && (
                   <Card variant="lg">
                     <h2 className="fm-section-title" style={{ fontSize: 16, marginBottom: 12 }}>Session controls</h2>
+                    {session.status === 'scheduled' && !session.can_confirm && (
+                      <p className="fm-muted" style={{ margin: '0 0 12px', fontSize: 12 }}>
+                        Waiting for the startup to accept and confirm this session. You can still reschedule or cancel it below.
+                      </p>
+                    )}
+                    {session.status === 'scheduled' && session.can_confirm && (
+                      <p className="fm-muted" style={{ margin: '0 0 12px', fontSize: 12 }}>
+                        The startup proposed or rescheduled this time. Review and confirm it below, or propose another time.
+                      </p>
+                    )}
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                      {session.status === 'scheduled' && (
+                      {session.can_confirm && (
                         <Button variant="primary" disabled={busy} onClick={doConfirm}>
                           Confirm session
                         </Button>

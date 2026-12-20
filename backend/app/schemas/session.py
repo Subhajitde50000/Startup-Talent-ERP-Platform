@@ -155,6 +155,9 @@ class SessionRead(BaseModel):
     updated_at: datetime
     attendees: list[SessionAttendeeRead]
     viewer_side: Literal["mentor", "startup"]
+    proposed_by_side: Literal["mentor", "startup"] | None = None
+    # True when this session awaits confirmation from the caller's side.
+    can_confirm: bool = False
     # True when the session is close enough to start that a join link is
     # useful. Computed server-side so the client never guesses.
     can_join: bool = False

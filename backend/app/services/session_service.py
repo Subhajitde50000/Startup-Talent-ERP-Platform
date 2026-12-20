@@ -342,6 +342,11 @@ async def _as_read(
             for uid, role, name, _, _ in attendee_rows
         ],
         viewer_side=side,  # type: ignore[arg-type]
+        proposed_by_side=row.proposed_by_side,  # type: ignore[arg-type]
+        can_confirm=(
+            row.status in (SessionStatus.scheduled.value, SessionStatus.proposed.value)
+            and (row.proposed_by_side is None or row.proposed_by_side != side)
+        ),
         can_join=_can_join(row.status, row.scheduled_at, row.duration_min),
         can_review=can_review,
     )
@@ -497,6 +502,7 @@ async def schedule(
         topic=payload.topic,
         session_type=payload.session_type,
         status=SessionStatus.scheduled,
+        proposed_by_side=side,
         scheduled_at=start,
         duration_min=payload.duration_min,
         meeting_url=payload.meeting_url,
@@ -657,6 +663,8 @@ async def confirm(
     side = await _can_write(db, mentorship, user)
     if row.status not in (SessionStatus.scheduled.value, SessionStatus.proposed.value):
         raise conflict(f"Cannot confirm a session that is '{row.status}'.", code="INVALID_STATE")
+    if row.proposed_by_side is not None and row.proposed_by_side == side:
+        raise forbidden("Only the other party can confirm this session.")
     row.status = SessionStatus.confirmed
 
     should_flush_email = False
@@ -710,6 +718,7 @@ async def reschedule(
     # A reschedule puts the session back to "scheduled": the other side has
     # not confirmed the new time yet.
     row.status = SessionStatus.scheduled
+    row.proposed_by_side = side
     try:
         await db.flush()
     except IntegrityError:

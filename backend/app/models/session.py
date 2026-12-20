@@ -101,6 +101,7 @@ class MentoringSession(Base):
         default=SessionStatus.scheduled,
         server_default="scheduled",
     )
+    proposed_by_side: Mapped[str | None] = mapped_column(String(16), nullable=True)
     scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     duration_min: Mapped[int] = mapped_column(
         SmallInteger, nullable=False, default=45, server_default="45"
@@ -151,6 +152,10 @@ class MentoringSession(Base):
             name="mentoring_sessions_fee_check",
         ),
         CheckConstraint("length(currency) = 3", name="mentoring_sessions_currency_check"),
+        CheckConstraint(
+            "proposed_by_side IS NULL OR proposed_by_side IN ('mentor','startup')",
+            name="mentoring_sessions_proposed_by_side_check",
+        ),
         # Same-mentorship double booking, enforced by the DB.
         Index(
             "mentoring_sessions_slot_unique",
