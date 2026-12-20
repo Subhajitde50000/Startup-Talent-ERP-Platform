@@ -15,6 +15,8 @@ import {
   useToast,
 } from '@/components/ui/index';
 
+import { downloadCsv, todayStamp } from '@/lib/export-utils';
+
 type PayoutTab = 'batches' | 'refunds' | 'holds' | 'tax';
 
 interface PayoutBatch {
@@ -159,7 +161,25 @@ function AdminPayoutsInner() {
         actions={
           <Button
             variant="light"
-            onClick={() => toast({ title: 'Exporting bank NEFT/RTGS settlement report…' })}
+            disabled={batches.length === 0}
+            onClick={() => {
+              downloadCsv(
+                `settlement-batches-${todayStamp()}.csv`,
+                ['Batch ID', 'Cycle', 'Beneficiaries', 'Gross Amount', 'Commission', 'Net Payable', 'Status', 'Created By', 'Created At'],
+                batches.map((b) => [
+                  b.id,
+                  b.cycle,
+                  b.beneficiaries,
+                  b.grossAmount,
+                  b.commission,
+                  b.netPayable,
+                  b.status,
+                  b.createdBy,
+                  b.createdAt,
+                ]),
+              );
+              toast({ title: `Exported ${batches.length} settlement batch${batches.length === 1 ? '' : 'es'}.` });
+            }}
           >
             <Icon name="download" size={14} />
             Export Settlement CSV
@@ -364,7 +384,15 @@ function AdminPayoutsInner() {
             </p>
             <Button
               variant="light"
-              onClick={() => toast({ title: 'Generating GSTR-1 & TDS Form 26Q statement…' })}
+              disabled={batches.length === 0}
+              onClick={() => {
+                downloadCsv(
+                  `tds-gst-summary-${todayStamp()}.csv`,
+                  ['Batch ID', 'Cycle', 'Gross Amount', 'Platform Commission', 'Net Payable', 'Status'],
+                  batches.map((b) => [b.id, b.cycle, b.grossAmount, b.commission, b.netPayable, b.status]),
+                );
+                toast({ title: 'TDS/GST summary CSV downloaded.' });
+              }}
             >
               <Icon name="download" size={14} />
               Download Quarterly TDS/GST Statement
@@ -381,15 +409,9 @@ function AdminPayoutsInner() {
             <p className="mb-4 text-[13px] text-[var(--ink-2)]">
               Sequential tax invoices issued for all SaaS subscriptions, employer seat packages, and add-on credits.
             </p>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setBatches((prev) => [...prev]);
-                toast({ title: 'Downloading bulk invoice PDF archive…' });
-              }}
-            >
+            <Button variant="ghost" disabled>
               <Icon name="download" size={14} />
-              Download Bulk PDF Archive
+              Bulk PDF Archive (Coming with Billing API)
             </Button>
           </Card>
         </div>

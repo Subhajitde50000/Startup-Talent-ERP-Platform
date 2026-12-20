@@ -17,6 +17,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { api } from '@/lib/api/client';
+import { ReportIssueModal } from '@/components/report-issue-modal';
 import { buildCommentTree, isApiId, mapComment } from '../community-api';
 
 export default function ThreadDrawer({
@@ -36,6 +37,7 @@ export default function ThreadDrawer({
   const [editingCommentId, setEditingCommentId] = useState(null);
   const [editCommentBody, setEditCommentBody] = useState('');
   const [editCommentBusy, setEditCommentBusy] = useState(false);
+  const [reportCommentId, setReportCommentId] = useState(null);
 
   // Real posts (UUID ids) load their comments from the API; demo feed
   // records keep the inline comments until Step 10e wires the feed.
@@ -301,6 +303,15 @@ export default function ThreadDrawer({
                   <CornerDownRight size={11} /> Reply
                 </button>
               )}
+              {comm.author?.id !== activePersona.id && comm.id && (
+                <button
+                  type="button"
+                  onClick={() => setReportCommentId(comm.id)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#7B8CA3] hover:text-red-600"
+                >
+                  <Flag size={11} /> Report
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -531,6 +542,24 @@ export default function ThreadDrawer({
           </form>
         )}
       </div>
+      {reportCommentId && (
+        <ReportIssueModal
+          open={Boolean(reportCommentId)}
+          onOpenChange={(open) => { if (!open) setReportCommentId(null); }}
+          title="Report comment"
+          description="Submit this comment to Trust & Safety for moderation review."
+          detailsPlaceholder="Describe why this comment violates community guidelines…"
+          target={{
+            mode: 'user_report',
+            targetType: 'comment',
+            targetId: reportCommentId,
+          }}
+          onSubmitted={() => {
+            setReportCommentId(null);
+            if (onShowToast) onShowToast('Report submitted. Flagged for Trust & Safety review.');
+          }}
+        />
+      )}
     </div>
   );
 }

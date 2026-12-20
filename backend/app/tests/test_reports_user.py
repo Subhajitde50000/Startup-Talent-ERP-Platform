@@ -341,3 +341,89 @@ async def test_simultaneous_first_reports_share_one_case(
     assert [r.status_code for r in results] == [201, 201, 201], [r.text for r in results]
     [case] = await _cases(db_session)
     assert case.report_count == 3
+
+
+async def test_report_mentor_by_public_handle(client: AsyncClient, db_session: AsyncSession) -> None:
+    from app.models.talent import MentorProfile
+
+    await make_user(db_session, "founder@example.com")
+    mentor = await make_user(db_session, "mentor@example.com")
+    mentor.handle = "ananya-mentor"
+    mentor.profile_public = True
+    db_session.add(MentorProfile(user_id=mentor.id))
+    hidden = await make_user(db_session, "hidden@example.com")
+    hidden.handle = "hidden-mentor"
+    hidden.profile_public = False
+    db_session.add(MentorProfile(user_id=hidden.id))
+    await db_session.commit()
+
+    founder_headers = await user_headers(client, "founder@example.com")
+    mentor_headers = await user_headers(client, "mentor@example.com")
+
+    # Happy path: resolves handle server-side and creates a user report/case.
+    resp = await client.post(
+        REPORTS,
+        json={
+            "target_type": "user",
+            "target_handle": "ananya-mentor",
+            "category": "misleading",
+            "description": "Claims fake credentials on public mentor page.",
+        },
+        headers=founder_headers,
+    )
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["target_type"] == "user"
+    assert resp.json()["target_id"] == str(mentor.id)
+    [case] = await _cases(db_session)
+    assert case.subject_type == "user" and case.subject_id == mentor.id
+
+    # Hidden and unknown handles both return 404 (no existence oracle).
+    for handle in ("hidden-mentor", "does-not-exist"):
+        r404 = await client.post(
+            REPORTS,
+            json={
+                "target_type": "user",
+                "target_handle": handle,
+                "category": "spam",
+                "description": "Testing hidden or missing mentor handle.",
+            },
+            headers=founder_headers,
+        )
+        assert r404.status_code == 404, r404.text
+
+    # Self-report by handle returns 409 SELF_REPORT.
+    rself = await client.post(
+        REPORTS,
+        json={
+            "target_type": "user",
+            "target_handle": "ananya-mentor",
+            "category": "spam",
+            "description": "Trying to report my own mentor handle.",
+        },
+        headers=mentor_headers,
+    )
+    assert rself.status_code == 409, rself.text
+
+    # Validation: both, neither, or non-user target_type -> 422.
+    for bad in (
+        {
+            "target_type": "user",
+            "target_id": str(mentor.id),
+            "target_handle": "ananya-mentor",
+            "category": "spam",
+            "description": "Providing both target_id and target_handle.",
+        },
+        {
+            "target_type": "user",
+            "category": "spam",
+            "description": "Providing neither target_id nor target_handle.",
+        },
+        {
+            "target_type": "organization",
+            "target_handle": "ananya-mentor",
+            "category": "spam",
+            "description": "Using target_handle with organization target.",
+        },
+    ):
+        r422 = await client.post(REPORTS, json=bad, headers=founder_headers)
+        assert r422.status_code == 422, r422.text

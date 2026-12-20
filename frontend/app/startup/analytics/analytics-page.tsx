@@ -2267,7 +2267,7 @@ function AnalyticsContent() {
             open={share}
             onOpenChange={setShare}
             title="Share analytics report"
-            description="Create a view-only report link for your mentor or investors. Only metrics permitted by your profile sharing settings are included."
+            description="External view-only share links are not enabled yet. Download a CSV snapshot of your latest reported metrics to share securely."
             footer={
               <>
                 <Button variant="ghost" onClick={() => setShare(false)}>Cancel</Button>
@@ -2275,19 +2275,17 @@ function AnalyticsContent() {
                   variant="dark"
                   onClick={() => {
                     setShare(false);
-                    toast({ title: 'View-only share link copied.' });
+                    exportCsv();
                   }}
                 >
-                  Create share link
+                  Download report CSV
                 </Button>
               </>
             }
           >
-            <Switch
-              label="Include only profile-approved metrics"
-              checked
-              onCheckedChange={() => {}}
-            />
+            <p className="fm-muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.55 }}>
+              Only metrics reported by your team are included in the downloaded CSV file. Share it only with trusted mentors or investors.
+            </p>
           </Modal>
         </div>
       )}

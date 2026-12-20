@@ -46,12 +46,27 @@ class _Strict(BaseModel):
 class ReportCreate(_Strict):
     """File a report. ``user``, ``organization``, ``job``, ``review`` and
     (10g) ``post``/``comment`` targets are accepted today
-    (422 ``TARGET_NOT_SUPPORTED`` for the rest)."""
+    (422 ``TARGET_NOT_SUPPORTED`` for the rest).
+
+    Pass either ``target_id`` or (for ``target_type == "user"``) a public
+    mentor ``target_handle`` — never both.
+    """
 
     target_type: ModerationTarget
-    target_id: UUID
+    target_id: UUID | None = None
+    target_handle: str | None = Field(default=None, min_length=1, max_length=100)
     category: ReportCategory
     description: str = Field(min_length=DESCRIPTION_MIN, max_length=DESCRIPTION_MAX)
+
+    @field_validator("target_handle")
+    @classmethod
+    def _target_handle(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("must not be blank")
+        return cleaned
 
     @field_validator("description")
     @classmethod
@@ -60,6 +75,14 @@ class ReportCreate(_Strict):
         if cleaned is None or len(cleaned) < DESCRIPTION_MIN:
             raise ValueError(f"must be at least {DESCRIPTION_MIN} characters")
         return cleaned
+
+    @model_validator(mode="after")
+    def _exactly_one_target(self) -> "ReportCreate":
+        if (self.target_id is None) == (self.target_handle is None):
+            raise ValueError("Provide exactly one of target_id or target_handle.")
+        if self.target_handle is not None and self.target_type != ModerationTarget.user:
+            raise ValueError("target_handle is only supported for target_type 'user'.")
+        return self
 
 
 class CaseCreate(AdminReasonRequest):

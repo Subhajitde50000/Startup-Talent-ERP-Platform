@@ -503,7 +503,10 @@ export type CommunityScanRequest = components["schemas"]["ScanRequest"];
 export type CommunityScanResult = components["schemas"]["ScanResultRead"];
 export type CommunityReportedPage = components["schemas"]["ReportedPage"];
 export type CommunityReportedItem = components["schemas"]["ReportedItemRead"];
-export type UserReportCreate = components["schemas"]["ReportCreate"];
+export type UserReportCreate = Omit<components["schemas"]["ReportCreate"], "target_id"> & {
+  target_id?: string | null;
+  target_handle?: string | null;
+};
 export type UserReportReceipt = components["schemas"]["ReportReceipt"];
 export type UserReportPage = components["schemas"]["ReportPage"];
 // Step 10i AMAs.

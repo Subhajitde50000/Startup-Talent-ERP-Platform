@@ -508,25 +508,16 @@ function MentorDetailInner({ mentorId }: { mentorId: string }) {
               open={reportOpen}
               onOpenChange={setReportOpen}
               title={`Report ${profile.display_name}`}
-              description="Submit this mentor profile to Support for Trust & Safety review."
+              description="Submit this mentor to Trust & Safety. Your identity is never shared with the reported mentor."
               submitLabel="Submit report"
               detailsPlaceholder="Describe the concern, dates, and any relevant context…"
               target={{
-                mode: 'support_ticket',
-                subjectPrefix: `Mentor report (@${profile.handle})`,
-                contextLines: [
-                  `Reported mentor: ${profile.display_name} (@${profile.handle})`,
-                  `Profile link: /startup/mentors/find/${profile.handle}`,
-                ],
-                organizationId: mentorOrgId || null,
+                mode: 'user_report',
+                targetType: 'user',
+                targetHandle: profile.handle,
               }}
-              onSubmitted={(result) => {
-                toast({
-                  title:
-                    result.kind === 'ticket'
-                      ? `Report submitted to support (${result.ticketNumber}).`
-                      : 'Report submitted for review.',
-                });
+              onSubmitted={() => {
+                toast({ title: 'Report submitted for Trust & Safety review.' });
               }}
             />
           </>

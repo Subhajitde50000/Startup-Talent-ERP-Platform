@@ -35,6 +35,7 @@ class MentorReviewRead(BaseModel):
 
 
 class PublicReviewRead(BaseModel):
+    id: uuid.UUID
     rating: int
     public_text: str | None
     reviewer_name: str | None

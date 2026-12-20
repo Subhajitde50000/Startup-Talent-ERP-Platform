@@ -22,6 +22,7 @@ import { api } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { InvestorDisclaimer } from '../../investor-data';
 import { PublicDocumentsPanel } from '@/components/data-room/shared';
+import { ReportIssueModal } from '@/components/report-issue-modal';
 import InvestorStartupDetailLoading from './loading';
 
 const TABS = [
@@ -99,6 +100,7 @@ function InvestorStartupProfileContent() {
   const [introMessage, setIntroMessage] = useState('');
   const [submittingIntro, setSubmittingIntro] = useState(false);
   const [togglingSave, setTogglingSave] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
 
   const loadStartupData = useCallback(async () => {
     setLoading(true);
@@ -289,6 +291,10 @@ function InvestorStartupProfileContent() {
               <Link href="/investor/discover" className="fm-btn fm-btn--light">
                 Discover
               </Link>
+              <Button variant="ghost" onClick={() => setReportOpen(true)}>
+                <Icon name="warning" size={16} />
+                Report
+              </Button>
               <Button
                 variant="light"
                 onClick={toggleSave}
@@ -882,6 +888,22 @@ function InvestorStartupProfileContent() {
             </div>
           </form>
         </Modal>
+
+        <ReportIssueModal
+          open={reportOpen}
+          onOpenChange={setReportOpen}
+          title={`Report ${startup.name || 'startup'}`}
+          description="Submit this startup organization to Trust & Safety. Your identity is never shared."
+          detailsPlaceholder="Describe the concern, dates, and any relevant context…"
+          target={{
+            mode: 'user_report',
+            targetType: 'organization',
+            targetId: startup.org_id || startup.id,
+          }}
+          onSubmitted={() => {
+            toast({ title: 'Report submitted for Trust & Safety review.' });
+          }}
+        />
       </div>
     </AppShell>
   );

@@ -15,6 +15,7 @@ import {
   useToast,
 } from '@/components/ui/index';
 import { api } from '@/lib/api/client';
+import { downloadCsv, todayStamp } from '@/lib/export-utils';
 import { InvestorDisclaimer } from '../investor-data';
 import InvestorInsightsLoading, { InsightsSkeleton } from './loading';
 
@@ -56,6 +57,36 @@ function InsightsContent() {
   const stageTotal = insights?.startups_by_stage_total ?? 0;
   const maxStage = stageTotal || 1;
 
+  const handleExportReport = () => {
+    if (!insights) return;
+    const rows: unknown[][] = [
+      ['Summary', 'Opted-in startups', stageTotal, 'Across all stages'],
+      ['Summary', 'Cohort threshold (n)', insights.cohort_threshold ?? '', 'Minimum anonymity floor'],
+    ];
+    for (const [stage, count] of Object.entries((insights.startups_by_stage || {}) as Record<string, number>)) {
+      rows.push(['Startups by stage', stage, count, '']);
+    }
+    for (const entry of (insights.monthly_new_profiles || []) as any[]) {
+      rows.push(['Monthly new profiles', entry.month ?? entry.period ?? '', entry.count ?? 0, '']);
+    }
+    for (const entry of (insights.monthly_round_launches || []) as any[]) {
+      rows.push(['Monthly round launches', entry.month ?? entry.period ?? '', entry.count ?? 0, '']);
+    }
+    if (insights.your_funnel) {
+      rows.push(['My funnel', 'Profiles reviewed', insights.your_funnel.profiles_reviewed ?? 0, 'Private to you']);
+      rows.push(['My funnel', 'Shortlisted', insights.your_funnel.shortlisted ?? 0, 'Private to you']);
+      rows.push(['My funnel', 'Intro requests', insights.your_funnel.intro_requests ?? 0, 'Private to you']);
+      rows.push(['My funnel', 'Data rooms opened', insights.your_funnel.data_rooms_opened ?? 0, 'Private to you']);
+      rows.push(['My funnel', 'Offers extended', insights.your_funnel.offers_extended ?? 0, 'Private to you']);
+    }
+    downloadCsv(
+      `ecosystem-insights-${todayStamp()}.csv`,
+      ['Section', 'Metric', 'Value', 'Notes'],
+      rows,
+    );
+    toast({ title: 'Ecosystem insights report exported.', variant: 'default' });
+  };
+
   return (
     <AppShell role="investor">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--fm-gap)' }}>
@@ -69,12 +100,8 @@ function InsightsContent() {
           actions={
             <Button
               variant="ghost"
-              onClick={() =>
-                toast({
-                  title: 'Ecosystem insights report exported.',
-                  variant: 'default',
-                })
-              }
+              disabled={loading || !insights}
+              onClick={handleExportReport}
             >
               <Icon name="download" size={16} />
               Export report

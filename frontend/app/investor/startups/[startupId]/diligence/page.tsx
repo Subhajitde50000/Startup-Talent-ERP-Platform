@@ -17,6 +17,7 @@ import {
   useToast,
 } from '@/components/ui/index';
 import { api } from '@/lib/api/client';
+import { downloadText, slugifyFilename, todayStamp } from '@/lib/export-utils';
 import { InvestorDisclaimer } from '../../../investor-data';
 import InvestorStartupDiligenceLoading from './loading';
 
@@ -181,6 +182,48 @@ function StartupDiligenceContent() {
     }, 0);
     return Math.round(total);
   }, [scores]);
+
+  const handleExportMemo = () => {
+    const name = startup?.name || String(startupId);
+    const lines: string[] = [
+      `# Diligence Memo: ${name}`,
+      '',
+      `- Exported: ${todayStamp()}`,
+      `- Overall Status: ${checklist?.overall_status || 'not_started'}`,
+      `- Checklist Progress: ${clearedCount}/${checklistItems.length} (${progressPct}%)`,
+      `- Composite Scorecard: ${compositeScore} / 100`,
+      '',
+      '## Scorecard',
+      '| Criterion | Weight | Score (1–5) |',
+      '| --- | --- | --- |',
+      ...SCORE_WEIGHTS.map(([key, weight]) => `| ${key} | ${weight}% | ${scores[String(key)] ?? 0} |`),
+      '',
+      '## Checklist',
+      ...(checklistItems.length
+        ? checklistItems.map((it) => `- [${it.status === 'cleared' || it.status === 'na' ? 'x' : ' '}] **${it.title || it.category || 'Item'}** (${it.status || 'not_started'})${it.category ? ` — ${it.category}` : ''}`)
+        : ['_No checklist items recorded._']),
+      '',
+      '## Questions',
+      ...(questions.length
+        ? questions.map((q) => `- **${q.title || 'Question'}** (${q.status || 'awaiting'})${q.details || q.body ? `\n  ${q.details || q.body}` : ''}`)
+        : ['_No questions recorded._']),
+      '',
+      '## Findings & Risks',
+      ...(findings.length
+        ? findings.map((f) => `- **${f.title || 'Finding'}** (${f.severity || f.status || 'medium'})${f.details || f.body ? `\n  ${f.details || f.body}` : ''}`)
+        : ['_No findings recorded._']),
+      '',
+      '## Notes',
+      notes.trim() || '_No notes recorded._',
+      '',
+    ];
+    downloadText(
+      `diligence-memo-${slugifyFilename(name, 'startup')}-${todayStamp()}.md`,
+      lines.join('\n'),
+      'text/markdown;charset=utf-8',
+    );
+    toast({ title: 'Diligence memo exported.', variant: 'default' });
+  };
 
   const handleOverallChange = async (nextStatus: string) => {
     if (!checklist) return;
@@ -360,10 +403,7 @@ function StartupDiligenceContent() {
               <Link href="/investor/pipeline" className="fm-btn fm-btn--light">
                 Pipeline
               </Link>
-              <Button
-                variant="primary"
-                onClick={() => toast({ title: 'Diligence memo exported.', variant: 'default' })}
-              >
+              <Button variant="primary" onClick={handleExportMemo}>
                 <Icon name="documents" size={14} />
                 Export memo
               </Button>

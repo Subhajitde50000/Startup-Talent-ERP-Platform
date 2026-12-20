@@ -24,6 +24,7 @@ import {
 } from '@/components/career-data';
 import type { MarketplaceJob, UserMeRead } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
+import { ReportIssueModal } from '@/components/report-issue-modal';
 import { JobDetailSkeletonContent } from './loading';
 
 function JobApplicationCTA({
@@ -91,6 +92,7 @@ function JobDetailContent() {
   const [isSaved, setIsSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [reportOpen, setReportOpen] = useState(false);
 
   useEffect(() => {
     if (!user || !hasRole('jobseeker') || !rawId) {
@@ -221,6 +223,12 @@ function JobDetailContent() {
                     <Icon name="openElsewhere" size={16} />
                     {copied ? 'Link Copied!' : 'Share'}
                   </Button>
+                  {user && (
+                    <Button variant="ghost" onClick={() => setReportOpen(true)}>
+                      <Icon name="warning" size={16} />
+                      Report
+                    </Button>
+                  )}
                   <JobApplicationCTA job={rawJob} user={user} hasRole={hasRole} />
                 </div>
                 {saveError && (
@@ -541,6 +549,22 @@ function JobDetailContent() {
               </Card>
             </aside>
           </div>
+
+          <ReportIssueModal
+            open={reportOpen}
+            onOpenChange={setReportOpen}
+            title={`Report ${job.title}`}
+            description="Submit this job posting to Trust & Safety for review."
+            detailsPlaceholder="Describe what is misleading, fraudulent, or violates guidelines…"
+            target={{
+              mode: 'user_report',
+              targetType: 'job',
+              targetId: rawJob.id,
+            }}
+            onSubmitted={() => {
+              toast({ title: 'Report submitted for Trust & Safety review.' });
+            }}
+          />
         </div>
       )}
     </AppShell>

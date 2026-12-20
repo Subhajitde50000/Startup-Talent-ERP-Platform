@@ -119,6 +119,7 @@ from app.services import (
     admin_user_service,
     audit_service,
     community_space_service,
+    mentor_directory_service,
     session_review_service,
 )
 from app.services.admin_staff_service import write_guard
@@ -539,7 +540,15 @@ async def submit_report(db: AsyncSession, user: User, payload: ReportCreate) -> 
     if payload.target_type not in SUPPORTED_TARGETS:
         raise _not_supported("target_type")
     await _report_limit(user)
-    target = await _load_target(db, payload.target_type, payload.target_id)
+    target_id = payload.target_id
+    if target_id is None:
+        assert payload.target_handle is not None
+        target_id = await mentor_directory_service.resolve_visible_mentor_id(
+            db, payload.target_handle
+        )
+        if target_id is None:
+            raise not_found("Not found.")
+    target = await _load_target(db, payload.target_type, target_id)
     if target is None or target.gone:
         raise not_found("Not found.")
     if await _involves(db, target, user.id):

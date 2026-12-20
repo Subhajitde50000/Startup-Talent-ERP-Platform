@@ -18,6 +18,7 @@ import {
   useToast,
 } from '@/components/ui/index';
 import type { IconName } from '@/lib/icons';
+import { downloadCsv, todayStamp } from '@/lib/export-utils';
 
 type BillingTab = 'overview' | 'payments' | 'dunning' | 'reconciliation';
 type RangeKey = '7d' | '30d' | '90d' | 'quarter';
@@ -251,7 +252,24 @@ function AdminBillingInner({ initialTab = 'overview' }: { initialTab?: BillingTa
             </Link>
             <Button
               variant="light"
-              onClick={() => toast({ title: 'CSV export queued — download ready in 5s' })}
+              disabled={filteredPayments.length === 0}
+              onClick={() => {
+                downloadCsv(
+                  `billing-payments-${todayStamp()}.csv`,
+                  ['Payment ID', 'Organization', 'Type', 'Amount', 'Method', 'Status', 'Date', 'Gateway ID'],
+                  filteredPayments.map((p) => [
+                    p.id,
+                    p.org,
+                    p.type,
+                    p.amount,
+                    p.method,
+                    p.status,
+                    p.date,
+                    p.gatewayId,
+                  ]),
+                );
+                toast({ title: `Exported ${filteredPayments.length} payment record${filteredPayments.length === 1 ? '' : 's'}.` });
+              }}
             >
               <Icon name="download" size={14} />
               Export CSV

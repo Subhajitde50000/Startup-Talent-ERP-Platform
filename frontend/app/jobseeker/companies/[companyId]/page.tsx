@@ -22,7 +22,10 @@ import {
   FilterChips,
   Icon,
   PageHeader,
+  ToastProvider,
+  useToast,
 } from '@/components/ui/index';
+import { ReportIssueModal } from '@/components/report-issue-modal';
 import { JobSeekerCompanySkeletonContent } from './loading';
 
 type CompanyTab = 'Overview' | 'Open Jobs' | 'Culture & Benefits' | 'Hiring Process';
@@ -45,6 +48,7 @@ interface CompanyRecord {
 
 function CompanyProfileContent() {
   const params = useParams();
+  const { toast } = useToast();
   const rawId = typeof params?.companyId === 'string' ? params.companyId : '';
   const { user } = useAuth() as unknown as { user: unknown };
 
@@ -75,6 +79,7 @@ function CompanyProfileContent() {
 
   const [tab, setTab] = useState<CompanyTab>('Overview');
   const [copied, setCopied] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const openJobs = jobsResource.data?.items || [];
 
   const handleShare = () => {
@@ -110,6 +115,12 @@ function CompanyProfileContent() {
                 <Icon name={copied ? 'done' : 'integrations'} size={14} />
                 <span>{copied ? 'Copied' : 'Share'}</span>
               </Button>
+              {Boolean(user) && (
+                <Button variant="ghost" onClick={() => setReportOpen(true)}>
+                  <Icon name="warning" size={14} />
+                  <span>Report</span>
+                </Button>
+              )}
               <Link href="/jobseeker/jobs">
                 <Button variant="ghost">Back to Jobs</Button>
               </Link>
@@ -298,6 +309,22 @@ function CompanyProfileContent() {
         {tab === 'Hiring Process' && (
           <Unavailable>Company hiring process</Unavailable>
         )}
+
+        <ReportIssueModal
+          open={reportOpen}
+          onOpenChange={setReportOpen}
+          title={`Report ${company.name}`}
+          description="Submit this organization to Trust & Safety. Your identity is never shared."
+          detailsPlaceholder="Describe the concern, dates, and any relevant context…"
+          target={{
+            mode: 'user_report',
+            targetType: 'organization',
+            targetId: company.id,
+          }}
+          onSubmitted={() => {
+            toast({ title: 'Report submitted for Trust & Safety review.' });
+          }}
+        />
       </div>
     </AppShell>
   );
@@ -305,8 +332,10 @@ function CompanyProfileContent() {
 
 export default function CompanyProfilePage() {
   return (
-    <Suspense fallback={<JobSeekerCompanySkeletonContent />}>
-      <CompanyProfileContent />
-    </Suspense>
+    <ToastProvider>
+      <Suspense fallback={<JobSeekerCompanySkeletonContent />}>
+        <CompanyProfileContent />
+      </Suspense>
+    </ToastProvider>
   );
 }

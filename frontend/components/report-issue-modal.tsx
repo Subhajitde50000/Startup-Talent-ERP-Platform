@@ -27,10 +27,12 @@ export const DEFAULT_REPORT_OPTIONS: ReportOption[] = [
 ];
 
 export type ReportTarget =
-  | {
+  | (
+      | { targetId: string; targetHandle?: never }
+      | { targetHandle: string; targetId?: never }
+    ) & {
       mode: 'user_report';
       targetType: 'user' | 'organization' | 'job' | 'review' | 'post' | 'comment';
-      targetId: string;
     }
   | {
       mode: 'support_ticket';
@@ -119,7 +121,7 @@ export function ReportIssueModal({
       if (target.mode === 'user_report') {
         const receipt = await api.userReports.create({
           target_type: target.targetType,
-          target_id: target.targetId,
+          ...(target.targetId ? { target_id: target.targetId } : { target_handle: target.targetHandle }),
           category,
           description: cleaned,
         });

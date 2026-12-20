@@ -281,6 +281,7 @@ async def public_reviews(
     return PublicReviewPage(
         items=[
             PublicReviewRead(
+                id=r.id,
                 rating=r.rating,
                 public_text=r.public_text,
                 reviewer_name=None if r.anonymous else name,

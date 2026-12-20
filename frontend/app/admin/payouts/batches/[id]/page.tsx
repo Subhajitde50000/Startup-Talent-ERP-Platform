@@ -16,6 +16,8 @@ import {
   useToast,
 } from '@/components/ui/index';
 
+import { downloadCsv, slugifyFilename, todayStamp } from '@/lib/export-utils';
+
 interface BatchSummary {
   id: string;
   cycle: string;
@@ -113,7 +115,25 @@ function PayoutBatchDetailInner() {
             </Link>
             <Button
               variant="light"
-              onClick={() => toast({ title: 'Exporting bank NEFT/RTGS file…' })}
+              onClick={() => {
+                downloadCsv(
+                  `payout-batch-${slugifyFilename(batch.id, 'batch')}-${todayStamp()}.csv`,
+                  ['Batch ID', 'Cycle', 'Line ID', 'Mentor', 'Bank Account', 'Sessions', 'Gross', 'TDS', 'Net Payable', 'Status'],
+                  SAMPLE_LINES.map((ln) => [
+                    batch.id,
+                    batch.cycle,
+                    ln.id,
+                    ln.mentor,
+                    ln.bank,
+                    ln.sessions,
+                    ln.gross,
+                    ln.tds,
+                    ln.net,
+                    status,
+                  ]),
+                );
+                toast({ title: `Exported bank settlement file for ${batch.id}.` });
+              }}
             >
               <Icon name="download" size={14} />
               Bank File

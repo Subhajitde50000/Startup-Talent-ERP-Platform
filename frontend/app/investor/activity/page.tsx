@@ -19,6 +19,7 @@ import {
   useToast,
 } from '@/components/ui/index';
 import { api } from '@/lib/api/client';
+import { downloadCsv, todayStamp } from '@/lib/export-utils';
 import { InvestorDisclaimer } from '../investor-data';
 import InvestorActivityLoading, { ActivitySkeleton } from './loading';
 
@@ -75,6 +76,26 @@ function ActivityContent() {
     ...eventTypeKeys.map((k) => ({ value: k, label: k })),
   ];
 
+  const handleExportAuditLog = () => {
+    if (filtered.length === 0) {
+      toast({ title: 'No activity events to export.', variant: 'warn' });
+      return;
+    }
+    downloadCsv(
+      `investor-activity-log-${todayStamp()}.csv`,
+      ['Event ID', 'Timestamp', 'Event Type', 'Summary', 'Entity Type', 'Entity ID'],
+      filtered.map((e) => [
+        e.id ?? '',
+        e.created_at ?? '',
+        e.event_type ?? '',
+        e.summary ?? '',
+        e.entity_type ?? '',
+        e.entity_id ?? '',
+      ]),
+    );
+    toast({ title: `Exported ${filtered.length} activity event${filtered.length === 1 ? '' : 's'}.`, variant: 'default' });
+  };
+
   return (
     <AppShell role="investor">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--fm-gap)' }}>
@@ -88,12 +109,8 @@ function ActivityContent() {
           actions={
             <Button
               variant="ghost"
-              onClick={() =>
-                toast({
-                  title: 'Audit log exported.',
-                  variant: 'default',
-                })
-              }
+              disabled={loading || filtered.length === 0}
+              onClick={handleExportAuditLog}
             >
               <Icon name="download" size={16} />
               Export audit log
