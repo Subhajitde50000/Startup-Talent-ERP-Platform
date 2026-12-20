@@ -525,11 +525,13 @@ async def test_state_rules(client: AsyncClient) -> None:
     terminate = {"reason": "Ending before it ever started."}
     assert (await client.post(f"{url}/terminate", json=terminate, headers=h)).status_code == 409
 
-    # Q7: drafting works while paused, signing does not.
-    paused = await client.post(f"{API}/mentorships/{ctx['mid']}/pause", json={}, headers=h)
-    assert paused.status_code == 200, paused.text
-    blocked = await client.post(f"{url}/sign", json=sign, headers=h)
-    assert blocked.status_code == 409 and blocked.json()["error"]["code"] == "INVALID_STATE"
+    # Newly accepted mentorships are paused until both sides sign;
+    # manual resume is blocked without a signed agreement.
+    resumed_blocked = await client.post(
+        f"{API}/mentorships/{ctx['mid']}/resume", json={}, headers=h
+    )
+    assert resumed_blocked.status_code == 409
+    assert resumed_blocked.json()["error"]["code"] == "AGREEMENT_REQUIRED"
     founder_draft = await client.post(
         f"{API}/mentorships/{ctx['mid']}/agreements",
         json={**TERMS, "change_reason": REASON},
@@ -763,4 +765,73 @@ async def test_agreement_notifications_all_triggers(
     assert [str(n.user_id) for n in change_notifs] == [ctx["mentor"]["id"]]
     assert change_notifs[0].action_url == f"/mentor/agreements/{sent2['id']}"
     assert REASON in (change_notifs[0].detail or "")
+
+
+async def test_accept_pauses_until_both_sign_then_auto_resumes_and_notifies(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    ctx = await _pair(client, "agr-autoresume")
+    member = await _member(client, ctx["founder"], ctx["org_id"], "mem-agr-ar@d8.dev", "member")
+    viewer = await _member(client, ctx["founder"], ctx["org_id"], "vw-agr-ar@d8.dev", "viewer")
+
+    # 1. Right after mentor accepts, mentorship is paused.
+    m_after_accept = (
+        await client.get(f"{API}/mentorships/{ctx['mid']}", headers=ctx["mentor"]["headers"])
+    ).json()
+    assert m_after_accept["status"] == "paused"
+
+    # 2. Manual resume is blocked before a signed agreement exists.
+    blocked = await client.post(
+        f"{API}/mentorships/{ctx['mid']}/resume", json={}, headers=ctx["founder"]["headers"]
+    )
+    assert blocked.status_code == 409
+    assert blocked.json()["error"]["code"] == "AGREEMENT_REQUIRED"
+
+    # 3. Mentor drafts, sends, and signs -> mentorship stays paused after 1st signature.
+    draft = await _draft(client, ctx, "mentor")
+    sent = await _send(client, ctx, draft["id"])
+    assert sent["can_sign"] is True
+    await _sign(client, ctx["mentor"], sent["id"])
+    m_after_one = (
+        await client.get(f"{API}/mentorships/{ctx['mid']}", headers=ctx["founder"]["headers"])
+    ).json()
+    assert m_after_one["status"] == "paused"
+
+    # 4. Startup founder signs -> agreement signed, mentorship auto-resumes to active,
+    #    and BOTH sides (mentor + authorized startup members) get in-app + email notices.
+    signed = await _sign(client, ctx["founder"], sent["id"])
+    assert signed["status"] == "signed"
+    m_after_both = (
+        await client.get(f"{API}/mentorships/{ctx['mid']}", headers=ctx["founder"]["headers"])
+    ).json()
+    assert m_after_both["status"] == "active"
+
+    resumed_notifs = (
+        await db_session.execute(
+            select(Notification).where(
+                Notification.entity_id == ctx["mid"],
+                Notification.event_key == "mentorship_resumed",
+            )
+        )
+    ).scalars().all()
+    assert {str(n.user_id) for n in resumed_notifs} == {
+        ctx["mentor"]["id"],
+        ctx["founder"]["id"],
+        member["id"],
+    }
+    assert viewer["id"] not in {str(n.user_id) for n in resumed_notifs}
+    for n in resumed_notifs:
+        if str(n.user_id) == ctx["mentor"]["id"]:
+            assert n.action_url == f"/mentor/startups/{ctx['mid']}"
+        else:
+            assert n.action_url == f"/startup/mentors/{ctx['mid']}"
+
+    deliveries = (
+        await db_session.execute(
+            select(NotificationDelivery).where(
+                NotificationDelivery.notification_id.in_([n.id for n in resumed_notifs])
+            )
+        )
+    ).scalars().all()
+    assert len(deliveries) == len(resumed_notifs)
 

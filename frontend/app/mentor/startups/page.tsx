@@ -125,12 +125,14 @@ function MentorStartupsContent() {
           </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 12, fontSize: 12 }}>
-            <Badge variant="neutral">
-              {m.fee_amount
-                ? 'Fee terms agreed'
-                : m.cadence
-                  ? `Cadence: ${m.cadence}`
-                  : 'No cadence set'}
+            <Badge variant={m.status === 'paused' ? 'warn' : 'neutral'}>
+              {m.status === 'paused'
+                ? 'Agreement required to activate'
+                : m.fee_amount
+                  ? 'Fee terms agreed'
+                  : m.cadence
+                    ? `Cadence: ${m.cadence}`
+                    : 'No cadence set'}
             </Badge>
             <span className="fm-muted">
               Next session: {formatInstant(m.next_session_at) || 'not scheduled'}
@@ -205,23 +207,45 @@ function MentorStartupsContent() {
               search
                 ? 'Clear the search to see every startup in this tab.'
                 : statusFilter === 'Active'
-                  ? 'Accept a request from the Requests page to start a mentorship.'
+                  ? buckets.paused.length > 0
+                    ? `You have ${buckets.paused.length} paused mentorship${buckets.paused.length === 1 ? '' : 's'} awaiting agreement signature or on hold.`
+                    : 'Accept a request from the Requests page to start a mentorship.'
                   : statusFilter === 'Paused'
-                    ? 'Mentorships you pause will be listed here.'
+                    ? 'Accepted mentorships awaiting agreement signature and paused engagements are listed here.'
                     : 'Completed, declined and cancelled mentorships are kept here.'
             }
-            actionLabel={search ? 'Clear search' : statusFilter === 'Active' ? 'Review requests' : undefined}
-            actionHref={!search && statusFilter === 'Active' ? '/mentor/requests' : undefined}
-            onAction={search ? () => setSearch('') : undefined}
+            actionLabel={
+              search
+                ? 'Clear search'
+                : statusFilter === 'Active'
+                  ? buckets.paused.length > 0
+                    ? 'View paused startups'
+                    : 'Review requests'
+                  : undefined
+            }
+            actionHref={
+              !search && statusFilter === 'Active' && buckets.paused.length === 0
+                ? '/mentor/requests'
+                : undefined
+            }
+            onAction={
+              search
+                ? () => setSearch('')
+                : statusFilter === 'Active' && buckets.paused.length > 0
+                  ? () => setStatusFilter('Paused')
+                  : undefined
+            }
           />
         </Card>
       );
     }
 
-    if (statusFilter === 'Active' && view === 'Table') {
+    if ((statusFilter === 'Active' || statusFilter === 'Paused') && view === 'Table') {
       return (
         <Card variant="lg">
-          <h2 className="fm-section-title" style={{ marginBottom: 12 }}>Active mentorships</h2>
+          <h2 className="fm-section-title" style={{ marginBottom: 12 }}>
+            {statusFilter === 'Active' ? 'Active mentorships' : 'Paused mentorships'}
+          </h2>
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', minWidth: 720, borderCollapse: 'collapse', textAlign: 'left', fontSize: 13 }}>
               <thead>
@@ -308,7 +332,7 @@ function MentorStartupsContent() {
               label="Paused"
               icon="runway"
               value={phase === 'ready' ? buckets.paused.length : undefined}
-              hint="Temporarily on hold"
+              hint="Awaiting agreement or on hold"
             />
           </div>
           <div style={{ flex: '1 1 180px', minWidth: 0 }}>
@@ -337,9 +361,9 @@ function MentorStartupsContent() {
               value={statusFilter}
               onChange={setStatusFilter}
               options={[
-                { value: 'Active', label: 'Active' },
-                { value: 'Paused', label: 'Paused' },
-                { value: 'Past', label: 'Past' },
+                { value: 'Active', label: phase === 'ready' ? `Active (${buckets.active.length})` : 'Active' },
+                { value: 'Paused', label: phase === 'ready' ? `Paused (${buckets.paused.length})` : 'Paused' },
+                { value: 'Past', label: phase === 'ready' ? `Past (${buckets.past.length})` : 'Past' },
               ]}
             />
 

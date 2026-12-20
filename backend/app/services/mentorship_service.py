@@ -583,7 +583,10 @@ async def _transition(
         row.terms = note
 
     should_flush_email = False
-    if to is MentorshipStatus.active and MentorshipStatus.requested in allowed_from:
+    if (
+        to in (MentorshipStatus.active, MentorshipStatus.paused)
+        and MentorshipStatus.requested in allowed_from
+    ):
         try:
             async with db.begin_nested():
                 notifs = await notify(
@@ -625,7 +628,8 @@ async def accept(
         user,
         mentorship_id,
         allowed_from={MentorshipStatus.requested},
-        to=MentorshipStatus.active,
+        # Stays paused until both sides sign an agreement; signing auto-resumes it.
+        to=MentorshipStatus.paused,
         side="mentor",
         note=note,
         background_tasks=background_tasks,
@@ -726,6 +730,11 @@ async def resume(
         raise forbidden("Viewers cannot change a mentorship.")
     if row.status != MentorshipStatus.paused.value:
         raise conflict("Only a paused mentorship can be resumed.", code="INVALID_STATE")
+    if not await agreement_service.has_signed_agreement(db, row.id):
+        raise conflict(
+            "Both sides must sign an agreement before this mentorship can be resumed.",
+            code="AGREEMENT_REQUIRED",
+        )
     row.status = MentorshipStatus.active
     if note:
         row.terms = note

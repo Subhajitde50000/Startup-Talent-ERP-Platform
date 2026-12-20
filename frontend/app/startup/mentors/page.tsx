@@ -101,6 +101,8 @@ export default function MentorsOverviewPage() {
   }, [reloadKey]);
 
   const activeMentorships = mentorships.filter((m) => m.status === 'active');
+  const pausedMentorships = mentorships.filter((m) => m.status === 'paused');
+  const myMentorships = [...activeMentorships, ...pausedMentorships];
   const pendingRequests = mentorships.filter((m) => m.status === 'requested');
   const completedSessionsCount = sessions.filter((s) => s.status === 'completed').length;
   const dueTasks = tasks.filter((t) => t.status === 'todo' || t.status === 'in_progress');
@@ -310,9 +312,15 @@ export default function MentorsOverviewPage() {
                 label="Active mentors"
                 icon="mentor"
                 value={activeMentorships.length}
-                actionLabel={activeMentorships.length === 0 ? 'Find a mentor' : undefined}
-                actionHref={activeMentorships.length === 0 ? '/startup/mentors/find' : undefined}
-                hint={activeMentorships.length > 0 ? 'Ongoing mentorships' : undefined}
+                actionLabel={myMentorships.length === 0 ? 'Find a mentor' : undefined}
+                actionHref={myMentorships.length === 0 ? '/startup/mentors/find' : undefined}
+                hint={
+                  pausedMentorships.length > 0
+                    ? `${pausedMentorships.length} paused awaiting agreement`
+                    : activeMentorships.length > 0
+                      ? 'Ongoing mentorships'
+                      : undefined
+                }
               />
             </div>
             <div style={{ flex: '1 1 220px' }}>
@@ -350,7 +358,7 @@ export default function MentorsOverviewPage() {
                   </Link>
                 </div>
 
-                {activeMentorships.length === 0 ? (
+                {myMentorships.length === 0 ? (
                   <EmptyState
                     icon="mentor"
                     title="No active mentors yet"
@@ -360,42 +368,59 @@ export default function MentorsOverviewPage() {
                   />
                 ) : (
                   <div>
-                    {activeMentorships.map((m) => (
-                      <div key={m.id} className="fm-check" style={{ justifyContent: 'space-between', gap: 14 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: '1 1 240px', minWidth: 0 }}>
-                          <Avatar name={m.mentor?.display_name || 'Mentor'} size={44} />
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                              <strong style={{ fontSize: 14 }}>{m.mentor?.display_name || 'Mentor'}</strong>
-                              <Badge variant="soft">Active</Badge>
-                            </div>
-                            <div style={{ fontSize: 12, color: 'var(--fm-muted)', marginTop: 2 }}>
-                              {m.cadence || 'Flexible cadence'}
-                              {m.goal ? ` · ${m.goal}` : ''}
-                            </div>
-                            {m.next_session_at && (
-                              <div style={{ fontSize: 12, color: 'var(--fm-muted)', marginTop: 2 }}>
-                                Next session:{' '}
-                                {new Date(m.next_session_at).toLocaleString('en-US', {
-                                  month: 'short',
-                                  day: 'numeric',
-                                  hour: 'numeric',
-                                  minute: '2-digit',
-                                })}
+                    {myMentorships.map((m) => {
+                      const isPaused = m.status === 'paused';
+                      return (
+                        <div key={m.id} className="fm-check" style={{ justifyContent: 'space-between', gap: 14, flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: '1 1 240px', minWidth: 0 }}>
+                            <Avatar name={m.mentor?.display_name || 'Mentor'} size={44} />
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                <strong style={{ fontSize: 14 }}>{m.mentor?.display_name || 'Mentor'}</strong>
+                                <Badge variant={isPaused ? 'warn' : 'soft'}>
+                                  {isPaused ? 'Paused' : 'Active'}
+                                </Badge>
                               </div>
+                              <div style={{ fontSize: 12, color: 'var(--fm-muted)', marginTop: 2, overflowWrap: 'anywhere' }}>
+                                {isPaused
+                                  ? 'Agreement required to activate'
+                                  : m.cadence || 'Flexible cadence'}
+                                {m.goal ? ` · ${m.goal}` : ''}
+                              </div>
+                              {!isPaused && m.next_session_at && (
+                                <div style={{ fontSize: 12, color: 'var(--fm-muted)', marginTop: 2 }}>
+                                  Next session:{' '}
+                                  {new Date(m.next_session_at).toLocaleString('en-US', {
+                                    month: 'short',
+                                    day: 'numeric',
+                                    hour: 'numeric',
+                                    minute: '2-digit',
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                            {isPaused && (
+                              <Link
+                                href={`/startup/mentors/${m.id}/billing`}
+                                className="fm-btn fm-btn--ghost"
+                              >
+                                Review agreement
+                              </Link>
                             )}
+                            <Link
+                              href={`/startup/mentors/${m.id}`}
+                              className="fm-btn fm-btn--dark"
+                              style={{ color: 'var(--fm-cream)' }}
+                            >
+                              <Icon name="dashboard" size={16} />
+                              Open workspace
+                            </Link>
                           </div>
                         </div>
-                        <Link
-                          href={`/startup/mentors/${m.id}`}
-                          className="fm-btn fm-btn--dark"
-                          style={{ color: 'var(--fm-cream)' }}
-                        >
-                          <Icon name="dashboard" size={16} />
-                          Open workspace
-                        </Link>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </Card>

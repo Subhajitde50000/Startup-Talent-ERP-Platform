@@ -365,7 +365,7 @@ export function StartupAgreementPanel({ summary, mentorship, role, onChanged }) 
   const link = 'text-xs font-semibold text-[#9A7A45] disabled:opacity-50';
 
   return (
-    <div className="text-xs">
+    <div className="min-w-0 break-words text-xs">
       {current ? (
         <>
           <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${agreementStatusChip(current)}`}>

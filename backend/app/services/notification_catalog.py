@@ -616,6 +616,21 @@ EVENT_CATALOG: dict[str, EventDefinition] = dict(
             ),
         ),
         _e(
+            "mentorship_resumed",
+            "mentorship",
+            default_role=UserRole.startup,
+            is_urgent=True,
+            icon="CheckCircle",
+            action_label="Open workspace",
+            title_template="Mentorship is now active",
+            detail_template="Both sides signed agreement Version {version} for {startup_name}. Your mentorship has automatically resumed.",
+            email_subject_template="Mentorship is now active: {startup_name}",
+            email_body_template=(
+                "Both sides have reviewed and signed agreement Version {version} for {startup_name} on Forma.\n"
+                "Your mentorship has automatically resumed and is now active. You can now schedule sessions and collaborate in the workspace."
+            ),
+        ),
+        _e(
             "session_review_received",
             "mentorship",
             default_role=UserRole.mentor,

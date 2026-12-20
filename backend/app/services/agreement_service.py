@@ -307,7 +307,7 @@ def _read(
         can_sign=signer
         and row.status == AgreementStatus.sent
         and own_signed is None
-        and mentorship_status == MentorshipStatus.active,
+        and mentorship_status in _DRAFTABLE,
         can_terminate=signer and row.status == AgreementStatus.signed,
     )
 
@@ -428,6 +428,68 @@ async def _notify_agreement(
             row.id,
         )
         return False
+
+
+async def _notify_mentorship_resumed(
+    db: AsyncSession,
+    *,
+    m: Mentorship,
+    row: MentorAgreement,
+) -> bool:
+    """Notify both sides (in-app + email) when full signing auto-resumes a mentorship."""
+    try:
+        async with db.begin_nested():
+            startup_name = (
+                await db.execute(
+                    select(Organization.name).where(Organization.id == m.startup_org_id)
+                )
+            ).scalar_one_or_none() or "your startup"
+            ctx = {"startup_name": startup_name, "version": row.version or 1}
+            startup_notifs = await notify(
+                db,
+                "mentorship_resumed",
+                org_id=m.startup_org_id,
+                org_roles=list(READER_ROLES),
+                role=UserRole.startup,
+                context=ctx,
+                action_url=f"/startup/mentors/{m.id}",
+                entity_type="mentorship",
+                entity_id=str(m.id),
+                dedupe_key=f"mentorship_resumed:{row.id}:startup",
+            )
+            mentor_notifs = await notify(
+                db,
+                "mentorship_resumed",
+                user_ids=[m.mentor_id],
+                role=UserRole.mentor,
+                context=ctx,
+                action_url=f"/mentor/startups/{m.id}",
+                entity_type="mentorship",
+                entity_id=str(m.id),
+                dedupe_key=f"mentorship_resumed:{row.id}:mentor",
+            )
+            return bool(startup_notifs or mentor_notifs)
+    except Exception:
+        logger.exception(
+            "Failed to send mentorship_resumed notification for mentorship=%s agreement=%s",
+            m.id,
+            row.id,
+        )
+        return False
+
+
+async def has_signed_agreement(db: AsyncSession, mentorship_id: uuid.UUID) -> bool:
+    """True when the mentorship currently has a signed agreement."""
+    return (
+        await db.execute(
+            select(MentorAgreement.id)
+            .where(
+                MentorAgreement.mentorship_id == mentorship_id,
+                MentorAgreement.status == AgreementStatus.signed.value,
+            )
+            .limit(1)
+        )
+    ).first() is not None
 
 
 # ------------------------------------------------------------------- writes
@@ -612,8 +674,11 @@ async def sign(
     _require_signer(side, role)
     if row.status != AgreementStatus.sent:
         raise conflict("Only an agreement sent for signature can be signed.", code="INVALID_STATE")
-    if m.status != MentorshipStatus.active:
-        raise conflict("Agreements can be signed only during an active mentorship.", code="INVALID_STATE")
+    if m.status not in _DRAFTABLE:
+        raise conflict(
+            "Agreements can be signed only during an active or paused mentorship.",
+            code="INVALID_STATE",
+        )
     already = row.mentor_signed_at if side is AgreementSide.mentor else row.startup_signed_at
     if already is not None:
         raise conflict("Your side has already signed this version.", code="ALREADY_SIGNED")
@@ -632,6 +697,7 @@ async def sign(
         row.startup_signed_at = now
         row.startup_signed_by = user.id
     fully = row.mentor_signed_at is not None and row.startup_signed_at is not None
+    auto_resumed = False
     if fully:
         current = (
             await db.execute(
@@ -647,6 +713,11 @@ async def sign(
             current.end_reason = f"Replaced by version {row.version}."
             await db.flush()
         row.status = AgreementStatus.signed
+        if m.status == MentorshipStatus.paused.value:
+            m.status = MentorshipStatus.active
+            if m.started_on is None:
+                m.started_on = date.today()
+            auto_resumed = True
     _audit(
         db,
         m,
@@ -684,6 +755,9 @@ async def sign(
         context={"status_title": status_title, "outcome_suffix": outcome_suffix},
         dedupe_key=f"agreement_signed:{row.id}:{side.value}",
     )
+    if auto_resumed:
+        resumed_flushed = await _notify_mentorship_resumed(db, m=m, row=row)
+        should_flush_email = should_flush_email or resumed_flushed
     await _commit(db)
     if background_tasks is not None and should_flush_email:
         background_tasks.add_task(flush_email_outbox)
@@ -974,6 +1048,7 @@ __all__ = [
     "discard",
     "fee_for_session",
     "get",
+    "has_signed_agreement",
     "list_for_mentor",
     "list_for_mentorship",
     "send",
