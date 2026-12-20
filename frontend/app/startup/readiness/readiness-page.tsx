@@ -38,6 +38,8 @@ type ReadinessItem = {
   evidence?: string | null;
   notes?: string | null;
   signed_off_at?: string | null;
+  signed_off_by_name?: string | null;
+  signed_off_mentorship_id?: string | null;
 };
 
 type ReadinessBoard = {
@@ -600,7 +602,7 @@ function ReadinessContent() {
                                 {item.status === 'submitted' && (
                                   <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginTop: 12 }}>
                                     <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--fm-amber-ink)' }}>
-                                      Waiting for platform review.
+                                      Waiting for mentor or platform review.
                                     </span>
                                     {canEdit && (
                                       <Button
@@ -616,7 +618,11 @@ function ReadinessContent() {
 
                                 {item.status === 'signed_off' && (
                                   <div style={{ marginTop: 10, fontSize: 12, fontWeight: 600, color: 'var(--fm-green)' }}>
-                                    Signed off{signedOn ? ` · ${signedOn}` : ''}
+                                    Signed off
+                                    {item.signed_off_by_name
+                                      ? ` by ${item.signed_off_by_name}${item.signed_off_mentorship_id ? ' (mentor)' : ' (platform)'}`
+                                      : ''}
+                                    {signedOn ? ` · ${signedOn}` : ''}
                                   </div>
                                 )}
                               </div>
@@ -660,10 +666,15 @@ function ReadinessContent() {
                     <p className="fm-muted" style={{ fontSize: 13, margin: '8px 0 14px', lineHeight: 1.5 }}>
                       Readiness items are reviewed by the platform team and your active mentors to verify investment readiness.
                     </p>
-                    <Link href="/startup/mentors/find" className="fm-btn fm-btn--sm-outline" style={{ color: 'var(--fm-green)' }}>
-                      <span>Find a mentor</span>
-                      <Icon name="next" size={14} />
-                    </Link>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      <Link href="/startup/mentors/find" className="fm-btn fm-btn--sm-outline" style={{ color: 'var(--fm-green)' }}>
+                        <span>Find a mentor</span>
+                        <Icon name="next" size={14} />
+                      </Link>
+                      <Link href="/startup/stage" className="fm-btn fm-btn--ghost fm-btn--sm">
+                        <span>Stage exit criteria</span>
+                      </Link>
+                    </div>
                   </Card>
                 </aside>
               </div>

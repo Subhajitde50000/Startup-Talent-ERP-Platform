@@ -3170,6 +3170,13 @@ export const api = {
         { method: "POST" },
       ),
 
+    /** `POST …/reject` — mentor requests changes on a submitted item with a reason. */
+    mentorReject: (mentorshipId: string, criterionId: string, body: ReadinessReject) =>
+      apiRequest<ReadinessItem>(
+        `/mentorships/${mentorshipId}/readiness/${criterionId}/reject`,
+        { method: "POST", body },
+      ),
+
     /**
      * Admin console only (Step 15a): needs an admin session at manager level
      * or above, so it goes through the admin token, never the user token.
@@ -4088,7 +4095,12 @@ export const api = {
   },
   mentorWorkspace: {
     get: (id: string, signal?: AbortSignal) => apiRequest<WorkspaceRead>(`/mentorships/${id}/workspace`, { method: "GET", signal }),
-    readiness: (id: string, signal?: AbortSignal) => apiRequest<ScopedReadinessBoard>(`/mentorships/${id}/readiness`, { method: "GET", signal }),
+    readiness: (id: string, signal?: AbortSignal, exitCriteria = false) =>
+      apiRequest<ScopedReadinessBoard>(`/mentorships/${id}/readiness`, {
+        method: "GET",
+        query: exitCriteria ? { exit_criteria: true } : undefined,
+        signal,
+      }),
     dashboard: (query: { limit?: number; offset?: number } = {}, signal?: AbortSignal) => apiRequest<MentorDashboardRead>("/mentor/dashboard", { method: "GET", query, signal }),
     impact: (signal?: AbortSignal) => apiRequest<ImpactRead>("/mentor/impact", { method: "GET", signal }),
     overview: (orgId: string, query: { limit?: number; offset?: number } = {}, signal?: AbortSignal) => apiRequest<StartupMentorshipOverview>(`/organizations/${orgId}/mentorships/overview`, { method: "GET", query, signal }),

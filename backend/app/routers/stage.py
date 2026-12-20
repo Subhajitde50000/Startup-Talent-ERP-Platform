@@ -12,7 +12,7 @@ and never by an id, so there is no global row id to tamper with.
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_user
@@ -59,10 +59,13 @@ async def change_stage(
     payload: StageChange,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
+    background_tasks: BackgroundTasks,
 ) -> StageSummary:
     """Owner/admin/member. The history row is written in the same
     transaction; a stage change never alters readiness sign-offs."""
-    return await stage_service.change_stage(db, user, org_id, payload)
+    return await stage_service.change_stage(
+        db, user, org_id, payload, background_tasks=background_tasks
+    )
 
 
 @router.get(

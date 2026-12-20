@@ -9,24 +9,49 @@ import {
   Button,
   Card,
   EmptyState,
+  FilterChips,
   Icon,
+  Modal,
   PageHeader,
   ProgressBar,
   ProgressRing,
   ToastProvider,
+  useToast,
 } from '@/components/ui/index';
 import { api, ApiError } from '@/lib/api/client';
 import { StartupReadinessSkeleton } from './loading';
 
+const STATUS_LABEL: Record<string, string> = {
+  not_started: 'Not started',
+  in_progress: 'In progress',
+  submitted: 'Submitted for review',
+  signed_off: 'Signed off',
+  rejected: 'Changes requested',
+};
+
+function formatDate(value?: string | null): string | null {
+  if (!value) return null;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
 function StartupReadinessContent() {
   const params = useParams();
-  const mentorshipId = params?.mentorshipId;
+  const mentorshipId = params?.mentorshipId ? String(params.mentorshipId) : '';
+  const { toast } = useToast();
 
+  const [tab, setTab] = useState<'readiness' | 'exit'>('readiness');
   const [mentorship, setMentorship] = useState<any>(null);
   const [readiness, setReadiness] = useState<any>(null);
-  const [phase, setPhase] = useState('loading'); // loading|ready|error|notfound
+  const [phase, setPhase] = useState<'loading' | 'ready' | 'inactive' | 'error' | 'notfound'>('loading');
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
+
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [rejectItem, setRejectItem] = useState<any>(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [rejectError, setRejectError] = useState('');
 
   useEffect(() => {
     if (!mentorshipId) {
@@ -39,19 +64,25 @@ function StartupReadinessContent() {
 
     (async () => {
       try {
-        const m = await api.mentorships.get(String(mentorshipId));
+        const m = await api.mentorships.get(mentorshipId);
         if (!alive) return;
         setMentorship(m);
 
-        if (m.startup_org_id) {
-          try {
-            const r = await api.readiness.board(m.startup_org_id);
-            if (alive) setReadiness(r);
-          } catch {
-            // ignore readiness load failure
+        try {
+          const r = await api.mentorWorkspace.readiness(mentorshipId, undefined, tab === 'exit');
+          if (!alive) return;
+          setReadiness(r);
+          setPhase('ready');
+        } catch (err) {
+          if (!alive) return;
+          if (err instanceof ApiError && err.status === 409) {
+            setReadiness(null);
+            setPhase('inactive');
+          } else {
+            setError(err instanceof ApiError ? err.message : 'Could not load readiness items.');
+            setPhase('error');
           }
         }
-        setPhase('ready');
       } catch (err) {
         if (!alive) return;
         if (err instanceof ApiError && err.status === 404) {
@@ -67,14 +98,76 @@ function StartupReadinessContent() {
     return () => {
       alive = false;
     };
-  }, [mentorshipId, reload]);
+  }, [mentorshipId, tab, reload]);
+
+  const handleSignOff = async (item: any) => {
+    if (!mentorshipId || busyId) return;
+    setBusyId(item.criterion_id);
+    try {
+      await api.readiness.mentorSignOff(mentorshipId, item.criterion_id);
+      toast({ title: `Signed off "${item.title}".` });
+      setReload((n) => n + 1);
+    } catch (err) {
+      toast({
+        title: err instanceof ApiError ? err.message : 'Could not sign off this item.',
+        variant: 'warn',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRevoke = async (item: any) => {
+    if (!mentorshipId || busyId) return;
+    setBusyId(item.criterion_id);
+    try {
+      await api.readiness.mentorRevoke(mentorshipId, item.criterion_id);
+      toast({ title: `Withdrew sign-off for "${item.title}".` });
+      setReload((n) => n + 1);
+    } catch (err) {
+      toast({
+        title: err instanceof ApiError ? err.message : 'Could not revoke this sign-off.',
+        variant: 'warn',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const openReject = (item: any) => {
+    setRejectItem(item);
+    setRejectReason('');
+    setRejectError('');
+  };
+
+  const confirmReject = async () => {
+    if (!mentorshipId || !rejectItem || busyId) return;
+    const reason = rejectReason.trim();
+    if (!reason) {
+      setRejectError('Add brief feedback explaining what needs to be updated.');
+      return;
+    }
+    setBusyId(rejectItem.criterion_id);
+    setRejectError('');
+    try {
+      await api.readiness.mentorReject(mentorshipId, rejectItem.criterion_id, { reason });
+      toast({ title: 'Changes requested. The startup has been notified.' });
+      setRejectItem(null);
+      setRejectReason('');
+      setReload((n) => n + 1);
+    } catch (err) {
+      setRejectError(err instanceof ApiError ? err.message : 'Could not request changes.');
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const startup = mentorship?.startup;
   const startupName = startup?.display_name || 'Startup';
-  const signedCount = readiness?.summary?.criteria_signed_off || 0;
-  const totalCount = readiness?.summary?.criteria_total || 6;
-  const scorePct =
-    readiness?.summary?.readiness_pct ?? Math.round((signedCount / totalCount) * 100);
+  const items: any[] = readiness?.items ?? [];
+  const signedCount = readiness?.summary?.criteria_signed_off ?? 0;
+  const totalCount = readiness?.summary?.criteria_total ?? 0;
+  const scorePct = totalCount > 0 ? (readiness?.summary?.readiness_pct ?? Math.round((signedCount / totalCount) * 100)) : 0;
 
   return (
     <AppShell role="mentor">
@@ -87,7 +180,7 @@ function StartupReadinessContent() {
             { label: 'Readiness sign-off' },
           ]}
           title="Readiness sign-off"
-          subtitle={`Review evidence and track milestone decisions for ${startupName}.`}
+          subtitle={`Review evidence and sign off milestones for ${startupName}.`}
           actions={
             mentorship ? (
               <Link href={`/mentor/startups/${mentorship.id}`} className="fm-btn fm-btn--ghost">
@@ -111,6 +204,18 @@ function StartupReadinessContent() {
           </Card>
         )}
 
+        {phase === 'inactive' && mentorship && (
+          <Card variant="lg">
+            <EmptyState
+              icon="readiness"
+              title="Readiness review is paused"
+              description={`Readiness and exit criteria sign-off is available once your mentorship with ${startupName} is active. Current status: ${mentorship.status}.`}
+              actionLabel="Open workspace"
+              actionHref={`/mentor/startups/${mentorship.id}`}
+            />
+          </Card>
+        )}
+
         {phase === 'error' && (
           <Card variant="warn">
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
@@ -127,24 +232,27 @@ function StartupReadinessContent() {
 
         {phase === 'ready' && mentorship && (
           <>
-            {/* Hero Row (1 : 2): Readiness Score + Sign-off Progress */}
             <div className="fm-row">
               <Card variant="hero" style={{ flex: '1 1 280px', minWidth: 0 }}>
                 <div className="fm-eyebrow" style={{ color: 'var(--fm-gold)', marginBottom: 12 }}>
-                  Readiness score
+                  {tab === 'readiness' ? 'Readiness score' : 'Stage exit criteria'}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
                   <ProgressRing value={scorePct} size={108} strokeWidth={10} />
                   <div>
-                    <div style={{ fontSize: 12, color: 'rgba(246, 241, 231, 0.78)' }}>out of 100</div>
+                    <div style={{ fontSize: 12, color: 'rgba(246, 241, 231, 0.78)' }}>
+                      {totalCount > 0 ? 'out of 100' : 'no criteria'}
+                    </div>
                     <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--fm-cream)', marginTop: 4 }}>
-                      {signedCount} of {totalCount} signed off
+                      {totalCount > 0 ? `${signedCount} of ${totalCount} signed off` : 'Not configured yet'}
                     </div>
-                    <div style={{ marginTop: 10 }}>
-                      <Badge variant={readiness?.summary?.is_ready ? 'soft' : 'warn'}>
-                        {readiness?.summary?.is_ready ? 'Investment Ready' : 'Badge not yet earned'}
-                      </Badge>
-                    </div>
+                    {tab === 'readiness' && totalCount > 0 && (
+                      <div style={{ marginTop: 10 }}>
+                        <Badge variant={readiness?.summary?.is_ready ? 'soft' : 'warn'}>
+                          {readiness?.summary?.is_ready ? 'Investment Ready' : 'Badge not yet earned'}
+                        </Badge>
+                      </div>
+                    )}
                   </div>
                 </div>
               </Card>
@@ -153,26 +261,44 @@ function StartupReadinessContent() {
                 <div>
                   <h2 className="fm-section-title">Sign-off progress</h2>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13, marginTop: 14, marginBottom: 8 }}>
-                    <span>{signedCount} of {totalCount} items signed off</span>
+                    <span>{totalCount > 0 ? `${signedCount} of ${totalCount} items signed off` : 'No items'}</span>
                     <strong>{scorePct}%</strong>
                   </div>
                   <ProgressBar value={scorePct} label="Sign-off progress" />
                 </div>
                 <p className="fm-muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
-                  Sign off criteria as your mentee completes deliverables and provides reviewed evidence. Decisions update the startup&apos;s investment readiness status.
+                  {tab === 'readiness'
+                    ? "Sign off or request changes on submitted readiness items. Your decisions immediately update the startup's investment readiness status and notify the team."
+                    : "Review submitted exit criteria for the startup's current stage. Exit criteria are tracked separately from the overall investment readiness score."}
                 </p>
               </Card>
             </div>
 
-            {/* Content Row (1.5 : 1) */}
-            <div className="fm-row">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+              <FilterChips
+                ariaLabel="Review list"
+                value={tab}
+                onChange={(v) => setTab(v as 'readiness' | 'exit')}
+                options={[
+                  { value: 'readiness', label: 'Investment readiness' },
+                  { value: 'exit', label: 'Stage exit criteria' },
+                ]}
+              />
+            </div>
+
+            <div className="fm-row" style={{ alignItems: 'flex-start' }}>
               <div style={{ flex: '1.5 1 400px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {readiness?.items && readiness.items.length > 0 ? (
-                  readiness.items.map((item: any) => {
+                {items.length > 0 ? (
+                  items.map((item: any) => {
                     const isSigned = item.status === 'signed_off';
                     const isSubmitted = item.status === 'submitted';
+                    const isRejected = item.status === 'rejected';
+                    const isBusy = busyId === item.criterion_id;
+                    const signedByMe = isSigned && item.signed_off_mentorship_id === mentorship.id;
+                    const signedOn = formatDate(item.signed_off_at);
+
                     return (
-                      <Card key={item.id || item.criterion_id}>
+                      <Card key={item.criterion_id}>
                         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 }}>
                           <span
                             style={{
@@ -184,18 +310,18 @@ function StartupReadinessContent() {
                               flexShrink: 0,
                               background: isSigned
                                 ? 'var(--fm-green-soft)'
-                                : isSubmitted
+                                : isSubmitted || isRejected
                                   ? 'var(--fm-amber-bg)'
                                   : 'var(--fm-bg)',
                               color: isSigned
                                 ? 'var(--fm-green)'
-                                : isSubmitted
+                                : isSubmitted || isRejected
                                   ? 'var(--fm-amber-ink)'
                                   : 'var(--fm-muted)',
                             }}
                             aria-hidden="true"
                           >
-                            <Icon name={isSigned ? 'done' : isSubmitted ? 'runway' : 'stageToolkit'} size={16} />
+                            <Icon name={isSigned ? 'done' : isSubmitted || isRejected ? 'runway' : 'stageToolkit'} size={16} />
                           </span>
 
                           <div style={{ flex: '1 1 200px', minWidth: 0 }}>
@@ -203,13 +329,92 @@ function StartupReadinessContent() {
                               <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--fm-ink)' }}>
                                 {item.title}
                               </h3>
-                              <Badge variant={isSigned ? 'soft' : isSubmitted ? 'warn' : 'neutral'}>
-                                {item.status.replace('_', ' ')}
+                              <Badge variant={isSigned ? 'soft' : isSubmitted || isRejected ? 'warn' : 'neutral'}>
+                                {STATUS_LABEL[item.status] || item.status}
                               </Badge>
                             </div>
-                            <p className="fm-muted" style={{ margin: '6px 0 0', fontSize: 13, lineHeight: 1.5 }}>
-                              {item.description || 'Verified evidence demonstrating startup readiness.'}
-                            </p>
+
+                            {item.description && (
+                              <p className="fm-muted" style={{ margin: '6px 0 0', fontSize: 13, lineHeight: 1.5 }}>
+                                {item.description}
+                              </p>
+                            )}
+
+                            <div
+                              style={{
+                                marginTop: 10,
+                                display: 'flex',
+                                alignItems: 'flex-start',
+                                gap: 8,
+                                fontSize: 13,
+                                color: item.evidence ? 'var(--fm-ink)' : 'var(--fm-muted)',
+                              }}
+                            >
+                              <Icon name="documents" size={15} />
+                              <span style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                                {item.evidence || 'No evidence submitted yet.'}
+                              </span>
+                            </div>
+
+                            {isRejected && item.notes && (
+                              <div
+                                style={{
+                                  marginTop: 10,
+                                  padding: '10px 12px',
+                                  borderRadius: 'var(--fm-r-sm)',
+                                  background: 'var(--fm-amber-bg)',
+                                  border: '1px solid var(--fm-amber-border)',
+                                  color: 'var(--fm-amber-ink)',
+                                  fontSize: 12,
+                                  lineHeight: 1.45,
+                                }}
+                              >
+                                Changes requested: {item.notes}
+                              </div>
+                            )}
+
+                            {isSigned && (
+                              <div style={{ marginTop: 10, fontSize: 12, fontWeight: 600, color: 'var(--fm-green)' }}>
+                                Signed off
+                                {item.signed_off_by_name ? ` by ${item.signed_off_by_name}` : ''}
+                                {signedOn ? ` · ${signedOn}` : ''}
+                              </div>
+                            )}
+
+                            {isSubmitted && (
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
+                                <Button
+                                  variant="primary"
+                                  loading={isBusy}
+                                  disabled={Boolean(busyId)}
+                                  onClick={() => handleSignOff(item)}
+                                  style={{ minHeight: 36, padding: '0 14px', fontSize: 13 }}
+                                >
+                                  Sign off
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  disabled={Boolean(busyId)}
+                                  onClick={() => openReject(item)}
+                                  style={{ minHeight: 36, padding: '0 14px', fontSize: 13 }}
+                                >
+                                  Request changes
+                                </Button>
+                              </div>
+                            )}
+
+                            {signedByMe && (
+                              <div style={{ marginTop: 12 }}>
+                                <Button
+                                  variant="sm"
+                                  loading={isBusy}
+                                  disabled={Boolean(busyId)}
+                                  onClick={() => handleRevoke(item)}
+                                >
+                                  Revoke sign-off
+                                </Button>
+                              </div>
+                            )}
                           </div>
                         </div>
                       </Card>
@@ -219,8 +424,8 @@ function StartupReadinessContent() {
                   <Card variant="lg">
                     <EmptyState
                       icon="readiness"
-                      title="No readiness criteria configured yet"
-                      description={`Readiness criteria for ${startupName} will appear here once configured.`}
+                      title={tab === 'readiness' ? 'No readiness criteria configured yet' : 'No exit criteria for this stage'}
+                      description={`Criteria for ${startupName} will appear here once published.`}
                       actionLabel="Open full workspace"
                       actionHref={`/mentor/startups/${mentorship.id}`}
                     />
@@ -234,7 +439,7 @@ function StartupReadinessContent() {
                   <div style={{ marginTop: 10 }}>
                     <strong style={{ fontSize: 15 }}>{startupName}</strong>
                     <div className="fm-muted" style={{ fontSize: 13, marginTop: 4 }}>
-                      {startup?.stage ? startup.stage : 'Stage not specified'}
+                      {startup?.stage ? startup.stage.replace('_', ' ') : 'Stage not specified'}
                     </div>
                   </div>
                   <div style={{ marginTop: 14, borderTop: '1px solid var(--fm-border)', paddingTop: 12 }}>
@@ -247,6 +452,49 @@ function StartupReadinessContent() {
             </div>
           </>
         )}
+
+        <Modal
+          open={Boolean(rejectItem)}
+          onOpenChange={(open) => {
+            if (!open) setRejectItem(null);
+          }}
+          title="Request changes"
+          description={rejectItem ? `Share what ${startupName} should update for "${rejectItem.title}".` : undefined}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setRejectItem(null)}>Cancel</Button>
+              <Button
+                variant="dark"
+                loading={Boolean(rejectItem && busyId === rejectItem.criterion_id)}
+                onClick={confirmReject}
+              >
+                Send feedback
+              </Button>
+            </>
+          }
+        >
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
+            Feedback for the startup
+            <textarea
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              rows={4}
+              maxLength={1000}
+              placeholder="Explain what evidence is missing or needs clarification…"
+              style={{
+                borderRadius: 'var(--fm-r-sm)',
+                border: '1px solid var(--fm-border)',
+                padding: 12,
+                fontWeight: 400,
+              }}
+            />
+            {rejectError && (
+              <span style={{ color: 'var(--fm-amber-ink)', fontSize: 12, fontWeight: 500 }}>
+                {rejectError}
+              </span>
+            )}
+          </label>
+        </Modal>
       </div>
     </AppShell>
   );

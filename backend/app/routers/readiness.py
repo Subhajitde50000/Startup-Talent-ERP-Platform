@@ -17,7 +17,7 @@ member, owner included, which is what makes self-sign-off impossible.
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.admin_dependencies import AdminContext, require_admin_level
@@ -116,9 +116,12 @@ async def submit(
     criterion_id: uuid.UUID,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
+    background_tasks: BackgroundTasks,
 ) -> ReadinessRead:
     """Evidence is required; an illegal transition is 409."""
-    return await readiness_service.submit(db, user, org_id, criterion_id)
+    return await readiness_service.submit(
+        db, user, org_id, criterion_id, background_tasks=background_tasks
+    )
 
 
 @router.post(
@@ -131,8 +134,11 @@ async def withdraw(
     criterion_id: uuid.UUID,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
+    background_tasks: BackgroundTasks,
 ) -> ReadinessRead:
-    return await readiness_service.withdraw(db, user, org_id, criterion_id)
+    return await readiness_service.withdraw(
+        db, user, org_id, criterion_id, background_tasks=background_tasks
+    )
 
 
 @router.post(
@@ -145,11 +151,14 @@ async def sign_off(
     criterion_id: uuid.UUID,
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: ReadinessAdmin,
+    background_tasks: BackgroundTasks,
 ) -> ReadinessRead:
     """Platform admin only (plan D3), manager level or above (Step 15a).
     Admin accounts are dedicated (no startup membership), so self-sign-off
     is impossible."""
-    return await readiness_service.sign_off(db, admin, org_id, criterion_id)
+    return await readiness_service.sign_off(
+        db, admin, org_id, criterion_id, background_tasks=background_tasks
+    )
 
 
 @router.post(
@@ -163,9 +172,12 @@ async def reject(
     payload: ReadinessReject,
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: ReadinessAdmin,
+    background_tasks: BackgroundTasks,
 ) -> ReadinessRead:
     """Platform admin (manager level or above); the reason is stored in ``notes``."""
-    return await readiness_service.reject(db, admin, org_id, criterion_id, payload)
+    return await readiness_service.reject(
+        db, admin, org_id, criterion_id, payload, background_tasks=background_tasks
+    )
 
 
 # ------------------------------------------------- Step 8f: mentor sign-off
@@ -186,9 +198,10 @@ async def mentor_sign_off(
     criterion_id: uuid.UUID,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
+    background_tasks: BackgroundTasks,
 ) -> ReadinessRead:
     return await readiness_service.mentor_sign_off(
-        db, user, mentorship_id, criterion_id
+        db, user, mentorship_id, criterion_id, background_tasks=background_tasks
     )
 
 
@@ -207,7 +220,31 @@ async def mentor_revoke_sign_off(
     criterion_id: uuid.UUID,
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
+    background_tasks: BackgroundTasks,
 ) -> ReadinessRead:
     return await readiness_service.mentor_revoke_sign_off(
-        db, user, mentorship_id, criterion_id
+        db, user, mentorship_id, criterion_id, background_tasks=background_tasks
+    )
+
+
+@mentorship_router.post(
+    "/{mentorship_id}/readiness/{criterion_id}/reject",
+    response_model=ReadinessRead,
+    summary="Request changes on a submitted readiness item as the startup's mentor",
+    responses={
+        403: {"description": "A startup member, or not the mentor on this row."},
+        404: {"description": "Not found, or not a participant."},
+        409: {"description": "The mentorship is not active, or the item is not submitted."},
+    },
+)
+async def mentor_reject(
+    mentorship_id: uuid.UUID,
+    criterion_id: uuid.UUID,
+    payload: ReadinessReject,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(get_current_user)],
+    background_tasks: BackgroundTasks,
+) -> ReadinessRead:
+    return await readiness_service.mentor_reject(
+        db, user, mentorship_id, criterion_id, payload, background_tasks=background_tasks
     )

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth-context';
 import { api, ApiError } from '@/lib/api/client';
@@ -31,68 +31,78 @@ const stages = [
     title: 'Idea',
     focus: 'Validate the problem and market',
     goal: 'Validated problem and a defined target customer.',
-    tools: [
-      ['Idea canvas'],
-      ['Interview tracker'],
-      ['Market sizing'],
-      ['Co-founder search'],
-      ['Customer persona'],
-    ],
-    resources: ['Problem interview guide', 'Idea validation canvas', 'Market sizing primer', 'Founder matching sessions'],
   },
   {
     id: 'prototype',
     title: 'Prototype',
     focus: 'Build and test an MVP',
     goal: 'A working MVP with first test users.',
-    tools: [
-      ['Roadmap & sprint board'],
-      ['Prototype & feedback log'],
-      ['User-testing tracker'],
-      ['Grants & incubators'],
-    ],
-    resources: ['MVP scope worksheet', 'Usability testing guide', 'Prototype test checklist', 'Incubator application calendar'],
   },
   {
     id: 'early-revenue',
     title: 'Early revenue',
     focus: 'Prove traction',
     goal: 'Recurring revenue and a repeatable sales motion.',
-    tools: [
-      ['Customer & sales pipeline'],
-      ['Revenue & burn'],
-      ['KPI tracker'],
-      ['Hiring requests'],
-    ],
-    resources: ['Sales playbook template', 'Unit economics calculator', 'Investor update template', 'Founder sales workshop'],
   },
   {
     id: 'growth',
     title: 'Growth',
     focus: 'Scale a repeatable engine',
     goal: 'Repeatable growth with healthy unit economics.',
-    tools: [
-      ['Growth dashboard'],
-      ['Channel experiments'],
-      ['Hiring plan'],
-      ['Investor updates'],
-    ],
-    resources: ['Growth playbook template', 'Channel experiment canvas', 'Hiring plan worksheet', 'Investor update examples'],
   },
   {
     id: 'mature',
     title: 'Mature',
     focus: 'Scale and raise growth capital',
     goal: 'Ongoing growth, stronger governance and growth capital readiness.',
-    tools: [
-      ['Finance & cap table'],
-      ['HR & payroll basics'],
-      ['Board & investor reporting'],
-      ['Data room'],
-    ],
-    resources: ['Board pack template', 'Cap table guide', 'Data room checklist', 'Growth fundraising briefing'],
   },
 ];
+
+const TOOL_WORKSPACE_LINK: Record<string, { href: string; label: string }> = {
+  roadmap_sprint_board: { href: '/startup/tasks', label: 'Open tasks' },
+  grants_incubators: { href: '/startup/opportunities', label: 'Explore opportunities' },
+  revenue_burn: { href: '/startup/analytics', label: 'Open analytics' },
+  kpi_tracker: { href: '/startup/analytics', label: 'Open analytics' },
+  hiring_requests: { href: '/startup/hiring', label: 'Open hiring' },
+  growth_dashboard: { href: '/startup/analytics', label: 'Open analytics' },
+  hiring_plan: { href: '/startup/hiring', label: 'Open hiring' },
+  investor_updates: { href: '/startup/investors', label: 'Open investors' },
+  board_investor_reporting: { href: '/startup/investors', label: 'Open investors' },
+  data_room: { href: '/startup/data-room', label: 'Open data room' },
+};
+
+const STAGE_RESOURCES: Record<string, { label: string; href: string }[]> = {
+  idea: [
+    { label: 'Readiness checklist', href: '/startup/readiness' },
+    { label: 'Tasks & milestones', href: '/startup/tasks' },
+    { label: 'Find a mentor', href: '/startup/mentors' },
+    { label: 'Community discussions', href: '/startup/community' },
+  ],
+  prototype: [
+    { label: 'Tasks & sprint board', href: '/startup/tasks' },
+    { label: 'Grants & opportunities', href: '/startup/opportunities' },
+    { label: 'Readiness checklist', href: '/startup/readiness' },
+    { label: 'Find a mentor', href: '/startup/mentors' },
+  ],
+  'early-revenue': [
+    { label: 'Analytics & metrics', href: '/startup/analytics' },
+    { label: 'Hiring workspace', href: '/startup/hiring' },
+    { label: 'Investor hub', href: '/startup/investors' },
+    { label: 'Data room', href: '/startup/data-room' },
+  ],
+  growth: [
+    { label: 'Analytics & metrics', href: '/startup/analytics' },
+    { label: 'Hiring workspace', href: '/startup/hiring' },
+    { label: 'Funding rounds', href: '/startup/rounds' },
+    { label: 'Data room', href: '/startup/data-room' },
+  ],
+  mature: [
+    { label: 'Investor hub', href: '/startup/investors' },
+    { label: 'Funding rounds', href: '/startup/rounds' },
+    { label: 'Data room', href: '/startup/data-room' },
+    { label: 'Team management', href: '/startup/team' },
+  ],
+};
 
 const paths = [
   '/startup/stage/idea',
@@ -175,8 +185,9 @@ function StagePageInner({ stage }: { stage: string }) {
   const [loadStatus, setLoadStatus] = useState('loading');
   const [tool, setTool] = useState<any>(null);
   const [request, setRequest] = useState(false);
+  const [targetStageId, setTargetStageId] = useState('');
   const [savingStage, setSavingStage] = useState(false);
-  const [note, setNote] = useState('');
+  const [stageReason, setStageReason] = useState('');
 
   const [summary, setSummary] = useState<any>(null);
   const [criteria, setCriteria] = useState<any[]>([]);
@@ -185,12 +196,22 @@ function StagePageInner({ stage }: { stage: string }) {
   const [historyPhase, setHistoryPhase] = useState('loading');
   const [tools, setTools] = useState<any[]>([]);
   const [toolsPhase, setToolsPhase] = useState('loading');
+  const [mentorInfo, setMentorInfo] = useState<any>(null);
+  const [mentorLoaded, setMentorLoaded] = useState(false);
+
+  const criteriaReqRef = useRef(0);
+  const toolsReqRef = useRef(0);
 
   const [toolStatus, setToolStatus] = useState('not_started');
   const [toolProgress, setToolProgress] = useState(0);
   const [toolNotes, setToolNotes] = useState('');
   const [savingTool, setSavingTool] = useState(false);
   const [toolError, setToolError] = useState('');
+
+  const [evidenceCriterion, setEvidenceCriterion] = useState<any>(null);
+  const [evidenceDraft, setEvidenceDraft] = useState('');
+  const [evidenceError, setEvidenceError] = useState('');
+  const [busyCriterionId, setBusyCriterionId] = useState<string | null>(null);
 
   const notify = (title: string, variant: 'default' | 'warn' = 'default') => toast({ title, variant });
 
@@ -214,24 +235,44 @@ function StagePageInner({ stage }: { stage: string }) {
   };
 
   const loadCriteria = async (orgId: string, apiStage: any) => {
+    const reqId = ++criteriaReqRef.current;
     setCriteriaPhase('loading');
     try {
       const board = await api.stage.criteria(orgId, apiStage);
+      if (reqId !== criteriaReqRef.current) return;
       setCriteria(board.items);
       setCriteriaPhase('ready');
     } catch {
+      if (reqId !== criteriaReqRef.current) return;
       setCriteriaPhase('error');
     }
   };
 
   const loadTools = async (orgId: string, apiStage: any) => {
+    const reqId = ++toolsReqRef.current;
     setToolsPhase('loading');
     try {
       const board = await api.stage.tools(orgId, apiStage);
+      if (reqId !== toolsReqRef.current) return;
       setTools(board.items);
       setToolsPhase('ready');
     } catch {
+      if (reqId !== toolsReqRef.current) return;
       setToolsPhase('error');
+    }
+  };
+
+  const loadMentor = async () => {
+    try {
+      const page = await api.mentorships.list({ side: 'startup', limit: 20 });
+      const items = page.items || [];
+      const active = items.find((m: any) => m.status === 'active') || null;
+      const paused = items.find((m: any) => m.status === 'paused') || null;
+      setMentorInfo(active || paused || null);
+    } catch {
+      setMentorInfo(null);
+    } finally {
+      setMentorLoaded(true);
     }
   };
 
@@ -250,6 +291,7 @@ function StagePageInner({ stage }: { stage: string }) {
       setLoadStatus('ready');
       loadSummary(startup.id);
       loadHistory(startup.id);
+      loadMentor();
     } catch (err: any) {
       setLoadStatus('error');
       notify(err instanceof ApiError ? err.message : 'Could not load your stage.', 'warn');
@@ -281,21 +323,37 @@ function StagePageInner({ stage }: { stage: string }) {
   const doneCount = criteria.filter((c) => c.status === 'signed_off').length;
   const totalCriteria = criteria.length;
   const progressPct = totalCriteria ? Math.round((100 * doneCount) / totalCriteria) : 0;
-  const locked = (i: number) => storedIdx >= 0 && i > storedIdx;
+  const upcoming = (i: number) => storedIdx >= 0 && i > storedIdx;
   const completed = (i: number) => storedIdx >= 0 && i < storedIdx;
+  const storedStageObj = storedIdx >= 0 ? stages[storedIdx] : null;
+  const isViewingOtherStage = !isOverview && storedIdx >= 0 && stage !== storedUrlId;
+
+  const openStageModal = (preferredId?: string) => {
+    const fallback = preferredId || nextStage?.id || stages.find((s) => s.id !== storedUrlId)?.id || '';
+    setTargetStageId(fallback);
+    setStageReason('');
+    setRequest(true);
+  };
+
+  const targetStageObj = stages.find((s) => s.id === targetStageId) || null;
+  const targetIdx = stages.findIndex((s) => s.id === targetStageId);
+  const isMovingForward = storedIdx >= 0 && targetIdx > storedIdx;
 
   const confirmStageChange = async () => {
-    if (!nextStage || !org || savingStage) return;
+    if (!targetStageObj || !org || savingStage) return;
     setSavingStage(true);
     try {
-      const apiStage = nextStage.id === 'early-revenue' ? 'early_revenue' : nextStage.id;
-      const next = await api.stage.change(org.id, { stage: apiStage as any, note: note || null });
+      const apiStage = targetStageObj.id === 'early-revenue' ? 'early_revenue' : targetStageObj.id;
+      const next = await api.stage.change(org.id, {
+        stage: apiStage as any,
+        note: stageReason.trim() === '' ? null : stageReason.trim(),
+      });
       setSummary(next);
       setProfile(await api.startupProfile.get(org.id));
       setRequest(false);
-      setNote('');
+      setStageReason('');
       loadHistory(org.id);
-      notify(`Stage updated to ${nextStage.title}.`);
+      notify(`Stage updated to ${targetStageObj.title}.`);
     } catch (err: any) {
       notify(err instanceof ApiError ? err.message : 'Could not update the stage.', 'warn');
     } finally {
@@ -309,7 +367,28 @@ function StagePageInner({ stage }: { stage: string }) {
     setToolProgress(t.progress);
     setToolNotes(t.notes || '');
     setToolError('');
-    setNote(t.notes || '');
+  };
+
+  const handleToolStatusChange = (nextStatus: string) => {
+    setToolStatus(nextStatus);
+    if (nextStatus === 'not_started') {
+      setToolProgress(0);
+    } else if (nextStatus === 'done') {
+      setToolProgress(100);
+    } else if (toolProgress === 0 || toolProgress === 100) {
+      setToolProgress(25);
+    }
+  };
+
+  const handleToolProgressChange = (nextProgress: number) => {
+    setToolProgress(nextProgress);
+    if (nextProgress === 0) {
+      setToolStatus('not_started');
+    } else if (nextProgress === 100) {
+      setToolStatus('done');
+    } else {
+      setToolStatus('in_progress');
+    }
   };
 
   const saveTool = async () => {
@@ -329,6 +408,63 @@ function StagePageInner({ stage }: { stage: string }) {
       setToolError(err instanceof ApiError ? err.message : 'Could not save this tool.');
     } finally {
       setSavingTool(false);
+    }
+  };
+
+  const openCriterionEvidence = (c: any) => {
+    setEvidenceCriterion(c);
+    setEvidenceDraft(c.evidence || '');
+    setEvidenceError('');
+  };
+
+  const saveCriterionEvidence = async () => {
+    if (!org || !evidenceCriterion || busyCriterionId) return;
+    if (!evidenceDraft.trim()) {
+      setEvidenceError('Add evidence before saving.');
+      return;
+    }
+    setBusyCriterionId(evidenceCriterion.criterion_id);
+    setEvidenceError('');
+    try {
+      const updated = await api.readiness.update(org.id, evidenceCriterion.criterion_id, {
+        evidence: evidenceDraft.trim(),
+      });
+      setCriteria((prev) => prev.map((x) => (x.criterion_id === updated.criterion_id ? updated : x)));
+      setEvidenceCriterion(null);
+      setEvidenceDraft('');
+      notify('Evidence saved.');
+    } catch (err: any) {
+      setEvidenceError(err instanceof ApiError ? err.message : 'Could not save evidence.');
+    } finally {
+      setBusyCriterionId(null);
+    }
+  };
+
+  const submitCriterion = async (c: any) => {
+    if (!org || busyCriterionId) return;
+    setBusyCriterionId(c.criterion_id);
+    try {
+      const updated = await api.readiness.submit(org.id, c.criterion_id);
+      setCriteria((prev) => prev.map((x) => (x.criterion_id === updated.criterion_id ? updated : x)));
+      notify('Submitted for review.');
+    } catch (err: any) {
+      notify(err instanceof ApiError ? err.message : 'Could not submit this criterion.', 'warn');
+    } finally {
+      setBusyCriterionId(null);
+    }
+  };
+
+  const withdrawCriterion = async (c: any) => {
+    if (!org || busyCriterionId) return;
+    setBusyCriterionId(c.criterion_id);
+    try {
+      const updated = await api.readiness.withdraw(org.id, c.criterion_id);
+      setCriteria((prev) => prev.map((x) => (x.criterion_id === updated.criterion_id ? updated : x)));
+      notify('Submission withdrawn.');
+    } catch (err: any) {
+      notify(err instanceof ApiError ? err.message : 'Could not withdraw this submission.', 'warn');
+    } finally {
+      setBusyCriterionId(null);
     }
   };
 
@@ -378,26 +514,37 @@ function StagePageInner({ stage }: { stage: string }) {
             subtitle={isOverview ? 'Where you are and what it takes to move up.' : `${current.focus}.`}
             actions={
               isOverview ? (
-                nextStage ? (
-                  <Button
-                    variant="dark"
-                    disabled={!canEdit}
-                    loading={savingStage}
-                    title={!canEdit ? 'Viewers can’t change the stage.' : undefined}
-                    onClick={() => setRequest(true)}
-                  >
-                    Move to {nextStage.title}
-                  </Button>
-                ) : (
-                  <Badge variant="soft">Final stage · Keep reports current</Badge>
-                )
+                <Button
+                  variant="dark"
+                  disabled={!canEdit}
+                  loading={savingStage}
+                  title={!canEdit ? 'Viewers can’t change the stage.' : undefined}
+                  onClick={() => openStageModal(nextStage?.id)}
+                >
+                  {nextStage ? `Move to ${nextStage.title}` : 'Change stage'}
+                </Button>
               ) : (
-                <Link href="/startup/stage" className="fm-btn fm-btn--ghost">
-                  Stage overview
-                </Link>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {isViewingOtherStage && canEdit && (
+                    <Button variant="dark" onClick={() => openStageModal(current.id)}>
+                      Set as current stage
+                    </Button>
+                  )}
+                  <Link href="/startup/stage" className="fm-btn fm-btn--ghost">
+                    Stage overview
+                  </Link>
+                </div>
               )
             }
           />
+
+          {isViewingOtherStage && storedStageObj && (
+            <div style={{ marginBottom: 16 }}>
+              <Banner>
+                Viewing <strong>{current.title}</strong> ({upcoming(idx) ? 'upcoming stage' : 'earlier stage'}). Your startup is currently in <strong>{storedStageObj.title}</strong>. Changes to tools here are saved under {current.title}.
+              </Banner>
+            </div>
+          )}
 
           {/* Hero Row (2:1) */}
           <div className="fm-row">
@@ -444,6 +591,9 @@ function StagePageInner({ stage }: { stage: string }) {
                   <div style={{ fontWeight: 600, color: 'var(--fm-ink)' }}>
                     {summary?.readiness_pct == null ? 'Not assessed yet' : 'Readiness items signed off'}
                   </div>
+                  <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--fm-muted)' }}>
+                    Overall investor &amp; platform readiness (separate from stage exit criteria).
+                  </p>
                   <Link href="/startup/readiness" className="fm-link" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 8 }}>
                     View breakdown
                     <Icon name="next" size={14} />
@@ -523,28 +673,83 @@ function StagePageInner({ stage }: { stage: string }) {
                   <>
                     <ProgressBar value={progressPct} label="Stage exit criteria progress" />
                     <div style={{ marginTop: 14 }}>
-                      {criteria.map((c) => (
-                        <div key={c.id} className={`fm-check ${c.status === 'signed_off' ? 'fm-check--done' : ''}`.trim()}>
-                          <span className="fm-check__box" aria-hidden="true">
-                            {c.status === 'signed_off' && <Icon name="done" size={13} />}
-                          </span>
-                          <div style={{ flex: '1 1 200px', minWidth: 0 }}>
-                            <div style={{ fontWeight: 500 }}>{c.title}</div>
-                            {c.description && (
-                              <div style={{ fontSize: 12, color: 'var(--fm-muted)', marginTop: 2 }}>{c.description}</div>
-                            )}
+                      {criteria.map((c) => {
+                        const isBusy = busyCriterionId === c.criterion_id;
+                        return (
+                          <div key={c.id || c.criterion_id} className={`fm-check ${c.status === 'signed_off' ? 'fm-check--done' : ''}`.trim()} style={{ alignItems: 'flex-start' }}>
+                            <span className="fm-check__box" aria-hidden="true" style={{ marginTop: 2 }}>
+                              {c.status === 'signed_off' && <Icon name="done" size={13} />}
+                            </span>
+                            <div style={{ flex: '1 1 200px', minWidth: 0 }}>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                <div style={{ fontWeight: 500 }}>{c.title}</div>
+                                <Badge variant={criterionBadgeVariant(c.status)}>
+                                  {CRITERION_LABEL[c.status] || c.status}
+                                </Badge>
+                              </div>
+                              {c.description && (
+                                <div style={{ fontSize: 12, color: 'var(--fm-muted)', marginTop: 2 }}>{c.description}</div>
+                              )}
+                              {c.evidence && (
+                                <div style={{ fontSize: 12, marginTop: 6, color: 'var(--fm-ink)' }}>
+                                  <strong>Evidence:</strong> {c.evidence}
+                                </div>
+                              )}
+                              {c.status === 'rejected' && c.notes && (
+                                <div style={{ fontSize: 12, marginTop: 6, color: 'var(--fm-amber-ink)' }}>
+                                  Changes requested: {c.notes}
+                                </div>
+                              )}
+                              {c.status === 'signed_off' && (
+                                <div style={{ fontSize: 12, marginTop: 6, fontWeight: 600, color: 'var(--fm-green)' }}>
+                                  Approved{c.signed_off_by_name ? ` by ${c.signed_off_by_name}` : ''}
+                                  {c.signed_off_at
+                                    ? ` · ${new Date(c.signed_off_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`
+                                    : ''}
+                                </div>
+                              )}
+                              {canEdit && (c.status === 'not_started' || c.status === 'in_progress' || c.status === 'rejected') && (
+                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+                                  <Button
+                                    variant="ghost"
+                                    disabled={isBusy}
+                                    onClick={() => openCriterionEvidence(c)}
+                                    style={{ minHeight: 34, padding: '0 12px', fontSize: 12 }}
+                                  >
+                                    {c.evidence ? 'Edit evidence' : 'Add evidence'}
+                                  </Button>
+                                  {(c.status === 'in_progress' || c.status === 'rejected') && (
+                                    <Button
+                                      variant="primary"
+                                      loading={isBusy}
+                                      onClick={() => submitCriterion(c)}
+                                      style={{ minHeight: 34, padding: '0 12px', fontSize: 12 }}
+                                    >
+                                      Submit for review
+                                    </Button>
+                                  )}
+                                </div>
+                              )}
+                              {canEdit && c.status === 'submitted' && (
+                                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 8 }}>
+                                  <span style={{ fontSize: 12, color: 'var(--fm-amber-ink)', fontWeight: 600 }}>
+                                    Waiting for mentor or platform review.
+                                  </span>
+                                  <Button variant="sm" loading={isBusy} onClick={() => withdrawCriterion(c)}>
+                                    Withdraw
+                                  </Button>
+                                </div>
+                              )}
+                            </div>
                           </div>
-                          <Badge variant={criterionBadgeVariant(c.status)}>
-                            {CRITERION_LABEL[c.status] || c.status}
-                          </Badge>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </>
                 )}
 
                 <p style={{ margin: '14px 0 0', fontSize: 12, color: 'var(--fm-muted)' }}>
-                  Mentor sign-off on exit criteria is tracked in the readiness workspace.
+                  Stage exit criteria are tracked separately from your readiness score. Active mentors and platform admins can review submitted criteria.
                 </p>
               </Card>
 
@@ -581,8 +786,9 @@ function StagePageInner({ stage }: { stage: string }) {
                   />
                 ) : (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 12 }}>
-                    {(isOverview ? tools.slice(0, 4) : tools).map((t) => {
+                    {tools.map((t) => {
                       const iconName = TOOL_ICON_NAME[t.tool_key] || 'tasks';
+                      const workspaceLink = TOOL_WORKSPACE_LINK[t.tool_key];
                       return (
                         <Card key={t.tool_key} style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
                           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
@@ -591,21 +797,26 @@ function StagePageInner({ stage }: { stage: string }) {
                             </span>
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ fontWeight: 600, fontSize: 14 }}>{t.name}</div>
-                              {!isOverview && (
-                                <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--fm-muted)' }}>
-                                  {t.description}
-                                </p>
-                              )}
+                              <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--fm-muted)' }}>
+                                {t.description}
+                              </p>
                             </div>
                           </div>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 'auto' }}>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 'auto' }}>
                             <Badge variant={t.status === 'done' ? 'soft' : 'neutral'}>
                               {TOOL_STATUS_LABEL[t.status] || t.status}
                               {t.progress > 0 ? ` · ${t.progress}%` : ''}
                             </Badge>
-                            <Button variant="sm" onClick={() => openTool(t)}>
-                              Open tool
-                            </Button>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                              {workspaceLink && (
+                                <Link href={workspaceLink.href} className="fm-btn fm-btn--ghost fm-btn--sm">
+                                  {workspaceLink.label}
+                                </Link>
+                              )}
+                              <Button variant="sm" onClick={() => openTool(t)}>
+                                Track progress
+                              </Button>
+                            </div>
                           </div>
                         </Card>
                       );
@@ -632,7 +843,6 @@ function StagePageInner({ stage }: { stage: string }) {
                         borderRadius: 16,
                         border: i === storedIdx ? '1px solid var(--fm-green)' : '1px solid var(--fm-border)',
                         background: i === storedIdx ? 'var(--fm-green-soft)' : 'var(--fm-surface)',
-                        opacity: locked(i) ? 0.72 : 1,
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -640,7 +850,7 @@ function StagePageInner({ stage }: { stage: string }) {
                           {i + 1}. {s.title}
                         </span>
                         <Badge variant={completed(i) ? 'soft' : i === storedIdx ? 'warn' : 'neutral'}>
-                          {completed(i) ? 'Completed' : i === storedIdx ? 'Current' : 'Preview'}
+                          {completed(i) ? 'Earlier' : i === storedIdx ? 'Current' : 'Upcoming'}
                         </Badge>
                       </div>
                       <div style={{ fontSize: 12, color: 'var(--fm-muted)' }}>{s.focus}</div>
@@ -702,48 +912,72 @@ function StagePageInner({ stage }: { stage: string }) {
             {/* Right Column */}
             <div style={{ flex: '1 1 300px', display: 'flex', flexDirection: 'column', gap: 'var(--fm-gap)' }}>
               <Card variant="soft">
-                <h2 className="fm-display" style={{ margin: '0 0 8px', fontSize: 16, fontWeight: 700 }}>
-                  Your mentor
-                </h2>
-                <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--fm-muted)' }}>
-                  Find a mentor from the mentors workspace to review your exit criteria.
-                </p>
-                <Link href="/startup/mentors" className="fm-btn fm-btn--primary" style={{ width: '100%', color: '#fff' }}>
-                  <Icon name="mentor" size={16} />
-                  Find a mentor
-                </Link>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
+                  <h2 className="fm-display" style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
+                    Your mentor
+                  </h2>
+                  {mentorLoaded && mentorInfo && (
+                    <Badge variant={mentorInfo.status === 'active' ? 'soft' : 'warn'}>
+                      {mentorInfo.status === 'active' ? 'Active' : 'Paused'}
+                    </Badge>
+                  )}
+                </div>
+                {mentorInfo ? (
+                  <>
+                    <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--fm-muted)' }}>
+                      {mentorInfo.status === 'active'
+                        ? `Working with ${mentorInfo.mentor_name || 'your mentor'}. Share your stage progress and notes before your next session.`
+                        : `${mentorInfo.mentor_name || 'Your mentor'} accepted your request. Sign your agreement to activate the mentorship.`}
+                    </p>
+                    <Link
+                      href={
+                        mentorInfo.status === 'active'
+                          ? `/startup/mentors/${mentorInfo.id}`
+                          : `/startup/mentors/${mentorInfo.id}/billing`
+                      }
+                      className="fm-btn fm-btn--primary"
+                      style={{ width: '100%', color: '#fff' }}
+                    >
+                      <Icon name="mentor" size={16} />
+                      {mentorInfo.status === 'active' ? 'Open mentorship' : 'Review agreement'}
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--fm-muted)' }}>
+                      Find a mentor from the mentors workspace to get feedback on your stage progress.
+                    </p>
+                    <Link href="/startup/mentors" className="fm-btn fm-btn--primary" style={{ width: '100%', color: '#fff' }}>
+                      <Icon name="mentor" size={16} />
+                      Find a mentor
+                    </Link>
+                  </>
+                )}
               </Card>
 
               <Card>
                 <h2 className="fm-display" style={{ margin: '0 0 12px', fontSize: 16, fontWeight: 700 }}>
-                  Resources
+                  Related workspaces
                 </h2>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {current.resources.slice(0, 5).map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => notify(`${r} opened.`)}
+                  {(STAGE_RESOURCES[current.id] || []).map((r) => (
+                    <Link
+                      key={r.label}
+                      href={r.href}
                       className="fm-btn fm-btn--ghost"
                       style={{ justifyContent: 'space-between', width: '100%', padding: '0 14px', fontSize: 13 }}
                     >
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                         <Icon name="documents" size={15} />
-                        {r}
+                        {r.label}
                       </span>
-                      <Icon name="openElsewhere" size={14} />
-                    </button>
+                      <Icon name="next" size={14} />
+                    </Link>
                   ))}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => notify('Stage resources opened.')}
-                  className="fm-link"
-                  style={{ background: 'none', border: 0, padding: 0, marginTop: 12, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}
-                >
-                  Explore programmes
-                  <Icon name="next" size={14} />
-                </button>
+                <p style={{ margin: '12px 0 0', fontSize: 12, color: 'var(--fm-muted)' }}>
+                  Playbooks and downloadable templates for each stage are coming soon.
+                </p>
               </Card>
             </div>
           </div>
@@ -758,6 +992,11 @@ function StagePageInner({ stage }: { stage: string }) {
             description={tool ? `${current.title} toolkit · ${TOOL_STATUS_LABEL[tool.status] || tool.status}` : undefined}
             footer={
               <>
+                {tool && TOOL_WORKSPACE_LINK[tool.tool_key] && (
+                  <Link href={TOOL_WORKSPACE_LINK[tool.tool_key].href} className="fm-btn fm-btn--ghost">
+                    {TOOL_WORKSPACE_LINK[tool.tool_key].label}
+                  </Link>
+                )}
                 <Button variant="ghost" onClick={() => setTool(null)}>Close</Button>
                 {canEdit && (
                   <Button variant="dark" onClick={saveTool} loading={savingTool}>
@@ -783,7 +1022,7 @@ function StagePageInner({ stage }: { stage: string }) {
                   Status
                   <select
                     value={toolStatus}
-                    onChange={(e) => setToolStatus(e.target.value)}
+                    onChange={(e) => handleToolStatusChange(e.target.value)}
                     disabled={!canEdit || savingTool}
                     style={{ height: 44, borderRadius: 12, border: '1px solid var(--fm-border)', padding: '0 12px', fontWeight: 400 }}
                   >
@@ -801,8 +1040,8 @@ function StagePageInner({ stage }: { stage: string }) {
                     max="100"
                     step="5"
                     value={toolProgress}
-                    onChange={(e) => setToolProgress(Number(e.target.value))}
-                    disabled={!canEdit || savingTool || toolStatus !== 'in_progress'}
+                    onChange={(e) => handleToolProgressChange(Number(e.target.value))}
+                    disabled={!canEdit || savingTool}
                   />
                   <small style={{ color: 'var(--fm-muted)', fontWeight: 400 }}>
                     {toolStatus === 'done'
@@ -832,35 +1071,105 @@ function StagePageInner({ stage }: { stage: string }) {
             )}
           </Modal>
 
-          {/* Move to Next Stage Modal */}
+          {/* Exit Criterion Evidence Modal */}
           <Modal
-            open={Boolean(request && nextStage)}
-            onOpenChange={setRequest}
-            title={nextStage ? `Move to ${nextStage.title}` : 'Move stage'}
-            description="Your startup’s stage updates immediately. Mentor review of exit criteria is tracked separately in the readiness workspace."
+            open={Boolean(evidenceCriterion)}
+            onOpenChange={(open) => {
+              if (!open) setEvidenceCriterion(null);
+            }}
+            title={evidenceCriterion?.title || 'Add evidence'}
+            description="Describe the evidence for this exit criterion so your mentor or a platform admin can review it."
             footer={
               <>
-                <Button variant="ghost" onClick={() => setRequest(false)}>Cancel</Button>
-                <Button variant="dark" onClick={confirmStageChange} loading={savingStage}>
-                  {savingStage ? 'Updating…' : `Move to ${nextStage?.title ?? ''}`}
+                <Button variant="ghost" onClick={() => setEvidenceCriterion(null)}>Cancel</Button>
+                <Button
+                  variant="dark"
+                  onClick={saveCriterionEvidence}
+                  loading={Boolean(evidenceCriterion && busyCriterionId === evidenceCriterion.criterion_id)}
+                >
+                  Save evidence
                 </Button>
               </>
             }
           >
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-              Reason (optional)
+              Evidence
               <textarea
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                rows={3}
-                maxLength={500}
-                placeholder="What changed that makes this stage the right one?"
+                value={evidenceDraft}
+                onChange={(e) => setEvidenceDraft(e.target.value)}
+                rows={4}
+                maxLength={2000}
+                placeholder="Share links, summary metrics, interview findings, or where the proof lives…"
                 style={{ borderRadius: 12, border: '1px solid var(--fm-border)', padding: 12, fontWeight: 400 }}
               />
-              <small style={{ color: 'var(--fm-muted)', fontWeight: 400 }}>
-                Saved with the stage history · {note.length} of 500 characters
-              </small>
+              {evidenceError && (
+                <span style={{ color: 'var(--fm-amber-ink)', fontSize: 12, fontWeight: 500 }}>
+                  {evidenceError}
+                </span>
+              )}
             </label>
+          </Modal>
+
+          {/* Move / Change Stage Modal */}
+          <Modal
+            open={request}
+            onOpenChange={setRequest}
+            title={targetStageObj ? `Change stage to ${targetStageObj.title}` : 'Change stage'}
+            description="Your startup’s stage updates immediately and is recorded in stage history. Existing readiness sign-offs are never deleted."
+            footer={
+              <>
+                <Button variant="ghost" onClick={() => setRequest(false)}>Cancel</Button>
+                <Button
+                  variant="dark"
+                  onClick={confirmStageChange}
+                  loading={savingStage}
+                  disabled={!targetStageObj || targetStageObj.id === storedUrlId}
+                >
+                  {savingStage ? 'Updating…' : targetStageObj ? `Move to ${targetStageObj.title}` : 'Update stage'}
+                </Button>
+              </>
+            }
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
+                Target stage
+                <select
+                  value={targetStageId}
+                  onChange={(e) => setTargetStageId(e.target.value)}
+                  disabled={savingStage}
+                  style={{ height: 44, borderRadius: 12, border: '1px solid var(--fm-border)', padding: '0 12px', fontWeight: 400 }}
+                >
+                  {stages
+                    .filter((s) => s.id !== storedUrlId)
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.title} — {s.focus}
+                      </option>
+                    ))}
+                </select>
+              </label>
+
+              {isMovingForward && totalCriteria > 0 && doneCount < totalCriteria && (
+                <Banner>
+                  {doneCount} of {totalCriteria} exit criteria are approved for your current stage. You can still move forward — your previous sign-offs stay saved.
+                </Banner>
+              )}
+
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
+                Reason (optional)
+                <textarea
+                  value={stageReason}
+                  onChange={(e) => setStageReason(e.target.value)}
+                  rows={3}
+                  maxLength={500}
+                  placeholder="What changed that makes this stage the right one?"
+                  style={{ borderRadius: 12, border: '1px solid var(--fm-border)', padding: 12, fontWeight: 400 }}
+                />
+                <small style={{ color: 'var(--fm-muted)', fontWeight: 400 }}>
+                  Saved with the stage history · {stageReason.length} of 500 characters
+                </small>
+              </label>
+            </div>
           </Modal>
         </>
       )}

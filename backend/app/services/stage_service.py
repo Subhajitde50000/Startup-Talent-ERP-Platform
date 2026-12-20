@@ -34,21 +34,24 @@ Deferred on purpose (see the 5i/5j plan):
 - ``stage_tool_progress.data`` is never written in this step (D9).
 """
 
+import logging
 import uuid
 from datetime import UTC, datetime
 from typing import Any
 
+from fastapi import BackgroundTasks
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.exceptions import not_found, rate_limited
+from app.models.mentorship import Mentorship, MentorshipStatus
 from app.models.organization import OrgRole
 from app.models.readiness import ReadinessCriterion, ReadinessStatus, StartupReadiness
 from app.models.stage import StageToolProgress, StartupStageHistory, ToolStatus
 from app.models.startup import StartupProfile, StartupStage
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.schemas.readiness import ReadinessRead
 from app.schemas.stage import (
     StageChange,
@@ -61,7 +64,11 @@ from app.schemas.stage import (
     StageToolUpdate,
 )
 from app.services import organization_service, readiness_service
+from app.services.notification_service import notify
 from app.services.rate_limiter import rate_limiter
+from app.workers.notification_worker import flush_email_outbox
+
+logger = logging.getLogger(__name__)
 
 # Viewer role is deliberately excluded from writes (5f/5a convention).
 _WRITE_ROLES = frozenset({OrgRole.owner, OrgRole.admin, OrgRole.member})
@@ -256,7 +263,11 @@ def _history_read(row: StartupStageHistory) -> StageHistoryRead:
 
 
 async def change_stage(
-    db: AsyncSession, user: User, org_id: uuid.UUID, payload: StageChange
+    db: AsyncSession,
+    user: User,
+    org_id: uuid.UUID,
+    payload: StageChange,
+    background_tasks: BackgroundTasks | None = None,
 ) -> StageSummary:
     """Write the stage and its history row in ONE transaction (5i item 4).
 
@@ -271,6 +282,7 @@ async def change_stage(
 
     profile = await _profile_or_create(db, org.id)
     current = StartupStage(str(profile.stage))
+    queued_notification = False
 
     if current != payload.stage:
         profile.stage = payload.stage
@@ -286,7 +298,67 @@ async def change_stage(
                 note=payload.note,
             )
         )
+        ctx = {
+            "org_name": org.name,
+            "from_stage": str(current.value).replace("_", " ").title(),
+            "to_stage": str(payload.stage.value).replace("_", " ").title(),
+        }
+        try:
+            await notify(
+                db,
+                "stage_changed",
+                org_id=org.id,
+                org_roles=[OrgRole.owner, OrgRole.admin],
+                exclude_user_ids=[user.id],
+                role=UserRole.startup,
+                context=ctx,
+                action_url="/startup/stage",
+                entity_type="stage",
+                entity_id=str(org.id),
+            )
+            queued_notification = True
+        except Exception:
+            logger.exception("Failed to notify startup team for stage change org=%s", org.id)
+
+        active_mentorships = list(
+            (
+                await db.execute(
+                    select(Mentorship).where(
+                        Mentorship.startup_org_id == org.id,
+                        Mentorship.status == MentorshipStatus.active,
+                        Mentorship.deleted_at.is_(None),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for m in active_mentorships:
+            if m.mentor_id == user.id:
+                continue
+            try:
+                await notify(
+                    db,
+                    "stage_changed",
+                    user_ids=[m.mentor_id],
+                    org_id=None,
+                    role=UserRole.mentor,
+                    context=ctx,
+                    action_url=f"/mentor/startups/{m.id}/readiness",
+                    entity_type="stage",
+                    entity_id=str(org.id),
+                )
+                queued_notification = True
+            except Exception:
+                logger.exception(
+                    "Failed to notify mentor=%s for stage change mentorship=%s",
+                    m.mentor_id,
+                    m.id,
+                )
+
     await db.commit()
+    if queued_notification and background_tasks is not None:
+        background_tasks.add_task(flush_email_outbox)
     await db.refresh(profile)
     return await get_summary(db, org.id)
 

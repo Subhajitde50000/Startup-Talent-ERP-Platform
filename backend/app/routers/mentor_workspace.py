@@ -32,8 +32,15 @@ async def workspace(mentorship_id: uuid.UUID, db: DB, user: CurrentUser) -> Work
 
 
 @router.get("/mentorships/{mentorship_id}/readiness", response_model=ScopedReadinessBoard)
-async def readiness(mentorship_id: uuid.UUID, db: DB, user: CurrentUser) -> ScopedReadinessBoard:
-    return await mentor_workspace_service.readiness(db, user, mentorship_id)
+async def readiness(
+    mentorship_id: uuid.UUID,
+    db: DB,
+    user: CurrentUser,
+    exit_criteria: Annotated[bool, Query()] = False,
+) -> ScopedReadinessBoard:
+    return await mentor_workspace_service.readiness(
+        db, user, mentorship_id, exit_criteria=exit_criteria
+    )
 
 
 @router.get("/mentor/impact", response_model=ImpactRead)

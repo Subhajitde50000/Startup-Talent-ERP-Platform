@@ -8,8 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import conflict
 from app.models.deliverable import DeliverableStatus, MentorDeliverable
 from app.models.mentorship import Mentorship, MentorshipStatus
-from app.models.readiness import ReadinessStatus, StartupReadiness
+from app.models.readiness import ReadinessCriterion, ReadinessStatus, StartupReadiness
 from app.models.session import MentoringSession, SessionStatus
+from app.models.startup import StartupProfile, StartupStage
 from app.models.user import User
 from app.schemas.mentor_workspace import (
     ImpactRead,
@@ -62,7 +63,13 @@ async def workspace(db: AsyncSession, user: User, mentorship_id: uuid.UUID) -> W
     )
 
 
-async def readiness(db: AsyncSession, user: User, mentorship_id: uuid.UUID) -> ScopedReadinessBoard:
+async def readiness(
+    db: AsyncSession,
+    user: User,
+    mentorship_id: uuid.UUID,
+    *,
+    exit_criteria: bool = False,
+) -> ScopedReadinessBoard:
     m = await mentorship_service.get_row(db, mentorship_id)
     await mentorship_service.require_can_read(db, m, user)
     if m.mentor_id == user.id and m.status != MentorshipStatus.active:
@@ -71,7 +78,30 @@ async def readiness(db: AsyncSession, user: User, mentorship_id: uuid.UUID) -> S
             code="INVALID_STATE",
         )
     # Unlike the startup board, this scoped GET must not create startup rows.
-    criteria = await readiness_service._active_criteria(db)
+    if exit_criteria:
+        profile_stage = (
+            await db.execute(
+                select(StartupProfile.stage).where(StartupProfile.org_id == m.startup_org_id)
+            )
+        ).scalar_one_or_none()
+        stage = StartupStage(str(profile_stage)) if profile_stage else StartupStage.idea
+        criteria = list(
+            (
+                await db.execute(
+                    select(ReadinessCriterion)
+                    .where(
+                        ReadinessCriterion.is_active.is_(True),
+                        ReadinessCriterion.is_exit_criterion.is_(True),
+                        ReadinessCriterion.stage == stage,
+                    )
+                    .order_by(ReadinessCriterion.display_order, ReadinessCriterion.code)
+                )
+            )
+            .scalars()
+            .all()
+        )
+    else:
+        criteria = await readiness_service._active_criteria(db)
     states = list(
         (
             await db.execute(

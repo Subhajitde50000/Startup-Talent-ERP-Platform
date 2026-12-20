@@ -26,9 +26,11 @@ in the same transaction as every transition, so the cached number can
 never drift from the rows.
 """
 
+import logging
 import uuid
 from datetime import UTC, datetime
 
+from fastapi import BackgroundTasks
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,7 +47,7 @@ from app.core.exceptions import (
 from app.models.activity import ActivityEventType
 from app.models.audit import AuditAction, AuditTargetType
 from app.models.mentorship import Mentorship, MentorshipStatus
-from app.models.organization import OrganizationMember, OrgRole
+from app.models.organization import Organization, OrganizationMember, OrgRole
 from app.models.readiness import (
     ReadinessCriterion,
     ReadinessStatus,
@@ -64,6 +66,9 @@ from app.schemas.readiness import (
 from app.services import activity_service, audit_service, organization_service
 from app.services.notification_service import notify
 from app.services.rate_limiter import rate_limiter
+from app.workers.notification_worker import flush_email_outbox
+
+logger = logging.getLogger(__name__)
 
 # Viewer role is deliberately excluded from startup-side writes.
 _WRITE_ROLES = frozenset({OrgRole.owner, OrgRole.admin, OrgRole.member})
@@ -756,7 +761,11 @@ async def update_evidence(
 
 
 async def submit(
-    db: AsyncSession, user: User, org_id: uuid.UUID, criterion_id: uuid.UUID
+    db: AsyncSession,
+    user: User,
+    org_id: uuid.UUID,
+    criterion_id: uuid.UUID,
+    background_tasks: BackgroundTasks | None = None,
 ) -> ReadinessRead:
     """Startup sends an item for review (plan D6: evidence is required)."""
     org = await organization_service.startup_org_or_404(db, org_id)
@@ -798,18 +807,59 @@ async def submit(
         .all()
     )
     if admin_ids:
-        await notify(
-            db,
-            "readiness_submitted",
-            user_ids=admin_ids,
-            org_id=None,
-            role=UserRole.admin,
-            context={"org_name": org.name},
-            action_url="/admin/dashboard",
-            entity_type="readiness",
-            entity_id=str(org_id),
+        try:
+            await notify(
+                db,
+                "readiness_submitted",
+                user_ids=admin_ids,
+                org_id=None,
+                role=UserRole.admin,
+                context={"org_name": org.name},
+                action_url="/admin/dashboard",
+                entity_type="readiness",
+                entity_id=str(org_id),
+            )
+        except Exception:
+            logger.exception("Failed to notify admins for readiness submission org=%s", org_id)
+
+    # Also notify active mentors of this startup so they can review immediately.
+    active_mentorships = list(
+        (
+            await db.execute(
+                select(Mentorship).where(
+                    Mentorship.startup_org_id == org_id,
+                    Mentorship.status == MentorshipStatus.active,
+                    Mentorship.deleted_at.is_(None),
+                )
+            )
         )
+        .scalars()
+        .all()
+    )
+    for m in active_mentorships:
+        if m.mentor_id == user.id:
+            continue
+        try:
+            await notify(
+                db,
+                "readiness_submitted",
+                user_ids=[m.mentor_id],
+                org_id=None,
+                role=UserRole.mentor,
+                context={"org_name": org.name},
+                action_url=f"/mentor/startups/{m.id}/readiness",
+                entity_type="readiness",
+                entity_id=str(state.id),
+            )
+        except Exception:
+            logger.exception(
+                "Failed to notify mentor=%s for readiness submission mentorship=%s",
+                m.mentor_id,
+                m.id,
+            )
     await db.commit()
+    if background_tasks is not None:
+        background_tasks.add_task(flush_email_outbox)
     await db.refresh(state)
     name = (
         (await _signer_names(db, [state])).get(state.signed_off_by)
@@ -820,7 +870,11 @@ async def submit(
 
 
 async def withdraw(
-    db: AsyncSession, user: User, org_id: uuid.UUID, criterion_id: uuid.UUID
+    db: AsyncSession,
+    user: User,
+    org_id: uuid.UUID,
+    criterion_id: uuid.UUID,
+    background_tasks: BackgroundTasks | None = None,
 ) -> ReadinessRead:
     """Startup takes a submitted item back before it is reviewed."""
     org = await organization_service.startup_org_or_404(db, org_id)
@@ -836,7 +890,45 @@ async def withdraw(
     )
     state.status = ReadinessStatus.in_progress
     await _recompute_score(db, org.id)
+    active_mentorships = list(
+        (
+            await db.execute(
+                select(Mentorship).where(
+                    Mentorship.startup_org_id == org_id,
+                    Mentorship.status == MentorshipStatus.active,
+                    Mentorship.deleted_at.is_(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    queued_notification = False
+    for m in active_mentorships:
+        if m.mentor_id == user.id:
+            continue
+        try:
+            await notify(
+                db,
+                "readiness_withdrawn",
+                user_ids=[m.mentor_id],
+                org_id=None,
+                role=UserRole.mentor,
+                context={"org_name": org.name},
+                action_url=f"/mentor/startups/{m.id}/readiness",
+                entity_type="readiness",
+                entity_id=str(state.id),
+            )
+            queued_notification = True
+        except Exception:
+            logger.exception(
+                "Failed to notify mentor=%s for readiness withdraw mentorship=%s",
+                m.mentor_id,
+                m.id,
+            )
     await db.commit()
+    if queued_notification and background_tasks is not None:
+        background_tasks.add_task(flush_email_outbox)
     await db.refresh(state)
     name = (
         (await _signer_names(db, [state])).get(state.signed_off_by)
@@ -847,7 +939,11 @@ async def withdraw(
 
 
 async def sign_off(
-    db: AsyncSession, ctx: AdminContext, org_id: uuid.UUID, criterion_id: uuid.UUID
+    db: AsyncSession,
+    ctx: AdminContext,
+    org_id: uuid.UUID,
+    criterion_id: uuid.UUID,
+    background_tasks: BackgroundTasks | None = None,
 ) -> ReadinessRead:
     """Platform admin signs off a submitted item (mentor sign-off is Step 8).
     Audited in ``audit_events`` (Step 15b) in the same transaction."""
@@ -885,11 +981,13 @@ async def sign_off(
         org_roles=[OrgRole.owner, OrgRole.admin],
         role=UserRole.startup,
         context={"org_name": org.name},
-        action_url="/startup/readiness",
+        action_url="/startup/stage" if criterion.is_exit_criterion else "/startup/readiness",
         entity_type="readiness",
         entity_id=str(state.id),
     )
     await db.commit()
+    if background_tasks is not None:
+        background_tasks.add_task(flush_email_outbox)
     await db.refresh(state)
     name = (
         (await _signer_names(db, [state])).get(state.signed_off_by)
@@ -905,6 +1003,7 @@ async def reject(
     org_id: uuid.UUID,
     criterion_id: uuid.UUID,
     payload: ReadinessReject,
+    background_tasks: BackgroundTasks | None = None,
 ) -> ReadinessRead:
     """Platform admin sends a submitted item back with a reason. Audited in
     ``audit_events`` (Step 15b) in the same transaction."""
@@ -943,11 +1042,13 @@ async def reject(
         org_roles=[OrgRole.owner, OrgRole.admin],
         role=UserRole.startup,
         context={"org_name": org.name},
-        action_url="/startup/readiness",
+        action_url="/startup/stage" if criterion.is_exit_criterion else "/startup/readiness",
         entity_type="readiness",
         entity_id=str(state.id),
     )
     await db.commit()
+    if background_tasks is not None:
+        background_tasks.add_task(flush_email_outbox)
     await db.refresh(state)
     name = (
         (await _signer_names(db, [state])).get(state.signed_off_by)
@@ -1041,7 +1142,11 @@ async def _require_signing_mentor(
 
 
 async def mentor_sign_off(
-    db: AsyncSession, user: User, mentorship_id: uuid.UUID, criterion_id: uuid.UUID
+    db: AsyncSession,
+    user: User,
+    mentorship_id: uuid.UUID,
+    criterion_id: uuid.UUID,
+    background_tasks: BackgroundTasks | None = None,
 ) -> ReadinessRead:
     """A mentor signs off a startup's submitted readiness item (Step 8f).
 
@@ -1073,7 +1178,31 @@ async def mentor_sign_off(
         entity_type="readiness",
         entity_id=state.id,
     )
+    org_name = (
+        await db.execute(
+            select(Organization.name).where(Organization.id == mentorship.startup_org_id)
+        )
+    ).scalar_one_or_none() or "Your startup"
+    action_url = "/startup/stage" if criterion.is_exit_criterion else "/startup/readiness"
+    try:
+        await notify(
+            db,
+            "readiness_signed_off",
+            org_id=mentorship.startup_org_id,
+            org_roles=[OrgRole.owner, OrgRole.admin],
+            role=UserRole.startup,
+            context={"org_name": org_name},
+            action_url=action_url,
+            entity_type="readiness",
+            entity_id=str(state.id),
+        )
+    except Exception:
+        logger.exception(
+            "Failed to notify startup for mentor sign-off mentorship=%s", mentorship.id
+        )
     await db.commit()
+    if background_tasks is not None:
+        background_tasks.add_task(flush_email_outbox)
     await db.refresh(state)
     name = (
         (await _signer_names(db, [state])).get(state.signed_off_by)
@@ -1084,7 +1213,11 @@ async def mentor_sign_off(
 
 
 async def mentor_revoke_sign_off(
-    db: AsyncSession, user: User, mentorship_id: uuid.UUID, criterion_id: uuid.UUID
+    db: AsyncSession,
+    user: User,
+    mentorship_id: uuid.UUID,
+    criterion_id: uuid.UUID,
+    background_tasks: BackgroundTasks | None = None,
 ) -> ReadinessRead:
     """The mentor takes their own sign-off back.
 
@@ -1121,7 +1254,99 @@ async def mentor_revoke_sign_off(
         entity_type="readiness",
         entity_id=state.id,
     )
+    org_name = (
+        await db.execute(
+            select(Organization.name).where(Organization.id == mentorship.startup_org_id)
+        )
+    ).scalar_one_or_none() or "Your startup"
+    action_url = "/startup/stage" if criterion.is_exit_criterion else "/startup/readiness"
+    try:
+        await notify(
+            db,
+            "readiness_rejected",
+            org_id=mentorship.startup_org_id,
+            org_roles=[OrgRole.owner, OrgRole.admin],
+            role=UserRole.startup,
+            context={"org_name": org_name},
+            action_url=action_url,
+            entity_type="readiness",
+            entity_id=str(state.id),
+        )
+    except Exception:
+        logger.exception(
+            "Failed to notify startup for mentor revoke mentorship=%s", mentorship.id
+        )
     await db.commit()
+    if background_tasks is not None:
+        background_tasks.add_task(flush_email_outbox)
+    await db.refresh(state)
+    name = (
+        (await _signer_names(db, [state])).get(state.signed_off_by)
+        if state.signed_off_by
+        else None
+    )
+    return criterion_read(criterion, state, name)
+
+
+async def mentor_reject(
+    db: AsyncSession,
+    user: User,
+    mentorship_id: uuid.UUID,
+    criterion_id: uuid.UUID,
+    payload: ReadinessReject,
+    background_tasks: BackgroundTasks | None = None,
+) -> ReadinessRead:
+    """A mentor returns a submitted readiness or exit criterion with feedback."""
+    mentorship = await _mentor_mentorship_or_404(db, mentorship_id)
+    await _require_signing_mentor(db, mentorship, user, mentorship.startup_org_id)
+    await _enforce_action_limit(user, "mentor_reject")
+
+    criterion = await _criterion_or_404(db, criterion_id)
+    state = await state_for(db, mentorship.startup_org_id, criterion)
+    _require_transition(
+        state.status, frozenset({ReadinessStatus.submitted}), "reject"
+    )
+
+    state.status = ReadinessStatus.rejected
+    state.notes = payload.reason
+    state.signed_off_by = None
+    state.signed_off_at = None
+    state.signed_off_mentorship_id = None
+    await _recompute_score(db, mentorship.startup_org_id)
+    activity_service.record(
+        db,
+        event_type=ActivityEventType.readiness_mentor_revoked,
+        summary=f"Mentor requested changes for '{criterion.title}'.",
+        org_id=mentorship.startup_org_id,
+        actor_id=user.id,
+        entity_type="readiness",
+        entity_id=state.id,
+    )
+    org_name = (
+        await db.execute(
+            select(Organization.name).where(Organization.id == mentorship.startup_org_id)
+        )
+    ).scalar_one_or_none() or "Your startup"
+    action_url = "/startup/stage" if criterion.is_exit_criterion else "/startup/readiness"
+    try:
+        await notify(
+            db,
+            "readiness_rejected",
+            org_id=mentorship.startup_org_id,
+            org_roles=[OrgRole.owner, OrgRole.admin],
+            role=UserRole.startup,
+            context={"org_name": org_name},
+            action_url=action_url,
+            entity_type="readiness",
+            entity_id=str(state.id),
+        )
+    except Exception:
+        logger.exception(
+            "Failed to notify startup for mentor reject mentorship=%s", mentorship.id
+        )
+    await db.commit()
+    if background_tasks is not None:
+        background_tasks.add_task(flush_email_outbox)
     await db.refresh(state)
     name = (
         (await _signer_names(db, [state])).get(state.signed_off_by)
