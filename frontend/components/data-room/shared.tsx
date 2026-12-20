@@ -1,72 +1,17 @@
 'use client';
 
-import { FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import { ReactNode, useCallback, useEffect, useState } from 'react';
 import { FileText } from 'lucide-react';
 import { api, ApiError, OrganizationRead, PublicDocumentRead, RoomPage, FolderRead } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
-import { LoadingBlock, ErrorBlock as LegacyError, EmptyBlock as LegacyEmpty, FieldError, fieldErrorsFrom as legacyFieldErrors } from '@/components/async-state';
-import { AppShell, Card as WarmCard, PageHeader, ToastProvider } from '@/components/ui/index';
+import { LoadingBlock, ErrorBlock as LegacyError, EmptyBlock as LegacyEmpty, fieldErrorsFrom as legacyFieldErrors } from '@/components/async-state';
+import { AppShell } from '@/components/ui/index';
 
-export function EmptyBlock({ title, hint, children }: { title: string; hint?: string; children?: ReactNode }) { return <LegacyEmpty title={title} hint={hint}>{children}</LegacyEmpty>; }
-export function ErrorBlock({ message, onRetry }: { message: string; onRetry?: () => void }) { return <LegacyError message={message} onRetry={onRetry} />; }
-export function Card({ title, action, children }: { title: ReactNode; action?: ReactNode; children: ReactNode }) {
-  return (
-    <WarmCard variant="lg">
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
-        <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--fm-ink)' }}>{title}</div>
-        {action}
-      </div>
-      {children}
-    </WarmCard>
-  );
-}
-type ShellProps = {
-  active?: string;
-  module?: string;
-  title: string;
-  description?: string;
-  backHref?: string;
-  backLabel?: string;
-  actions?: ReactNode;
-  subNav?: ReactNode;
-  children: ReactNode;
-};
-export function RoomShell({ title, description, backHref, backLabel, actions, children }: ShellProps) {
-  return (
-    <ToastProvider>
-      <AppShell role="investor">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--fm-gap)' }}>
-          <PageHeader
-            breadcrumbs={[
-              { label: 'Investor', href: '/investor/dashboard' },
-              ...(backHref ? [{ label: backLabel?.replace(/^←\s*/, '') || 'Data rooms', href: backHref }] : [{ label: 'Data rooms' }]),
-              { label: title },
-            ]}
-            title={title}
-            subtitle={description}
-            actions={
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                {backHref && (
-                  <Link href={backHref} className="fm-btn fm-btn--ghost">
-                    {backLabel || 'Back'}
-                  </Link>
-                )}
-                {actions}
-              </div>
-            }
-          />
-          {children}
-        </div>
-      </AppShell>
-    </ToastProvider>
-  );
-}
+function EmptyBlock({ title, hint, children }: { title: string; hint?: string; children?: ReactNode }) { return <LegacyEmpty title={title} hint={hint}>{children}</LegacyEmpty>; }
+function ErrorBlock({ message, onRetry }: { message: string; onRetry?: () => void }) { return <LegacyError message={message} onRetry={onRetry} />; }
 export function fieldErrorsFrom(error: unknown): Record<string, string> { return legacyFieldErrors(error) as Record<string, string>; }
 
-export const inputClass = 'mt-1 w-full rounded-lg border border-[#E5E1D8] bg-white p-2.5 text-xs disabled:opacity-50';
-export const buttonClass = 'inline-flex min-h-9 items-center justify-center rounded-lg border border-[#E5E1D8] bg-white px-3 py-2 text-xs font-semibold hover:bg-[#FAF8F4] disabled:cursor-not-allowed disabled:opacity-50';
-export const primaryClass = buttonClass + ' !bg-ink text-white';
+const buttonClass = 'inline-flex min-h-9 items-center justify-center rounded-lg border border-[#E5E1D8] bg-white px-3 py-2 text-xs font-semibold hover:bg-[#FAF8F4] disabled:cursor-not-allowed disabled:opacity-50';
 export function date(value?: string | null) { return value ? new Date(value).toLocaleString() : '—'; }
 export function message(error: unknown) { return error instanceof Error ? error.message : 'Could not complete this action.'; }
 export function useResource<T>(loader: (signal: AbortSignal) => Promise<T>) {
@@ -95,7 +40,7 @@ export function useRoomOrganization(type: 'startup' | 'investor_firm') {
     return orgs.find((org: OrganizationRead) => org.type === type && org.status === 'active') ?? null;
   }, [type, user]));
 }
-export function ResourceState({ resource, children }: { resource: { loading: boolean; error: string; reload: () => void }; children: ReactNode }) {
+function ResourceState({ resource, children }: { resource: { loading: boolean; error: string; reload: () => void }; children: ReactNode }) {
   if (resource.loading) return <LoadingBlock label="Loading data room…" />;
   if (resource.error) return <ErrorBlock message={resource.error} onRetry={resource.reload} />;
   return <>{children}</>;
@@ -105,34 +50,6 @@ export function Pager({ page, offset, onChange }: { page: { total: number; limit
     <span>{page.total ? `${offset + 1}–${Math.min(offset + page.limit, page.total)} of ${page.total}` : '0 records'}</span>
     <div className="flex gap-2"><button className={buttonClass} disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - page.limit))}>Previous</button><button className={buttonClass} disabled={offset + page.limit >= page.total} onClick={() => onChange(offset + page.limit)}>Next</button></div>
   </nav>;
-}
-export type FormField = { name: string; label: string; type?: 'text' | 'textarea' | 'checkbox' | 'datetime-local' | 'select' | 'multi'; value?: string | string[] | boolean; required?: boolean; maxLength?: number; options?: { value: string; label: string }[] };
-export type Values = Record<string, FormDataEntryValue | FormDataEntryValue[]>;
-export function DialogForm({ title, fields = [], children, submitLabel = 'Save', onSubmit, onClose }: { title: string; fields?: FormField[]; children?: ReactNode; submitLabel?: string; onSubmit: (values: Values) => Promise<void>; onClose: () => void }) {
-  const [busy, setBusy] = useState(false), [error, setError] = useState('');
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const formRef = useRef<HTMLFormElement>(null);
-  useEffect(() => { formRef.current?.querySelector<HTMLElement>('input,select,textarea,button')?.focus(); }, []);
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (busy) return;
-    const form = new FormData(event.currentTarget), values: Values = {};
-    fields.forEach(field => { values[field.name] = field.type === 'multi' ? form.getAll(field.name) : form.get(field.name) ?? ''; });
-    setBusy(true); setError(''); setErrors({});
-    try { await onSubmit(values); onClose(); }
-    catch (error) { setError(message(error)); setErrors(fieldErrorsFrom(error)); }
-    finally { setBusy(false); }
-  }
-  return <div className="fixed inset-0 z-50 grid place-items-center overflow-auto bg-ink/50 p-4 backdrop-blur-sm"><section role="dialog" aria-modal="true" aria-label={title} className="max-h-[90vh] w-full max-w-lg overflow-auto rounded-2xl bg-white p-6 shadow-xl">
-    <h2 className="serif mb-4 text-xl font-bold">{title}</h2><form ref={formRef} onSubmit={submit}>
-      <fieldset disabled={busy} className="space-y-3">{fields.map(field => <div key={field.name}>
-        {field.type === 'multi' ? <fieldset><legend className="text-xs font-medium">{field.label}</legend>{field.options?.map(option => <label key={option.value} className="mt-2 flex items-center gap-2 text-xs"><input name={field.name} type="checkbox" value={option.value} defaultChecked={Array.isArray(field.value) && field.value.includes(option.value)} />{option.label}</label>)}</fieldset> : <label className="block text-xs font-medium">
-          {field.type === 'checkbox' ? <><input name={field.name} type="checkbox" defaultChecked={!!field.value} className="mr-2" />{field.label}</> : <>{field.label}{field.type === 'select' ? <select name={field.name} required={field.required} defaultValue={String(field.value ?? '')} className={inputClass}>{field.options?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select> : field.type === 'textarea' ? <textarea name={field.name} defaultValue={String(field.value ?? '')} maxLength={field.maxLength} className={inputClass} /> : <input name={field.name} type={field.type ?? 'text'} defaultValue={String(field.value ?? '')} maxLength={field.maxLength} required={field.required} className={inputClass} />}</>}
-        </label>}<FieldError>{errors[field.name]}</FieldError>
-      </div>)}{children}</fieldset>
-      {error && <div className="mt-3"><ErrorBlock message={error} /></div>}
-      <div className="mt-5 flex justify-end gap-2"><button type="button" disabled={busy} onClick={onClose} className={buttonClass}>Cancel</button><button type="submit" disabled={busy} className={primaryClass}>{busy ? 'Saving…' : submitLabel}</button></div>
-    </form>
-  </section></div>;
 }
 export async function allFolders(orgId: string, signal?: AbortSignal): Promise<FolderRead[]> {
   const first = await api.dataRooms.folders(orgId, { limit: 100 }, signal);
@@ -177,7 +94,6 @@ export function Preview({ preview, title }: { preview: ReturnType<typeof usePriv
     <a href={preview.url} download={title} className={buttonClass}>Open / save authorized file</a>
   </div>;
 }
-export function emptyPage<T>(): RoomPage<T> { return { items: [], total: 0, limit: 20, offset: 0 }; }
 export function isNotFound(error: unknown) { return error instanceof ApiError && error.status === 404; }
 
 export function PublicDocumentsPanel({

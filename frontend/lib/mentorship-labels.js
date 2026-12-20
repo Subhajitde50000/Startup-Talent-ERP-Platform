@@ -24,25 +24,6 @@ export const SESSION_STATUS_LABEL = {
   no_show: 'No-show',
 };
 
-/** Tailwind chip classes per session status (matches the existing palette). */
-export const SESSION_STATUS_CHIP = {
-  confirmed: 'bg-[#E7F3EC] text-[#286749]',
-  scheduled: 'border border-[#E5E1D8] bg-white text-[#4A5568]',
-  completed: 'bg-[#F3F4F6] text-[#4A5568]',
-  cancelled: 'bg-[#FCE8E6] text-[#B42318]',
-  no_show: 'bg-[#FFF3D6] text-[#8A5700]',
-};
-
-/** Tailwind chip classes per mentorship status. */
-export const MENTORSHIP_STATUS_CHIP = {
-  active: 'bg-[#E7F3EC] text-[#286749]',
-  requested: 'bg-[#FFF3D6] text-[#8A5700]',
-  paused: 'bg-[#F3F4F6] text-[#4A5568]',
-  completed: 'bg-[#F3F4F6] text-[#4A5568]',
-  declined: 'bg-[#FCE8E6] text-[#B42318]',
-  cancelled: 'bg-[#FCE8E6] text-[#B42318]',
-};
-
 export const STAGE_LABEL = {
   idea: 'Idea',
   prototype: 'Prototype',
@@ -50,26 +31,6 @@ export const STAGE_LABEL = {
   growth: 'Growth',
   mature: 'Mature',
 };
-
-export const WEEKDAY_LABEL = [
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
-];
-
-/** `14:30:00` -> `2:30 PM`. Times arrive as plain wall-clock strings. */
-export function formatTimeOfDay(value) {
-  if (!value) return '';
-  const [h, m] = String(value).split(':').map(Number);
-  if (Number.isNaN(h)) return String(value);
-  const suffix = h >= 12 ? 'PM' : 'AM';
-  const hour = h % 12 === 0 ? 12 : h % 12;
-  return `${hour}:${String(m || 0).padStart(2, '0')} ${suffix}`;
-}
 
 /**
  * A UTC instant -> IST wall clock, the zone the product displays in.

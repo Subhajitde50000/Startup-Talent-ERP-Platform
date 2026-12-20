@@ -58,10 +58,3 @@ export function registrationBadge(event) {
   if (event.my_registration === 'waitlisted') return 'Waitlisted';
   return null;
 }
-
-export function registerButtonLabel(event) {
-  if (event.capacity != null && event.capacity - event.attendee_count <= 0) {
-    return 'Join waitlist';
-  }
-  return 'Register';
-}

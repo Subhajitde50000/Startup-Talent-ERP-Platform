@@ -1,0 +1,11 @@
+{
+  "threshold": 16,
+  "ignore": [
+    "**/node_modules/**",
+    "**/.next/**",
+    "**/lib/api/schema.d.ts"
+  ],
+  "reporters": [
+    "console"
+  ]
+}

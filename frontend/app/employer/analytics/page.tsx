@@ -1,8 +1,7 @@
 'use client';
 
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   AppShell,
   Badge,
@@ -17,16 +16,12 @@ import {
   Tabs,
   ToastProvider,
 } from '@/components/ui/index';
-import { api, ApiError, type OrganizationRead, type UserMeRead } from '@/lib/api/client';
-import { useAuth } from '@/lib/auth-context';
+import { api, ApiError, type OrganizationRead } from '@/lib/api/client';
 import { jobError } from '@/components/employer-jobs-workspace';
 import { useCareerResource } from '@/components/career-data';
 import { EmployerAnalyticsSkeletonContent } from './loading';
 
 type AnalyticsData = Awaited<ReturnType<typeof api.hiringInsights.analytics>>;
-type AuthUser = UserMeRead & {
-  organizations?: Array<{ type?: string; membership_type?: string }>;
-};
 
 function EmployerAnalyticsInner({
   org,
@@ -344,134 +339,18 @@ function EmployerAnalyticsInner({
   );
 }
 
+import { EmployerOrgGate } from '../employer-org-gate';
+
 function EmployerAnalyticsContent() {
-  const { user, loading: authLoading, hasRole } = useAuth() as {
-    user: AuthUser | null;
-    loading: boolean;
-    hasRole: (role: string) => boolean;
-  };
-  const params = useSearchParams();
-  const pathname = usePathname();
-  const router = useRouter();
-  const selectedOrgId = params.get('org_id');
-
-  const allowed =
-    hasRole('employer') ||
-    hasRole('startup') ||
-    Boolean(
-      user?.organizations?.some((o) =>
-        ['employer', 'startup'].includes(String(o.type || o.membership_type || '')),
-      ),
-    );
-
-  const [orgState, setOrgState] = useState<{
-    loading: boolean;
-    orgs: OrganizationRead[];
-    error: string;
-  }>({ loading: true, orgs: [], error: '' });
-  const [orgRetry, setOrgRetry] = useState(0);
-
-  useEffect(() => {
-    if (authLoading) return;
-    if (!user || !allowed) {
-      setOrgState({ loading: false, orgs: [], error: '' });
-      return;
-    }
-    const controller = new AbortController();
-    setOrgState({ loading: true, orgs: [], error: '' });
-    api.organizations
-      .mine(controller.signal)
-      .then((orgs) => {
-        if (!controller.signal.aborted) {
-          setOrgState({
-            loading: false,
-            orgs: orgs.filter(
-              (o) => (o.type === 'employer' || o.type === 'startup') && o.status === 'active',
-            ),
-            error: '',
-          });
-        }
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) {
-          setOrgState({ loading: false, orgs: [], error: jobError(err) });
-        }
-      });
-    return () => controller.abort();
-  }, [authLoading, user, allowed, orgRetry]);
-
-  const org = useMemo(() => {
-    if (selectedOrgId) {
-      return orgState.orgs.find((o) => o.id === selectedOrgId) ?? null;
-    }
-    return orgState.orgs.length === 1 ? orgState.orgs[0] : null;
-  }, [orgState.orgs, selectedOrgId]);
-
-  if (authLoading || orgState.loading) {
-    return <EmployerAnalyticsSkeletonContent />;
-  }
-
-  if (orgState.error) {
-    return (
-      <Banner
-        action={
-          <Button variant="sm" onClick={() => setOrgRetry((n) => n + 1)}>
-            Retry
-          </Button>
-        }
-      >
-        <strong>Could not load your organizations.</strong> {orgState.error}
-      </Banner>
-    );
-  }
-
-  if (!orgState.orgs.length) {
-    return (
-      <Card variant="lg">
-        <EmptyState
-          icon="analytics"
-          title="No active employer organization"
-          description="Create or activate an employer organization before viewing analytics."
-          actionLabel="View Organization Profile"
-          actionHref="/employer/profile"
-        />
-      </Card>
-    );
-  }
-
-  if (!org) {
-    return (
-      <Card variant="lg">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 420 }}>
-          <label htmlFor="analytics-org-select" style={{ fontSize: 14, fontWeight: 600, color: 'var(--fm-ink)' }}>
-            Organization
-          </label>
-          <select
-            id="analytics-org-select"
-            value=""
-            onChange={(e) => router.push(`${pathname}?org_id=${encodeURIComponent(e.target.value)}`)}
-            className="fm-input"
-          >
-            <option value="" disabled>
-              Select an organization
-            </option>
-            {orgState.orgs.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      </Card>
-    );
-  }
-
   return (
-    <EmployerAnalyticsInner
-      key={org.id}
-      org={org}
-      orgs={orgState.orgs}
-      onSwitchOrg={(id) => router.push(`${pathname}?org_id=${encodeURIComponent(id)}`)}
+    <EmployerOrgGate
+      loadingFallback={<EmployerAnalyticsSkeletonContent />}
+      emptyIcon="analytics"
+      emptyDescription="Create or activate an employer organization before viewing analytics."
+      selectId="analytics-org-select"
+      renderContent={({ org, orgs, onSwitchOrg }) => (
+        <EmployerAnalyticsInner key={org.id} org={org} orgs={orgs} onSwitchOrg={onSwitchOrg} />
+      )}
     />
   );
 }

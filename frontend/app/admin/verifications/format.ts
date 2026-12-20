@@ -1,4 +1,4 @@
-export const TYPE_LABEL: Record<string, string> = {
+const TYPE_LABEL: Record<string, string> = {
   identity: 'Identity',
   company: 'Company / Entity',
   founder: 'Founder',
@@ -8,14 +8,14 @@ export const TYPE_LABEL: Record<string, string> = {
   dpiit: 'DPIIT Recognition',
 };
 
-export const CATEGORY_LABEL: Record<string, string> = {
+const CATEGORY_LABEL: Record<string, string> = {
   startup: 'Startup',
   mentor: 'Mentor',
   investor: 'Investor',
   employer: 'Employer',
 };
 
-export const CHECK_LABEL: Record<string, string> = {
+const CHECK_LABEL: Record<string, string> = {
   id_document: 'Government ID Document',
   name_match: 'Name Matches the Account',
   sanctions_screen: 'Global Sanctions & AML Watchlist',
@@ -48,13 +48,6 @@ export const roleTypeLabel = (item: any) =>
   item?.category ? CATEGORY_LABEL[item.category] || item.category : item?.subject_kind === 'organization' ? 'Organization' : 'User';
 
 export const caseId = (id: unknown) => (id ? `VER-${String(id).slice(0, 8).toUpperCase()}` : '—');
-
-export const resultChip = (result: string) =>
-  (({ passed: 'verified', failed: 'failed', pending: 'pending', skipped: 'unknown' }) as Record<string, string>)[result] || 'unknown';
-
-export const statusChip = (status: string) =>
-  (({ pending: 'pending', verified: 'verified', rejected: 'failed', expired: 'expired', revoked: 'blocked' }) as Record<string, string>)[status] ||
-  'unknown';
 
 export function checksSummary(item: any) {
   if (!item || !item.checks_total) return '—';

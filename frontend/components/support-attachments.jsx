@@ -4,13 +4,13 @@ import React, { useId, useRef } from 'react';
 import { Download, FileText, Loader2, Paperclip, ShieldAlert, X } from 'lucide-react';
 import { ApiError, api } from '@/lib/api/client';
 
-export const SUPPORT_MAX_FILES_PER_MESSAGE = 5;
-export const SUPPORT_MAX_FILES_PER_TICKET = 25;
-export const SUPPORT_MAX_FILE_BYTES = 10 * 1024 * 1024;
-export const SUPPORT_ALLOWED_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.pdf', '.txt', '.csv', '.docx'];
-export const SUPPORT_ACCEPT = SUPPORT_ALLOWED_EXTENSIONS.join(',');
+const SUPPORT_MAX_FILES_PER_MESSAGE = 5;
+const SUPPORT_MAX_FILES_PER_TICKET = 25;
+const SUPPORT_MAX_FILE_BYTES = 10 * 1024 * 1024;
+const SUPPORT_ALLOWED_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.pdf', '.txt', '.csv', '.docx'];
+const SUPPORT_ACCEPT = SUPPORT_ALLOWED_EXTENSIONS.join(',');
 
-export function formatBytes(bytes) {
+function formatBytes(bytes) {
   if (typeof bytes !== 'number' || Number.isNaN(bytes)) return '';
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;

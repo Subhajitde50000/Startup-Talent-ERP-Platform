@@ -13,6 +13,14 @@ export { FilterChips, type FilterChipOption, type FilterChipsProps } from './Fil
 export { Icon, type IconProps } from './Icon';
 export { Modal, type ModalProps } from './Modal';
 export { PageHeader, type BreadcrumbItem, type PageHeaderProps } from './PageHeader';
+export {
+  AdminListSkeleton,
+  InvestorSplitSkeleton,
+  PageSkeletonHeader,
+  type AdminListSkeletonProps,
+  type InvestorSplitSkeletonProps,
+  type PageSkeletonHeaderProps,
+} from './PageSkeleton';
 export { Popover, type PopoverProps } from './Popover';
 export { ProgressBar, type ProgressBarProps } from './ProgressBar';
 export { ProgressRing, type ProgressRingProps } from './ProgressRing';

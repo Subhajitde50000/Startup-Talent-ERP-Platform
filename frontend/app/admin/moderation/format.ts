@@ -1,4 +1,4 @@
-export const CATEGORY_LABEL: Record<string, string> = {
+const CATEGORY_LABEL: Record<string, string> = {
   scam: 'Scam / Fraud',
   impersonation: 'Impersonation',
   harassment: 'Harassment',
@@ -20,14 +20,14 @@ export const SOURCE_LABEL: Record<string, string> = {
   provider_alert: 'provider-alert',
 };
 
-export const TARGET_LABEL: Record<string, string> = {
+const TARGET_LABEL: Record<string, string> = {
   user: 'User',
   organization: 'Organization',
   job: 'Job',
   review: 'Review',
 };
 
-export const STATUS_LABEL: Record<string, string> = {
+const STATUS_LABEL: Record<string, string> = {
   open: 'Open',
   triaged: 'Triaged',
   in_review: 'In Review',
@@ -116,7 +116,6 @@ export function actionsFor(subjectType: string) {
 export const appealRef = (id: unknown) => (id ? `APL-${String(id).slice(0, 8).toUpperCase()}` : '—');
 export const disputeRef = (id: unknown) => (id ? `DSP-${String(id).slice(0, 8).toUpperCase()}` : '—');
 export const fraudRef = (id: unknown) => (id ? `FRD-${String(id).slice(0, 8).toUpperCase()}` : '—');
-export const alertRef = (id: unknown) => (id ? `ALR-${String(id).slice(0, 8).toUpperCase()}` : '—');
 export const policyRef = (id: unknown) => (id ? `POL-${String(id).slice(0, 8).toUpperCase()}` : '—');
 export const ruleRef = (id: unknown) => (id ? `RUL-${String(id).slice(0, 8).toUpperCase()}` : '—');
 
@@ -164,7 +163,7 @@ export function fmtMoney(amount: unknown, currency = 'INR') {
   }
 }
 
-export const THREAT_LABEL: Record<string, string> = {
+const THREAT_LABEL: Record<string, string> = {
   synthetic_identity: 'Synthetic Identity Ring',
   account_takeover: 'Account Takeover',
   credential_stuffing: 'Credential Stuffing',

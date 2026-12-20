@@ -4,7 +4,7 @@
 // beyond re-exporting the shared client group; the AMA demo data stays in
 // community-data.js until Step 10i is wired.
 
-export const UUID_RE =
+const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** True when the id is a real backend id (demo ids look like "post_gst_billing"). */
@@ -52,11 +52,11 @@ const ROLE_LABELS = {
   admin: 'Platform Admin',
 };
 
-export function roleLabel(roleKey) {
+function roleLabel(roleKey) {
   return ROLE_LABELS[roleKey] || roleKey || '';
 }
 
-export function timeAgo(iso) {
+function timeAgo(iso) {
   if (!iso) return '';
   const then = new Date(iso).getTime();
   if (Number.isNaN(then)) return '';
@@ -102,7 +102,7 @@ const ANONYMOUS_AUTHOR = Object.freeze({
 });
 
 /** API AuthorRead (+ author_role) -> UI author card shape. */
-export function mapAuthor(author, authorRole, expertLabel = null) {
+function mapAuthor(author, authorRole, expertLabel = null) {
   if (!author) return { ...ANONYMOUS_AUTHOR };
   return {
     id: author.id,
