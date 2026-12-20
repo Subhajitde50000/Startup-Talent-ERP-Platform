@@ -259,10 +259,11 @@ function MentorAgreementDetailContent() {
                           padding: 12,
                           borderRadius: 'var(--fm-r-sm)',
                           background: 'var(--fm-bg)',
+                          minWidth: 0,
                         }}
                       >
                         <div className="fm-muted" style={{ fontSize: 12 }}>{x}</div>
-                        <div style={{ fontWeight: 700, fontSize: 14, marginTop: 4 }}>{y}</div>
+                        <div style={{ fontWeight: 700, fontSize: 14, marginTop: 4, overflowWrap: 'anywhere' }}>{y}</div>
                       </div>
                     ))}
                   </div>
@@ -308,7 +309,7 @@ function MentorAgreementDetailContent() {
                 <Card variant="lg">
                   <h2 className="fm-section-title" style={{ marginBottom: 10 }}>Scope &amp; responsibilities</h2>
                   {a.terms ? (
-                    <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+                    <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                       {a.terms}
                     </p>
                   ) : (
@@ -325,9 +326,9 @@ function MentorAgreementDetailContent() {
                   </p>
                 </Card>
 
-                <Card variant="lg">
+                <Card variant="lg" style={{ overflow: 'hidden' }}>
                   <h2 className="fm-section-title" style={{ marginBottom: 10 }}>Acceptance &amp; version history</h2>
-                  <p style={{ margin: 0, fontSize: 13 }}>
+                  <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                     Mentor: {a.mentor_signed_at ? `signed ${formatInstant(a.mentor_signed_at)}` : 'not signed'}
                     {' · '}
                     Startup:{' '}
@@ -335,25 +336,47 @@ function MentorAgreementDetailContent() {
                       ? `signed ${formatInstant(a.startup_signed_at)}${a.startup_signed_by_name ? ` by ${a.startup_signed_by_name}` : ''}`
                       : 'not signed'}
                   </p>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12, minWidth: 0 }}>
                     {(history || []).map((v: any) => (
-                      <p
+                      <div
                         key={v.id}
                         className={v.id === a.id ? undefined : 'fm-muted'}
-                        style={{ margin: 0, fontSize: 12, fontWeight: v.id === a.id ? 700 : 400 }}
+                        style={{
+                          margin: 0,
+                          fontSize: 12,
+                          lineHeight: 1.5,
+                          fontWeight: v.id === a.id ? 700 : 400,
+                          minWidth: 0,
+                          overflowWrap: 'anywhere',
+                          wordBreak: 'break-word',
+                        }}
                       >
-                        {v.id === a.id ? (
-                          <span>{v.version ? `Version ${v.version}` : 'Draft'}</span>
-                        ) : (
-                          <Link href={`/mentor/agreements/${v.id}`} className="fm-link">
-                            {v.version ? `Version ${v.version}` : 'Draft'}
-                          </Link>
+                        <div>
+                          {v.id === a.id ? (
+                            <span>{v.version ? `Version ${v.version}` : 'Draft'}</span>
+                          ) : (
+                            <Link href={`/mentor/agreements/${v.id}`} className="fm-link">
+                              {v.version ? `Version ${v.version}` : 'Draft'}
+                            </Link>
+                          )}
+                          {' · '}{agreementStatusLabel(v)}
+                          {' · '}Proposed by {v.proposed_by_side === 'mentor' ? 'you' : v.party?.startup_name || 'the startup'}
+                          {v.sent_at ? ` · sent ${formatDate(v.sent_at)}` : ''}
+                        </div>
+                        {v.change_reason && (
+                          <div
+                            className="fm-muted"
+                            style={{
+                              marginTop: 2,
+                              fontWeight: 400,
+                              overflowWrap: 'anywhere',
+                              wordBreak: 'break-word',
+                            }}
+                          >
+                            Reason: {v.change_reason}
+                          </div>
                         )}
-                        {' · '}{agreementStatusLabel(v)}
-                        {' · '}Proposed by {v.proposed_by_side === 'mentor' ? 'you' : v.party?.startup_name || 'the startup'}
-                        {v.sent_at ? ` · sent ${formatDate(v.sent_at)}` : ''}
-                        {v.change_reason ? ` · ${v.change_reason}` : ''}
-                      </p>
+                      </div>
                     ))}
                   </div>
                 </Card>
