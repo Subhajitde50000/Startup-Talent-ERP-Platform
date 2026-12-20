@@ -18,6 +18,7 @@ import {
   ToastProvider,
   useToast,
 } from '@/components/ui/index';
+import { ReportIssueModal } from '@/components/report-issue-modal';
 import { InvestorDetailSkeleton } from './loading';
 
 type InvestorDetail = {
@@ -71,6 +72,7 @@ function InvestorDetailContent({ investorId }: { investorId: string }) {
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error' | 'none'>('loading');
   const [errorMsg, setErrorMsg] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const [reportOpen, setReportOpen] = useState(false);
   const cancelledRef = useRef(false);
 
   useEffect(() => {
@@ -332,17 +334,31 @@ function InvestorDetailContent({ investorId }: { investorId: string }) {
                       Safety & controls
                     </div>
                     <p style={{ fontSize: 13, margin: '8px 0 14px', lineHeight: 1.5, color: 'var(--fm-amber-ink)' }}>
-                      You can block this investor from future outreach at any time.
+                      Flag suspicious, misleading, or abusive outreach from this investor for Trust &amp; Safety review.
                     </p>
-                    <Button
-                      variant="ghost"
-                      onClick={() => toast({ title: 'Investor blocked from future contact.' })}
-                    >
-                      Block or report
+                    <Button variant="ghost" onClick={() => setReportOpen(true)}>
+                      Report investor
                     </Button>
                   </Card>
                 </aside>
               </div>
+
+              <ReportIssueModal
+                open={reportOpen}
+                onOpenChange={setReportOpen}
+                title={`Report ${investor.name}`}
+                description="Submit this organization to Trust & Safety. Your identity is never shared with the reported investor."
+                submitLabel="Submit report"
+                detailsPlaceholder="Provide dates, outreach context, and what happened…"
+                target={{
+                  mode: 'user_report',
+                  targetType: 'organization',
+                  targetId: investor.id,
+                }}
+                onSubmitted={() => {
+                  toast({ title: 'Report submitted for Trust & Safety review.' });
+                }}
+              />
 
               <div className="fm-muted" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
                 <Icon name="info" size={14} />

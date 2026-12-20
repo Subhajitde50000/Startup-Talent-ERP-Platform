@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { api, ApiError } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import PublicMentorReviews from '@/components/public-mentor-reviews';
+import { ReportIssueModal } from '@/components/report-issue-modal';
 import {
   AppShell,
   Avatar,
@@ -65,6 +66,7 @@ function MentorDetailInner({ mentorId }: { mentorId: string }) {
   const [requestFormError, setRequestFormError] = useState('');
 
   const [introOpen, setIntroOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -303,7 +305,7 @@ function MentorDetailInner({ mentorId }: { mentorId: string }) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => toast({ title: 'Report submitted to support for review.' })}
+                    onClick={() => setReportOpen(true)}
                     style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 12, color: 'var(--fm-muted)' }}
                   >
                     Report mentor
@@ -501,6 +503,32 @@ function MentorDetailInner({ mentorId }: { mentorId: string }) {
                 </div>
               </form>
             </Modal>
+
+            <ReportIssueModal
+              open={reportOpen}
+              onOpenChange={setReportOpen}
+              title={`Report ${profile.display_name}`}
+              description="Submit this mentor profile to Support for Trust & Safety review."
+              submitLabel="Submit report"
+              detailsPlaceholder="Describe the concern, dates, and any relevant context…"
+              target={{
+                mode: 'support_ticket',
+                subjectPrefix: `Mentor report (@${profile.handle})`,
+                contextLines: [
+                  `Reported mentor: ${profile.display_name} (@${profile.handle})`,
+                  `Profile link: /startup/mentors/find/${profile.handle}`,
+                ],
+                organizationId: mentorOrgId || null,
+              }}
+              onSubmitted={(result) => {
+                toast({
+                  title:
+                    result.kind === 'ticket'
+                      ? `Report submitted to support (${result.ticketNumber}).`
+                      : 'Report submitted for review.',
+                });
+              }}
+            />
           </>
         )
       )}

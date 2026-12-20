@@ -11,13 +11,13 @@ import {
   Card,
   EmptyState,
   Icon,
-  Modal,
   PageHeader,
   StatCard,
   Tabs,
   ToastProvider,
   useToast,
 } from '@/components/ui/index';
+import { ReportIssueModal, type ReportOption } from '@/components/report-issue-modal';
 import {
   RequestVerificationModal,
   VerificationTab,
@@ -27,6 +27,14 @@ import {
 } from './verification';
 import { AppealModal, DecisionsList, useModerationDecisions } from './decisions';
 import { EmployerTrustSkeletonContent } from './loading';
+
+const EMPLOYER_REPORT_OPTIONS: ReportOption[] = [
+  { value: 'misleading', label: 'Misleading Credentials / Fraudulent Experience' },
+  { value: 'no_show', label: 'Interview No-Show without Notice' },
+  { value: 'harassment', label: 'Unprofessional / Abusive Behavior' },
+  { value: 'confidentiality_breach', label: 'Proprietary Information Breach' },
+  { value: 'other', label: 'Other Conduct or Safety Issue' },
+];
 
 function TrustContent() {
   const searchParams = useSearchParams();
@@ -57,8 +65,6 @@ function TrustContent() {
   const [appealDecision, setAppealDecision] = useState<unknown>(null);
 
   const [showReportModal, setShowReportModal] = useState(false);
-  const [reportIssue, setReportIssue] = useState('Misleading profile');
-  const [reportDetails, setReportDetails] = useState('');
 
   useEffect(() => {
     const tabParam = searchParams?.get('tab');
@@ -68,13 +74,6 @@ function TrustContent() {
       setActiveTab('Reports and flags');
     }
   }, [searchParams]);
-
-  const handleReportProblem = (e: React.FormEvent) => {
-    e.preventDefault();
-    setShowReportModal(false);
-    toast({ title: 'Dispute report logged. An ethics officer has been assigned.' });
-    setReportDetails('');
-  };
 
   return (
     <div className="fm-page-enter" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -407,53 +406,34 @@ function TrustContent() {
       )}
 
       {/* Report Problem Modal */}
-      <Modal
+      <ReportIssueModal
         open={showReportModal}
         onOpenChange={setShowReportModal}
         title="Report Candidate Misconduct or Risk"
-      >
-        <form onSubmit={handleReportProblem} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div>
-            <label htmlFor="report-issue" style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--fm-muted)', marginBottom: 6 }}>
-              Violation Category
-            </label>
-            <select
-              id="report-issue"
-              value={reportIssue}
-              onChange={(e) => setReportIssue(e.target.value)}
-              className="fm-input"
-            >
-              <option value="Misleading profile">Misleading Credentials / Fraudulent Experience</option>
-              <option value="No-show">Interview No-Show without Notice</option>
-              <option value="Harassment">Unprofessional / Abusive Behavior</option>
-              <option value="NDA Breach">Proprietary Information Breach</option>
-            </select>
-          </div>
-          <div>
-            <label htmlFor="report-details" style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--fm-muted)', marginBottom: 6 }}>
-              Incident Details & Evidence
-            </label>
-            <textarea
-              id="report-details"
-              rows={4}
-              required
-              value={reportDetails}
-              onChange={(e) => setReportDetails(e.target.value)}
-              placeholder="Provide timestamps and specific context..."
-              className="fm-input"
-              style={{ minHeight: 100, paddingTop: 10, paddingBottom: 10 }}
-            />
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-            <Button variant="ghost" onClick={() => setShowReportModal(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary">
-              Log Incident
-            </Button>
-          </div>
-        </form>
-      </Modal>
+        description="Submit this incident to Support for Trust & Safety review."
+        categoryLabel="Violation Category"
+        detailsLabel="Incident Details & Evidence"
+        detailsPlaceholder="Provide timestamps, candidate/job details, and specific context…"
+        submitLabel="Log Incident"
+        options={EMPLOYER_REPORT_OPTIONS}
+        target={{
+          mode: 'support_ticket',
+          subjectPrefix: `Employer trust report (${orgName})`,
+          contextLines: [
+            `Organization: ${orgName}`,
+            'Source: Employer Trust & Safety Center',
+          ],
+          organizationId: verification.org?.id ?? null,
+        }}
+        onSubmitted={(result) => {
+          toast({
+            title:
+              result.kind === 'ticket'
+                ? `Incident logged with support (${result.ticketNumber}).`
+                : 'Incident report submitted.',
+          });
+        }}
+      />
     </div>
   );
 }
