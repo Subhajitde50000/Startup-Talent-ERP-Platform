@@ -266,7 +266,7 @@ function MentorshipWorkspaceContent() {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
                         <div style={{ padding: 16, borderRadius: 'var(--fm-r-sm)', background: 'var(--fm-amber-bg)', border: '1px solid var(--fm-amber-border)' }}>
-                          <div className="fm-eyebrow" style={{ color: 'var(--fm-amber-ink)' }}>Readiness sign-off</div>
+                          <div className="fm-eyebrow" style={{ color: 'var(--fm-amber-ink)' }}>Readiness &amp; stage exit</div>
                           <div className="fm-display" style={{ fontSize: 24, fontWeight: 800, marginTop: 6, color: 'var(--fm-amber-ink)' }}>
                             {readinessSigned !== '—' && readinessTotal !== '—'
                               ? `${readinessSigned} of ${readinessTotal} items`
@@ -277,7 +277,7 @@ function MentorshipWorkspaceContent() {
                             className="fm-link"
                             style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 8, fontSize: 12 }}
                           >
-                            <span>Review readiness sign-off</span>
+                            <span>Review readiness &amp; stage exit</span>
                             <Icon name="next" size={14} />
                           </Link>
                         </div>
@@ -488,7 +488,7 @@ function MentorshipWorkspaceContent() {
                             : 'Readiness summary'}
                         </span>
                         <Link href={`/mentor/startups/${mentorship.id}/readiness`} className="fm-link">
-                          Open sign-off workflow
+                          Open readiness &amp; stage exit workflow
                         </Link>
                       </div>
                       {readiness?.items && readiness.items.length > 0 ? (

@@ -41,13 +41,21 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.models.startup import StartupStage
+from app.models.startup import StageVerificationStatus, StartupStage
+
+
+class StageChangeRequestStatus(enum.StrEnum):
+    pending = "pending"
+    approved = "approved"
+    rejected = "rejected"
+    cancelled = "cancelled"
 
 
 class ToolStatus(enum.StrEnum):
@@ -87,6 +95,17 @@ class StartupStageHistory(Base):
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
     )
+    approved_by: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    verification_status: Mapped[StageVerificationStatus] = mapped_column(
+        String(24),
+        nullable=False,
+        default=StageVerificationStatus.self_reported,
+        server_default="self_reported",
+    )
     changed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -94,6 +113,79 @@ class StartupStageHistory(Base):
 
     __table_args__ = (
         Index("startup_stage_history_org_idx", "org_id", "changed_at"),
+    )
+
+
+class StageChangeRequest(Base):
+    """Pending/resolved mentor-approval request for a startup stage move."""
+
+    __tablename__ = "stage_change_requests"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("startup_profiles.org_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    from_stage: Mapped[StartupStage] = mapped_column(
+        SAEnum(StartupStage, name="startup_stage", native_enum=False, length=16),
+        nullable=False,
+    )
+    to_stage: Mapped[StartupStage] = mapped_column(
+        SAEnum(StartupStage, name="startup_stage", native_enum=False, length=16),
+        nullable=False,
+    )
+    requested_by: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    status: Mapped[StageChangeRequestStatus] = mapped_column(
+        String(16),
+        nullable=False,
+        default=StageChangeRequestStatus.pending,
+        server_default="pending",
+    )
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    reviewed_mentorship_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("mentorships.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    review_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending','approved','rejected','cancelled')",
+            name="stage_change_requests_status_check",
+        ),
+        Index("stage_change_requests_org_idx", "org_id", "created_at"),
+        Index(
+            "stage_change_requests_one_pending_org_idx",
+            "org_id",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+            sqlite_where=text("status = 'pending'"),
+        ),
     )
 
 

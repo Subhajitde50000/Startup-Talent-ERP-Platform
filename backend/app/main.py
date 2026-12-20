@@ -336,6 +336,7 @@ def create_app() -> FastAPI:
     app.include_router(discovery.router, prefix=settings.API_V1_PREFIX)
     # Step 5i/5j: stage summary, history, exit criteria and stage tools.
     app.include_router(stage.router, prefix=settings.API_V1_PREFIX)
+    app.include_router(stage.mentorship_stage_router, prefix=settings.API_V1_PREFIX)
     # Steps 5k/5l: business analytics and the market tab.
     app.include_router(analytics.router, prefix=settings.API_V1_PREFIX)
     app.include_router(market.router, prefix=settings.API_V1_PREFIX)

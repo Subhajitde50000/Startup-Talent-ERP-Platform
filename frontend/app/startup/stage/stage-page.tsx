@@ -123,6 +123,13 @@ const API_TO_URL: Record<string, string> = {
 };
 
 const EDIT_ROLES = ['owner', 'admin', 'member'];
+const STAGE_CHANGE_ROLES = ['owner', 'admin'];
+
+const VERIFICATION_LABEL: Record<string, string> = {
+  verified: 'Verified',
+  admin_verified: 'Admin verified',
+  self_reported: 'Self-reported',
+};
 
 const TOOL_ICON_NAME: Record<string, any> = {
   idea_canvas: 'stageToolkit',
@@ -198,6 +205,9 @@ function StagePageInner({ stage }: { stage: string }) {
   const [toolsPhase, setToolsPhase] = useState('loading');
   const [mentorInfo, setMentorInfo] = useState<any>(null);
   const [mentorLoaded, setMentorLoaded] = useState(false);
+  const [stageRequests, setStageRequests] = useState<any[]>([]);
+  const [cancellingReq, setCancellingReq] = useState(false);
+  const [stageError, setStageError] = useState('');
 
   const criteriaReqRef = useRef(0);
   const toolsReqRef = useRef(0);
@@ -270,6 +280,15 @@ function StagePageInner({ stage }: { stage: string }) {
     }
   };
 
+  const loadRequests = async (orgId: string) => {
+    try {
+      const items = await api.stage.listRequests(orgId);
+      setStageRequests(Array.isArray(items) ? items : []);
+    } catch {
+      setStageRequests([]);
+    }
+  };
+
   const loadMentor = async () => {
     try {
       const page = await api.mentorships.list({ side: 'startup', limit: 20 });
@@ -299,6 +318,7 @@ function StagePageInner({ stage }: { stage: string }) {
       setLoadStatus('ready');
       loadSummary(startup.id);
       loadHistory(startup.id);
+      loadRequests(startup.id);
       loadMentor();
     } catch (err: any) {
       setLoadStatus('error');
@@ -316,6 +336,9 @@ function StagePageInner({ stage }: { stage: string }) {
   const idx = isOverview ? Math.max(storedIdx, 0) : Math.max(stages.findIndex((s) => s.id === stage), 0);
   const current = stages[idx];
   const canEdit = !!org && EDIT_ROLES.includes(org.my_role);
+  const canChangeStage = !!org && STAGE_CHANGE_ROLES.includes(org.my_role);
+  const pendingRequest = stageRequests.find((r) => r.status === 'pending') || null;
+  const hasActiveMentor = Boolean(summary?.has_active_mentor || mentorInfo?.status === 'active');
   const nextStage = storedIdx >= 0 && storedIdx < stages.length - 1 ? stages[storedIdx + 1] : null;
 
   const pageStage = isOverview ? storedUrlId : stage;
@@ -340,32 +363,68 @@ function StagePageInner({ stage }: { stage: string }) {
     const fallback = preferredId || nextStage?.id || stages.find((s) => s.id !== storedUrlId)?.id || '';
     setTargetStageId(fallback);
     setStageReason('');
+    setStageError('');
     setRequest(true);
   };
 
   const targetStageObj = stages.find((s) => s.id === targetStageId) || null;
   const targetIdx = stages.findIndex((s) => s.id === targetStageId);
   const isMovingForward = storedIdx >= 0 && targetIdx > storedIdx;
+  const hasIncompleteCriteria = isMovingForward && totalCriteria > 0 && doneCount < totalCriteria;
+  const blockedByIncomplete = hasActiveMentor && hasIncompleteCriteria;
+  const needsReason = !hasActiveMentor && hasIncompleteCriteria;
 
   const confirmStageChange = async () => {
     if (!targetStageObj || !org || savingStage) return;
+    if (blockedByIncomplete) {
+      setStageError(
+        `Complete all ${totalCriteria} exit criteria before sending for mentor approval (${doneCount} of ${totalCriteria} approved).`
+      );
+      return;
+    }
+    const cleanedReason = stageReason.trim();
+    if (needsReason && cleanedReason.length < 10) {
+      setStageError('Provide a reason (at least 10 characters) when moving forward with incomplete exit criteria.');
+      return;
+    }
     setSavingStage(true);
+    setStageError('');
     try {
       const apiStage = targetStageObj.id === 'early-revenue' ? 'early_revenue' : targetStageObj.id;
-      const next = await api.stage.change(org.id, {
+      const result = await api.stage.requestChange(org.id, {
         stage: apiStage as any,
-        note: stageReason.trim() === '' ? null : stageReason.trim(),
+        reason: cleanedReason === '' ? null : cleanedReason,
       });
-      setSummary(next);
+      setSummary(result.summary);
       setProfile(await api.startupProfile.get(org.id));
       setRequest(false);
       setStageReason('');
       loadHistory(org.id);
-      notify(`Stage updated to ${targetStageObj.title}.`);
+      loadRequests(org.id);
+      if (result.outcome === 'pending_mentor_approval') {
+        notify(`Stage change request sent to your active mentor for ${targetStageObj.title}.`);
+      } else {
+        notify(`Stage updated to ${targetStageObj.title} (self-reported).`);
+      }
     } catch (err: any) {
-      notify(err instanceof ApiError ? err.message : 'Could not update the stage.', 'warn');
+      setStageError(err instanceof ApiError ? err.message : 'Could not update the stage.');
     } finally {
       setSavingStage(false);
+    }
+  };
+
+  const cancelPendingRequest = async () => {
+    if (!org || !pendingRequest || cancellingReq) return;
+    setCancellingReq(true);
+    try {
+      await api.stage.cancelRequest(org.id, pendingRequest.id);
+      notify('Stage change request cancelled.');
+      loadSummary(org.id);
+      loadRequests(org.id);
+    } catch (err: any) {
+      notify(err instanceof ApiError ? err.message : 'Could not cancel request.', 'warn');
+    } finally {
+      setCancellingReq(false);
     }
   };
 
@@ -577,18 +636,32 @@ function StagePageInner({ stage }: { stage: string }) {
               isOverview ? (
                 <Button
                   variant="dark"
-                  disabled={!canEdit}
+                  disabled={!canChangeStage || Boolean(pendingRequest)}
                   loading={savingStage}
-                  title={!canEdit ? 'Viewers can’t change the stage.' : undefined}
+                  title={
+                    !canChangeStage
+                      ? 'Only workspace owners and admins can change the stage.'
+                      : pendingRequest
+                        ? 'A stage change request is already pending mentor approval.'
+                        : undefined
+                  }
                   onClick={() => openStageModal(nextStage?.id)}
                 >
-                  {nextStage ? `Move to ${nextStage.title}` : 'Change stage'}
+                  {pendingRequest
+                    ? 'Approval pending'
+                    : hasActiveMentor
+                      ? nextStage
+                        ? `Request move to ${nextStage.title}`
+                        : 'Request stage change'
+                      : nextStage
+                        ? `Move to ${nextStage.title}`
+                        : 'Change stage'}
                 </Button>
               ) : (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  {isViewingOtherStage && canEdit && (
+                  {isViewingOtherStage && canChangeStage && !pendingRequest && (
                     <Button variant="dark" onClick={() => openStageModal(current.id)}>
-                      Set as current stage
+                      {hasActiveMentor ? 'Request this stage' : 'Set as current stage'}
                     </Button>
                   )}
                   <Link href="/startup/stage" className="fm-btn fm-btn--ghost">
@@ -598,6 +671,26 @@ function StagePageInner({ stage }: { stage: string }) {
               )
             }
           />
+
+          {pendingRequest && (
+            <div style={{ marginBottom: 16 }}>
+              <Banner>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                  <span>
+                    Waiting for mentor approval to move from{' '}
+                    <strong>{STAGE_LABEL[pendingRequest.from_stage] || pendingRequest.from_stage}</strong> to{' '}
+                    <strong>{STAGE_LABEL[pendingRequest.to_stage] || pendingRequest.to_stage}</strong>.
+                    {pendingRequest.reason ? ` Reason: "${pendingRequest.reason}"` : ''}
+                  </span>
+                  {canChangeStage && (
+                    <Button variant="sm" loading={cancellingReq} onClick={cancelPendingRequest}>
+                      Cancel request
+                    </Button>
+                  )}
+                </div>
+              </Banner>
+            </div>
+          )}
 
           {isViewingOtherStage && storedStageObj && (
             <div style={{ marginBottom: 16 }}>
@@ -612,8 +705,15 @@ function StagePageInner({ stage }: { stage: string }) {
             <Card variant="hero" style={{ flex: '2 1 520px', display: 'flex', flexDirection: 'column', gap: 18 }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 }}>
                 <div>
-                  <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#BFD8CB' }}>
-                    {isOverview ? 'Current stage' : 'Stage toolkit'}
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#BFD8CB' }}>
+                      {isOverview ? 'Current stage' : 'Stage toolkit'}
+                    </div>
+                    {summary?.stage_verification && (
+                      <Badge variant={summary.stage_verification === 'self_reported' ? 'warn' : 'soft'}>
+                        {VERIFICATION_LABEL[summary.stage_verification] || summary.stage_verification}
+                      </Badge>
+                    )}
                   </div>
                   <h2 className="fm-display" style={{ margin: '6px 0 0', fontSize: 34, lineHeight: 1.1 }}>
                     {current.title}: {current.focus}
@@ -972,10 +1072,17 @@ function StagePageInner({ stage }: { stage: string }) {
                           <Icon name="done" size={16} />
                         </span>
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontWeight: 600, fontSize: 13 }}>
-                            {h.from_stage
-                              ? `${STAGE_LABEL[h.from_stage] || h.from_stage} → ${STAGE_LABEL[h.to_stage] || h.to_stage}`
-                              : `Started at ${STAGE_LABEL[h.to_stage] || h.to_stage}`}
+                          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                            <span style={{ fontWeight: 600, fontSize: 13 }}>
+                              {h.from_stage
+                                ? `${STAGE_LABEL[h.from_stage] || h.from_stage} → ${STAGE_LABEL[h.to_stage] || h.to_stage}`
+                                : `Started at ${STAGE_LABEL[h.to_stage] || h.to_stage}`}
+                            </span>
+                            {h.verification_status && (
+                              <Badge variant={h.verification_status === 'self_reported' ? 'neutral' : 'soft'}>
+                                {VERIFICATION_LABEL[h.verification_status] || h.verification_status}
+                              </Badge>
+                            )}
                           </div>
                           <div style={{ fontSize: 12, color: 'var(--fm-muted)', marginTop: 2 }}>
                             {new Date(h.changed_at).toLocaleDateString('en-GB', {
@@ -983,6 +1090,8 @@ function StagePageInner({ stage }: { stage: string }) {
                               month: 'short',
                               year: 'numeric',
                             })}
+                            {h.changed_by_name ? ` · by ${h.changed_by_name}` : ''}
+                            {h.approved_by_name ? ` · approved by ${h.approved_by_name}` : ''}
                             {h.note ? ` · ${h.note}` : ''}
                           </div>
                         </div>
@@ -1098,9 +1207,9 @@ function StagePageInner({ stage }: { stage: string }) {
                       <Link href={paths[selIdx]} className="fm-btn fm-btn--primary" style={{ color: '#fff', fontSize: 12, minHeight: 34, padding: '0 12px' }}>
                         Open {selStage.title} toolkit
                       </Link>
-                      {canEdit && selStage.id !== storedUrlId && (
+                      {canChangeStage && !pendingRequest && selStage.id !== storedUrlId && (
                         <Button variant="ghost" onClick={() => openStageModal(selStage.id)} style={{ fontSize: 12, minHeight: 34, padding: '0 12px' }}>
-                          Set as current
+                          {hasActiveMentor ? 'Request this stage' : 'Set as current'}
                         </Button>
                       )}
                     </div>
@@ -1355,8 +1464,18 @@ function StagePageInner({ stage }: { stage: string }) {
           <Modal
             open={request}
             onOpenChange={setRequest}
-            title={targetStageObj ? `Change stage to ${targetStageObj.title}` : 'Change stage'}
-            description="Your startup’s stage updates immediately and is recorded in stage history. Existing readiness sign-offs are never deleted."
+            title={
+              targetStageObj
+                ? hasActiveMentor
+                  ? `Request move to ${targetStageObj.title}`
+                  : `Change stage to ${targetStageObj.title}`
+                : 'Change stage'
+            }
+            description={
+              hasActiveMentor
+                ? 'Your active mentor will be notified to approve this stage move. Once approved, your stage becomes Verified.'
+                : 'No active mentor is assigned, so this update takes effect immediately as Self-reported. Existing readiness sign-offs are never deleted.'
+            }
             footer={
               <>
                 <Button variant="ghost" onClick={() => setRequest(false)}>Cancel</Button>
@@ -1364,9 +1483,15 @@ function StagePageInner({ stage }: { stage: string }) {
                   variant="dark"
                   onClick={confirmStageChange}
                   loading={savingStage}
-                  disabled={!targetStageObj || targetStageObj.id === storedUrlId}
+                  disabled={!targetStageObj || targetStageObj.id === storedUrlId || blockedByIncomplete}
                 >
-                  {savingStage ? 'Updating…' : targetStageObj ? `Move to ${targetStageObj.title}` : 'Update stage'}
+                  {savingStage
+                    ? 'Submitting…'
+                    : hasActiveMentor
+                      ? 'Send for mentor approval'
+                      : targetStageObj
+                        ? `Move to ${targetStageObj.title}`
+                        : 'Update stage'}
                 </Button>
               </>
             }
@@ -1390,14 +1515,22 @@ function StagePageInner({ stage }: { stage: string }) {
                 </select>
               </label>
 
-              {isMovingForward && totalCriteria > 0 && doneCount < totalCriteria && (
+              {blockedByIncomplete && (
                 <Banner>
-                  {doneCount} of {totalCriteria} exit criteria are approved for your current stage. You can still move forward — your previous sign-offs stay saved.
+                  Complete all <strong>{totalCriteria}</strong> exit criteria for your current stage before sending this request for mentor approval ({doneCount} of {totalCriteria} approved).
                 </Banner>
               )}
 
+              {needsReason && (
+                <Banner>
+                  {doneCount} of {totalCriteria} exit criteria are approved for your current stage. A reason (at least 10 characters) is required to move forward.
+                </Banner>
+              )}
+
+              {stageError && <Banner>{stageError}</Banner>}
+
               <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                Reason (optional)
+                Reason {needsReason ? '(required, min 10 chars)' : '(optional)'}
                 <textarea
                   value={stageReason}
                   onChange={(e) => setStageReason(e.target.value)}

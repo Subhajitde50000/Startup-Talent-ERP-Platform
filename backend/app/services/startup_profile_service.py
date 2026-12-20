@@ -156,6 +156,13 @@ async def update_profile(
     profile = await _ensure_profile(db, org)
     before_stage = profile.stage
     data = payload.model_dump(exclude_unset=True)
+    if "stage" in data and data["stage"] != before_stage:
+        from app.core.exceptions import conflict
+
+        raise conflict(
+            "Use the Stage Toolkit to change or request a stage move.",
+            code="STAGE_POLICY_REQUIRED",
+        )
     if "pitch_deck_file_id" in data:
         from app.services.file_service import record_attachment_change, require_org_attachment
 

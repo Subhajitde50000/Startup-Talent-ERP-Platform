@@ -21,6 +21,10 @@ from app.models.startup import StartupStage
 from app.models.user import User
 from app.schemas.stage import (
     StageChange,
+    StageChangeRequestCreate,
+    StageChangeRequestOutcome,
+    StageChangeRequestRead,
+    StageChangeRequestReject,
     StageCriteriaBoard,
     StageHistoryPage,
     StageSummary,
@@ -31,6 +35,7 @@ from app.schemas.stage import (
 from app.services import organization_service, stage_service
 
 router = APIRouter(prefix="/organizations", tags=["stage"])
+mentorship_stage_router = APIRouter(prefix="/mentorships", tags=["stage"])
 
 
 @router.get(
@@ -145,3 +150,98 @@ async def update_stage_tool(
     """Owner/admin/member only (viewers 403). ``stage``/``tool_key``/
     ``updated_by`` are server-controlled and absent from the body schema."""
     return await stage_service.update_tool(db, user, org_id, tool_key, payload)
+
+
+@router.post(
+    "/{org_id}/stage/requests",
+    response_model=StageChangeRequestOutcome,
+    summary="Request a stage change (mentor approval if active mentor exists)",
+)
+async def request_stage_change(
+    org_id: uuid.UUID,
+    payload: StageChangeRequestCreate,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(get_current_user)],
+    background_tasks: BackgroundTasks,
+) -> StageChangeRequestOutcome:
+    return await stage_service.request_stage_change(
+        db, user, org_id, payload, background_tasks=background_tasks
+    )
+
+
+@router.get(
+    "/{org_id}/stage/requests",
+    response_model=list[StageChangeRequestRead],
+    summary="List stage change requests for a startup",
+)
+async def list_stage_requests(
+    org_id: uuid.UUID,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(get_current_user)],
+) -> list[StageChangeRequestRead]:
+    return await stage_service.list_stage_requests(db, user, org_id)
+
+
+@router.post(
+    "/{org_id}/stage/requests/{request_id}/cancel",
+    response_model=StageChangeRequestRead,
+    summary="Cancel a pending stage change request",
+)
+async def cancel_stage_request(
+    org_id: uuid.UUID,
+    request_id: uuid.UUID,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(get_current_user)],
+    background_tasks: BackgroundTasks,
+) -> StageChangeRequestRead:
+    return await stage_service.cancel_stage_request(
+        db, user, org_id, request_id, background_tasks=background_tasks
+    )
+
+
+@mentorship_stage_router.get(
+    "/{mentorship_id}/stage-requests",
+    response_model=list[StageChangeRequestRead],
+    summary="List stage change requests for a mentored startup",
+)
+async def list_mentor_stage_requests(
+    mentorship_id: uuid.UUID,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(get_current_user)],
+) -> list[StageChangeRequestRead]:
+    return await stage_service.list_mentor_stage_requests(db, user, mentorship_id)
+
+
+@mentorship_stage_router.post(
+    "/{mentorship_id}/stage-requests/{request_id}/approve",
+    response_model=StageChangeRequestRead,
+    summary="Approve a startup's pending stage change request",
+)
+async def approve_stage_request(
+    mentorship_id: uuid.UUID,
+    request_id: uuid.UUID,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(get_current_user)],
+    background_tasks: BackgroundTasks,
+) -> StageChangeRequestRead:
+    return await stage_service.approve_stage_request(
+        db, user, mentorship_id, request_id, background_tasks=background_tasks
+    )
+
+
+@mentorship_stage_router.post(
+    "/{mentorship_id}/stage-requests/{request_id}/reject",
+    response_model=StageChangeRequestRead,
+    summary="Reject a startup's pending stage change request with feedback",
+)
+async def reject_stage_request(
+    mentorship_id: uuid.UUID,
+    request_id: uuid.UUID,
+    payload: StageChangeRequestReject,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(get_current_user)],
+    background_tasks: BackgroundTasks,
+) -> StageChangeRequestRead:
+    return await stage_service.reject_stage_request(
+        db, user, mentorship_id, request_id, payload, background_tasks=background_tasks
+    )

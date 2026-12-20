@@ -20,8 +20,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.models.stage import ToolStatus
-from app.models.startup import StartupStage
+from app.models.stage import StageChangeRequestStatus, ToolStatus
+from app.models.startup import StageVerificationStatus, StartupStage
 from app.schemas.common import clean_text
 from app.schemas.readiness import ReadinessRead
 
@@ -52,6 +52,10 @@ class StageHistoryRead(BaseModel):
     from_stage: StartupStage | None
     to_stage: StartupStage
     changed_by: uuid.UUID | None
+    changed_by_name: str | None = None
+    approved_by: uuid.UUID | None = None
+    approved_by_name: str | None = None
+    verification_status: StageVerificationStatus = StageVerificationStatus.self_reported
     changed_at: datetime
     note: str | None
 
@@ -75,12 +79,15 @@ class StageSummary(BaseModel):
 
     org_id: uuid.UUID
     stage: StartupStage
+    stage_verification: StageVerificationStatus = StageVerificationStatus.self_reported
     # Null when no history exists yet (a startup that never moved stage).
     in_stage_since: datetime | None
     exit_criteria_total: int
     exit_criteria_signed_off: int
     # Readiness items only — the cached score 5f owns (5i D1).
     readiness_pct: int | None
+    has_active_mentor: bool = False
+    pending_request_id: uuid.UUID | None = None
 
 
 class StageCriteriaBoard(BaseModel):
@@ -126,6 +133,59 @@ class StageToolBoard(BaseModel):
     # Stage-wide roll-up so the page never invents a number (5j).
     completed: int
     total: int
+
+
+class StageChangeRequestCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    stage: StartupStage
+    reason: str | None = Field(default=None, max_length=_MAX_NOTE)
+
+    @field_validator("reason")
+    @classmethod
+    def _clean_reason(cls, v: str | None) -> str | None:
+        return clean_text(v, _MAX_NOTE)
+
+
+class StageChangeRequestReject(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=_MAX_NOTE)
+
+    @field_validator("reason")
+    @classmethod
+    def _clean_reason(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("must not be blank")
+        return v
+
+
+class StageChangeRequestRead(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: uuid.UUID
+    org_id: uuid.UUID
+    from_stage: StartupStage
+    to_stage: StartupStage
+    requested_by: uuid.UUID | None
+    requested_by_name: str | None = None
+    reason: str | None
+    status: StageChangeRequestStatus
+    reviewed_by: uuid.UUID | None = None
+    reviewed_by_name: str | None = None
+    reviewed_mentorship_id: uuid.UUID | None = None
+    review_note: str | None = None
+    reviewed_at: datetime | None = None
+    created_at: datetime
+
+
+class StageChangeRequestOutcome(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: str  # "pending_mentor_approval" | "updated_self_reported" | "unchanged"
+    summary: StageSummary
+    request: StageChangeRequestRead | None = None
 
 
 class StageToolUpdate(BaseModel):

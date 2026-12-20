@@ -3212,9 +3212,45 @@ export const api = {
      * Change the stage (owner/admin/member; viewer -> 403). The backend
      * records the history row in the same transaction.
      */
+    /** `PATCH /organizations/{org_id}/stage` — owner/admin only (no active mentor). */
     change: (orgId: string, body: StageChange) =>
       apiRequest<StageSummary>(`/organizations/${orgId}/stage`, {
         method: "PATCH",
+        body,
+      }),
+
+    /** Request a stage move (routes to mentor approval if active mentor exists). */
+    requestChange: (orgId: string, body: { stage: StartupStage; reason?: string | null }) =>
+      apiRequest<any>(`/organizations/${orgId}/stage/requests`, {
+        method: "POST",
+        body,
+      }),
+
+    listRequests: (orgId: string, signal?: AbortSignal) =>
+      apiRequest<any[]>(`/organizations/${orgId}/stage/requests`, {
+        method: "GET",
+        signal,
+      }),
+
+    cancelRequest: (orgId: string, requestId: string) =>
+      apiRequest<any>(`/organizations/${orgId}/stage/requests/${requestId}/cancel`, {
+        method: "POST",
+      }),
+
+    mentorListRequests: (mentorshipId: string, signal?: AbortSignal) =>
+      apiRequest<any[]>(`/mentorships/${mentorshipId}/stage-requests`, {
+        method: "GET",
+        signal,
+      }),
+
+    mentorApproveRequest: (mentorshipId: string, requestId: string) =>
+      apiRequest<any>(`/mentorships/${mentorshipId}/stage-requests/${requestId}/approve`, {
+        method: "POST",
+      }),
+
+    mentorRejectRequest: (mentorshipId: string, requestId: string, body: { reason: string }) =>
+      apiRequest<any>(`/mentorships/${mentorshipId}/stage-requests/${requestId}/reject`, {
+        method: "POST",
         body,
       }),
 

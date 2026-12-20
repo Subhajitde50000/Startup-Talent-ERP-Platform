@@ -65,6 +65,12 @@ function StartupReadinessContent() {
   const [stagePanelItems, setStagePanelItems] = useState<any[]>([]);
   const [stagePanelLoading, setStagePanelLoading] = useState(false);
 
+  const [stageRequests, setStageRequests] = useState<any[]>([]);
+  const [stageReqBusy, setStageReqBusy] = useState(false);
+  const [rejectStageReq, setRejectStageReq] = useState<any>(null);
+  const [rejectStageReason, setRejectStageReason] = useState('');
+  const [rejectStageError, setRejectStageError] = useState('');
+
   useEffect(() => {
     if (!mentorshipId) {
       setPhase('notfound');
@@ -85,6 +91,12 @@ function StartupReadinessContent() {
           if (!alive) return;
           setReadiness(r);
           setPhase('ready');
+          try {
+            const reqs = await api.stage.mentorListRequests(mentorshipId);
+            if (alive) setStageRequests(Array.isArray(reqs) ? reqs : []);
+          } catch {
+            if (alive) setStageRequests([]);
+          }
         } catch (err) {
           if (!alive) return;
           if (err instanceof ApiError && err.status === 409) {
@@ -207,7 +219,47 @@ function StartupReadinessContent() {
     }
   };
 
+  const handleApproveStageRequest = async (req: any) => {
+    if (!mentorshipId || stageReqBusy) return;
+    setStageReqBusy(true);
+    try {
+      await api.stage.mentorApproveRequest(mentorshipId, req.id);
+      toast({ title: `Stage move to ${req.to_stage.replace('_', ' ')} approved and verified.` });
+      setReload((n) => n + 1);
+    } catch (err) {
+      toast({
+        title: err instanceof ApiError ? err.message : 'Could not approve stage request.',
+        variant: 'warn',
+      });
+    } finally {
+      setStageReqBusy(false);
+    }
+  };
+
+  const confirmRejectStageRequest = async () => {
+    if (!mentorshipId || !rejectStageReq || stageReqBusy) return;
+    const reason = rejectStageReason.trim();
+    if (!reason) {
+      setRejectStageError('Provide brief feedback explaining what is needed.');
+      return;
+    }
+    setStageReqBusy(true);
+    setRejectStageError('');
+    try {
+      await api.stage.mentorRejectRequest(mentorshipId, rejectStageReq.id, { reason });
+      toast({ title: 'Stage change request returned with feedback.' });
+      setRejectStageReq(null);
+      setRejectStageReason('');
+      setReload((n) => n + 1);
+    } catch (err) {
+      setRejectStageError(err instanceof ApiError ? err.message : 'Could not reject stage request.');
+    } finally {
+      setStageReqBusy(false);
+    }
+  };
+
   const startup = mentorship?.startup;
+  const pendingStageReq = stageRequests.find((r) => r.status === 'pending') || null;
   const startupName = startup?.display_name || 'Startup';
   const items: any[] = readiness?.items ?? [];
   const signedCount = readiness?.summary?.criteria_signed_off ?? 0;
@@ -222,10 +274,10 @@ function StartupReadinessContent() {
             { label: 'Mentor workspace', href: '/mentor/dashboard' },
             { label: 'My startups', href: '/mentor/startups' },
             { label: startupName, href: mentorshipId ? `/mentor/startups/${mentorshipId}` : '/mentor/startups' },
-            { label: 'Readiness sign-off' },
+            { label: 'Readiness & stage exit' },
           ]}
-          title="Readiness sign-off"
-          subtitle={`Review evidence and sign off milestones for ${startupName}.`}
+          title="Readiness & stage exit reviews"
+          subtitle={`Review investment readiness items and stage-by-stage exit criteria for ${startupName}.`}
           actions={
             mentorship ? (
               <Link href={`/mentor/startups/${mentorship.id}`} className="fm-btn fm-btn--ghost">
@@ -277,6 +329,44 @@ function StartupReadinessContent() {
 
         {phase === 'ready' && mentorship && (
           <>
+            {pendingStageReq && (
+              <Card variant="warn">
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 14 }}>
+                  <div style={{ flex: '1 1 300px', minWidth: 0 }}>
+                    <div className="fm-eyebrow" style={{ color: 'var(--fm-amber-ink)' }}>
+                      Pending stage change request
+                    </div>
+                    <div style={{ fontWeight: 700, fontSize: 16, marginTop: 4 }}>
+                      {pendingStageReq.from_stage.replace('_', ' ')} → {pendingStageReq.to_stage.replace('_', ' ')}
+                    </div>
+                    <p style={{ margin: '4px 0 0', fontSize: 13 }}>
+                      Requested by <strong>{pendingStageReq.requested_by_name || startupName}</strong>
+                      {pendingStageReq.reason ? ` · "${pendingStageReq.reason}"` : ''}
+                    </p>
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    <Button
+                      variant="primary"
+                      loading={stageReqBusy}
+                      onClick={() => handleApproveStageRequest(pendingStageReq)}
+                    >
+                      Approve &amp; verify
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      disabled={stageReqBusy}
+                      onClick={() => {
+                        setRejectStageReq(pendingStageReq);
+                        setRejectStageReason('');
+                        setRejectStageError('');
+                      }}
+                    >
+                      Request changes
+                    </Button>
+                  </div>
+                </div>
+              </Card>
+            )}
             <div className="fm-row">
               <Card variant="hero" style={{ flex: '1 1 280px', minWidth: 0 }}>
                 <div className="fm-eyebrow" style={{ color: 'var(--fm-gold)', marginBottom: 12 }}>
@@ -319,30 +409,37 @@ function StartupReadinessContent() {
               </Card>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-              <FilterChips
-                ariaLabel="Review list"
-                value={tab}
-                onChange={(v) => setTab(v as 'readiness' | 'exit')}
-                options={[
-                  { value: 'readiness', label: 'Investment readiness' },
-                  { value: 'exit', label: 'Stage exit criteria' },
-                ]}
-              />
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-                <span className="fm-muted" style={{ fontSize: 12, marginRight: 4 }}>Stages:</span>
-                {STAGE_LIST.map((st, idx) => (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => openStagePanel(st.id)}
-                    className={`fm-btn ${selectedStage === st.id ? 'fm-btn--dark' : 'fm-btn--ghost'}`}
-                    style={{ minHeight: 30, padding: '0 10px', fontSize: 12 }}
-                  >
-                    {idx + 1}. {st.label}
-                  </button>
-                ))}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+                <FilterChips
+                  ariaLabel="Review list"
+                  value={tab}
+                  onChange={(v) => setTab(v as 'readiness' | 'exit')}
+                  options={[
+                    { value: 'readiness', label: 'Investment readiness (6 core items)' },
+                    { value: 'exit', label: 'Stage exit criteria (by stage)' },
+                  ]}
+                />
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                  <span className="fm-muted" style={{ fontSize: 12, marginRight: 4 }}>Open stage panel:</span>
+                  {STAGE_LIST.map((st, idx) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => openStagePanel(st.id)}
+                      className={`fm-btn ${selectedStage === st.id ? 'fm-btn--dark' : 'fm-btn--ghost'}`}
+                      style={{ minHeight: 30, padding: '0 10px', fontSize: 12 }}
+                    >
+                      {idx + 1}. {st.label}
+                    </button>
+                  ))}
+                </div>
               </div>
+              <p className="fm-muted" style={{ margin: 0, fontSize: 12 }}>
+                {tab === 'readiness'
+                  ? 'Investment readiness covers the 6 core items that count toward the startup’s Investment Ready badge.'
+                  : 'Stage exit criteria track milestones inside each startup stage (Idea → Mature) and do not change the readiness score.'}
+              </p>
             </div>
 
             <div className="fm-row" style={{ alignItems: 'flex-start' }}>
@@ -644,6 +741,49 @@ function StartupReadinessContent() {
             {rejectError && (
               <span style={{ color: 'var(--fm-amber-ink)', fontSize: 12, fontWeight: 500 }}>
                 {rejectError}
+              </span>
+            )}
+          </label>
+        </Modal>
+
+        <Modal
+          open={Boolean(rejectStageReq)}
+          onOpenChange={(open) => {
+            if (!open) setRejectStageReq(null);
+          }}
+          title="Return stage change request"
+          description={
+            rejectStageReq
+              ? `Explain what ${startupName} should complete before moving from ${rejectStageReq.from_stage.replace('_', ' ')} to ${rejectStageReq.to_stage.replace('_', ' ')}.`
+              : undefined
+          }
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setRejectStageReq(null)}>Cancel</Button>
+              <Button variant="dark" loading={stageReqBusy} onClick={confirmRejectStageRequest}>
+                Send feedback
+              </Button>
+            </>
+          }
+        >
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
+            Feedback
+            <textarea
+              value={rejectStageReason}
+              onChange={(e) => setRejectStageReason(e.target.value)}
+              rows={4}
+              maxLength={500}
+              placeholder="Share what needs to be completed first…"
+              style={{
+                borderRadius: 'var(--fm-r-sm)',
+                border: '1px solid var(--fm-border)',
+                padding: 12,
+                fontWeight: 400,
+              }}
+            />
+            {rejectStageError && (
+              <span style={{ color: 'var(--fm-amber-ink)', fontSize: 12, fontWeight: 500 }}>
+                {rejectStageError}
               </span>
             )}
           </label>

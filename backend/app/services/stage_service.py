@@ -45,16 +45,27 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.exceptions import not_found, rate_limited
+from app.core.exceptions import conflict, forbidden, not_found, rate_limited, validation_error
+from app.models.investor_engagement import InvestorEngagementRequest, RequestStatus
 from app.models.mentorship import Mentorship, MentorshipStatus
-from app.models.organization import OrgRole
+from app.models.organization import Organization, OrgRole
 from app.models.readiness import ReadinessCriterion, ReadinessStatus, StartupReadiness
-from app.models.stage import StageToolProgress, StartupStageHistory, ToolStatus
-from app.models.startup import StartupProfile, StartupStage
+from app.models.stage import (
+    StageChangeRequest,
+    StageChangeRequestStatus,
+    StageToolProgress,
+    StartupStageHistory,
+    ToolStatus,
+)
+from app.models.startup import StageVerificationStatus, StartupProfile, StartupStage
 from app.models.user import User, UserRole
 from app.schemas.readiness import ReadinessRead
 from app.schemas.stage import (
     StageChange,
+    StageChangeRequestCreate,
+    StageChangeRequestOutcome,
+    StageChangeRequestRead,
+    StageChangeRequestReject,
     StageCriteriaBoard,
     StageHistoryPage,
     StageHistoryRead,
@@ -70,8 +81,18 @@ from app.workers.notification_worker import flush_email_outbox
 
 logger = logging.getLogger(__name__)
 
-# Viewer role is deliberately excluded from writes (5f/5a convention).
+# Viewer role is deliberately excluded from tool writes (5f/5a convention).
 _WRITE_ROLES = frozenset({OrgRole.owner, OrgRole.admin, OrgRole.member})
+# Official stage changes and stage-move requests are restricted to owner/admin.
+_STAGE_CHANGE_ROLES = frozenset({OrgRole.owner, OrgRole.admin})
+_STAGE_ORDER: tuple[StartupStage, ...] = (
+    StartupStage.idea,
+    StartupStage.prototype,
+    StartupStage.early_revenue,
+    StartupStage.growth,
+    StartupStage.mature,
+)
+_MIN_REASON_LEN = 10
 
 
 # 5j D6: the fixed tool vocabulary. Keys are stable; ``name`` and
@@ -251,15 +272,225 @@ async def _stage_of(
     return profile, StartupStage(str(profile.stage))
 
 
-def _history_read(row: StartupStageHistory) -> StageHistoryRead:
+def _stage_label(stage: StartupStage) -> str:
+    return str(stage.value).replace("_", " ").title()
+
+
+def _stage_index(stage: StartupStage) -> int:
+    return _STAGE_ORDER.index(stage)
+
+
+async def _user_names(db: AsyncSession, ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
+    if not ids:
+        return {}
+    rows = await db.execute(select(User.id, User.display_name).where(User.id.in_(ids)))
+    return {uid: name for uid, name in rows.all()}
+
+
+async def _active_mentorships(db: AsyncSession, org_id: uuid.UUID) -> list[Mentorship]:
+    return list(
+        (
+            await db.execute(
+                select(Mentorship).where(
+                    Mentorship.startup_org_id == org_id,
+                    Mentorship.status == MentorshipStatus.active,
+                    Mentorship.deleted_at.is_(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+async def _exit_progress(
+    db: AsyncSession, org_id: uuid.UUID, stage: StartupStage
+) -> tuple[int, int]:
+    total = (
+        await db.execute(
+            select(func.count(ReadinessCriterion.id)).where(
+                ReadinessCriterion.is_active.is_(True),
+                ReadinessCriterion.is_exit_criterion.is_(True),
+                ReadinessCriterion.stage == stage,
+            )
+        )
+    ).scalar_one()
+    signed_off = (
+        await db.execute(
+            select(func.count(StartupReadiness.id))
+            .join(
+                ReadinessCriterion,
+                ReadinessCriterion.id == StartupReadiness.criterion_id,
+            )
+            .where(
+                StartupReadiness.org_id == org_id,
+                StartupReadiness.status == ReadinessStatus.signed_off,
+                ReadinessCriterion.is_active.is_(True),
+                ReadinessCriterion.is_exit_criterion.is_(True),
+                ReadinessCriterion.stage == stage,
+            )
+        )
+    ).scalar_one()
+    return total, signed_off
+
+
+def _history_read(
+    row: StartupStageHistory, names: dict[uuid.UUID, str]
+) -> StageHistoryRead:
     return StageHistoryRead(
         id=row.id,
         from_stage=row.from_stage,
         to_stage=row.to_stage,
         changed_by=row.changed_by,
+        changed_by_name=names.get(row.changed_by) if row.changed_by else None,
+        approved_by=row.approved_by,
+        approved_by_name=names.get(row.approved_by) if row.approved_by else None,
+        verification_status=StageVerificationStatus(str(row.verification_status)),
         changed_at=row.changed_at,
         note=row.note,
     )
+
+
+def _request_read(
+    row: StageChangeRequest, names: dict[uuid.UUID, str]
+) -> StageChangeRequestRead:
+    return StageChangeRequestRead(
+        id=row.id,
+        org_id=row.org_id,
+        from_stage=StartupStage(str(row.from_stage)),
+        to_stage=StartupStage(str(row.to_stage)),
+        requested_by=row.requested_by,
+        requested_by_name=names.get(row.requested_by) if row.requested_by else None,
+        reason=row.reason,
+        status=StageChangeRequestStatus(str(row.status)),
+        reviewed_by=row.reviewed_by,
+        reviewed_by_name=names.get(row.reviewed_by) if row.reviewed_by else None,
+        reviewed_mentorship_id=row.reviewed_mentorship_id,
+        review_note=row.review_note,
+        reviewed_at=row.reviewed_at,
+        created_at=row.created_at,
+    )
+
+
+async def _notify_investors_stage_changed(
+    db: AsyncSession,
+    org: Organization,
+    ctx: dict[str, str],
+) -> bool:
+    investor_org_ids = list(
+        (
+            await db.execute(
+                select(InvestorEngagementRequest.investor_org_id)
+                .where(
+                    InvestorEngagementRequest.startup_org_id == org.id,
+                    InvestorEngagementRequest.status == RequestStatus.accepted,
+                )
+                .distinct()
+            )
+        )
+        .scalars()
+        .all()
+    )
+    queued = False
+    for inv_org_id in investor_org_ids:
+        try:
+            await notify(
+                db,
+                "stage_changed",
+                org_id=inv_org_id,
+                org_roles=[OrgRole.owner, OrgRole.admin],
+                role=UserRole.investor,
+                context=ctx,
+                action_url="/investor/startups",
+                entity_type="stage",
+                entity_id=str(org.id),
+            )
+            queued = True
+        except Exception:
+            logger.exception(
+                "Failed to notify investor org=%s for stage change startup=%s",
+                inv_org_id,
+                org.id,
+            )
+    return queued
+
+
+async def _notify_stage_updated(
+    db: AsyncSession,
+    org: Organization,
+    from_stage: StartupStage,
+    to_stage: StartupStage,
+    actor_id: uuid.UUID,
+    active_mentorships: list[Mentorship],
+) -> bool:
+    ctx = {
+        "org_name": org.name,
+        "from_stage": _stage_label(from_stage),
+        "to_stage": _stage_label(to_stage),
+    }
+    queued = False
+    try:
+        await notify(
+            db,
+            "stage_changed",
+            org_id=org.id,
+            org_roles=[OrgRole.owner, OrgRole.admin],
+            exclude_user_ids=[actor_id],
+            role=UserRole.startup,
+            context=ctx,
+            action_url="/startup/stage",
+            entity_type="stage",
+            entity_id=str(org.id),
+        )
+        queued = True
+    except Exception:
+        logger.exception("Failed to notify startup team for stage change org=%s", org.id)
+
+    for m in active_mentorships:
+        if m.mentor_id == actor_id:
+            continue
+        try:
+            await notify(
+                db,
+                "stage_changed",
+                user_ids=[m.mentor_id],
+                org_id=None,
+                role=UserRole.mentor,
+                context=ctx,
+                action_url=f"/mentor/startups/{m.id}/readiness",
+                entity_type="stage",
+                entity_id=str(org.id),
+            )
+            queued = True
+        except Exception:
+            logger.exception(
+                "Failed to notify mentor=%s for stage change mentorship=%s",
+                m.mentor_id,
+                m.id,
+            )
+
+    if await _notify_investors_stage_changed(db, org, ctx):
+        queued = True
+    return queued
+
+
+def _validate_reason_if_needed(
+    current: StartupStage,
+    target: StartupStage,
+    total_criteria: int,
+    signed_off: int,
+    reason: str | None,
+) -> None:
+    is_forward = _stage_index(target) > _stage_index(current)
+    is_incomplete = total_criteria > 0 and signed_off < total_criteria
+    if is_forward and is_incomplete:
+        cleaned = (reason or "").strip()
+        if len(cleaned) < _MIN_REASON_LEN:
+            msg = f"Provide a reason (at least {_MIN_REASON_LEN} characters) when moving forward with incomplete exit criteria."
+            raise validation_error(
+                msg,
+                details=[{"loc": ["body", "reason"], "msg": msg, "type": "value_error"}],
+            )
 
 
 async def change_stage(
@@ -269,14 +500,14 @@ async def change_stage(
     payload: StageChange,
     background_tasks: BackgroundTasks | None = None,
 ) -> StageSummary:
-    """Write the stage and its history row in ONE transaction (5i item 4).
+    """Direct stage update (owner/admin only).
 
-    A no-op (same stage) writes no history row and is not an error: the UI
-    can re-submit the current stage safely. Sign-offs are never touched.
+    Refused with 409 if the startup has an active mentor — use
+    ``request_stage_change`` instead so mentor approval cannot be bypassed.
     """
     org = await organization_service.startup_org_or_404(db, org_id)
     await organization_service.require_membership(
-        db, org.id, user, roles=set(_WRITE_ROLES)
+        db, org.id, user, roles=set(_STAGE_CHANGE_ROLES)
     )
     await _enforce_write_limit(user, "change")
 
@@ -285,82 +516,439 @@ async def change_stage(
     queued_notification = False
 
     if current != payload.stage:
+        mentorships = await _active_mentorships(db, org.id)
+        if mentorships:
+            raise conflict(
+                "Active mentor approval is required. Submit a stage change request.",
+                code="STAGE_APPROVAL_REQUIRED",
+            )
+        total, signed_off = await _exit_progress(db, org.id, current)
+        _validate_reason_if_needed(current, payload.stage, total, signed_off, payload.note)
+
         profile.stage = payload.stage
-        # Same transaction: if this insert fails, the stage change rolls
-        # back too, so history can never miss a real change.
+        profile.stage_verification = StageVerificationStatus.self_reported
         db.add(
             StartupStageHistory(
                 org_id=org.id,
                 from_stage=current,
                 to_stage=payload.stage,
                 changed_by=user.id,
+                approved_by=None,
+                verification_status=StageVerificationStatus.self_reported,
                 changed_at=datetime.now(UTC),
                 note=payload.note,
             )
         )
-        ctx = {
-            "org_name": org.name,
-            "from_stage": str(current.value).replace("_", " ").title(),
-            "to_stage": str(payload.stage.value).replace("_", " ").title(),
-        }
-        try:
-            await notify(
-                db,
-                "stage_changed",
-                org_id=org.id,
-                org_roles=[OrgRole.owner, OrgRole.admin],
-                exclude_user_ids=[user.id],
-                role=UserRole.startup,
-                context=ctx,
-                action_url="/startup/stage",
-                entity_type="stage",
-                entity_id=str(org.id),
-            )
-            queued_notification = True
-        except Exception:
-            logger.exception("Failed to notify startup team for stage change org=%s", org.id)
-
-        active_mentorships = list(
-            (
-                await db.execute(
-                    select(Mentorship).where(
-                        Mentorship.startup_org_id == org.id,
-                        Mentorship.status == MentorshipStatus.active,
-                        Mentorship.deleted_at.is_(None),
-                    )
-                )
-            )
-            .scalars()
-            .all()
+        queued_notification = await _notify_stage_updated(
+            db, org, current, payload.stage, user.id, mentorships
         )
-        for m in active_mentorships:
-            if m.mentor_id == user.id:
-                continue
-            try:
-                await notify(
-                    db,
-                    "stage_changed",
-                    user_ids=[m.mentor_id],
-                    org_id=None,
-                    role=UserRole.mentor,
-                    context=ctx,
-                    action_url=f"/mentor/startups/{m.id}/readiness",
-                    entity_type="stage",
-                    entity_id=str(org.id),
-                )
-                queued_notification = True
-            except Exception:
-                logger.exception(
-                    "Failed to notify mentor=%s for stage change mentorship=%s",
-                    m.mentor_id,
-                    m.id,
-                )
 
     await db.commit()
     if queued_notification and background_tasks is not None:
         background_tasks.add_task(flush_email_outbox)
     await db.refresh(profile)
     return await get_summary(db, org.id)
+
+
+async def request_stage_change(
+    db: AsyncSession,
+    user: User,
+    org_id: uuid.UUID,
+    payload: StageChangeRequestCreate,
+    background_tasks: BackgroundTasks | None = None,
+) -> StageChangeRequestOutcome:
+    """Owner/admin requests a stage move.
+
+    - Same stage -> unchanged no-op.
+    - Active mentor exists -> creates pending ``StageChangeRequest`` and notifies mentors.
+    - No active mentor -> applies directly as ``self_reported``.
+    """
+    org = await organization_service.startup_org_or_404(db, org_id)
+    await organization_service.require_membership(
+        db, org.id, user, roles=set(_STAGE_CHANGE_ROLES)
+    )
+    await _enforce_write_limit(user, "change")
+
+    profile = await _profile_or_create(db, org.id)
+    current = StartupStage(str(profile.stage))
+    if current == payload.stage:
+        return StageChangeRequestOutcome(
+            outcome="unchanged",
+            summary=await get_summary(db, org.id),
+            request=None,
+        )
+
+    total, signed_off = await _exit_progress(db, org.id, current)
+    mentorships = await _active_mentorships(db, org.id)
+    if not mentorships:
+        _validate_reason_if_needed(current, payload.stage, total, signed_off, payload.reason)
+        profile.stage = payload.stage
+        profile.stage_verification = StageVerificationStatus.self_reported
+        db.add(
+            StartupStageHistory(
+                org_id=org.id,
+                from_stage=current,
+                to_stage=payload.stage,
+                changed_by=user.id,
+                approved_by=None,
+                verification_status=StageVerificationStatus.self_reported,
+                changed_at=datetime.now(UTC),
+                note=payload.reason,
+            )
+        )
+        queued = await _notify_stage_updated(
+            db, org, current, payload.stage, user.id, mentorships
+        )
+        await db.commit()
+        if queued and background_tasks is not None:
+            background_tasks.add_task(flush_email_outbox)
+        await db.refresh(profile)
+        return StageChangeRequestOutcome(
+            outcome="updated_self_reported",
+            summary=await get_summary(db, org.id),
+            request=None,
+        )
+
+    is_forward = _stage_index(payload.stage) > _stage_index(current)
+    if is_forward and total > 0 and signed_off < total:
+        raise conflict(
+            f"Complete all {total} exit criteria for {_stage_label(current)} before requesting mentor approval ({signed_off}/{total} approved).",
+            code="EXIT_CRITERIA_INCOMPLETE",
+        )
+
+    existing_pending = (
+        await db.execute(
+            select(StageChangeRequest.id).where(
+                StageChangeRequest.org_id == org.id,
+                StageChangeRequest.status == StageChangeRequestStatus.pending,
+            )
+        )
+    ).first()
+    if existing_pending is not None:
+        raise conflict(
+            "A stage change request is already pending mentor approval.",
+            code="STAGE_REQUEST_EXISTS",
+        )
+
+    req = StageChangeRequest(
+        org_id=org.id,
+        from_stage=current,
+        to_stage=payload.stage,
+        requested_by=user.id,
+        reason=payload.reason,
+        status=StageChangeRequestStatus.pending,
+    )
+    db.add(req)
+    await db.flush()
+
+    ctx = {
+        "org_name": org.name,
+        "from_stage": _stage_label(current),
+        "to_stage": _stage_label(payload.stage),
+    }
+    queued = False
+    for m in mentorships:
+        if m.mentor_id == user.id:
+            continue
+        try:
+            await notify(
+                db,
+                "stage_change_requested",
+                user_ids=[m.mentor_id],
+                org_id=None,
+                role=UserRole.mentor,
+                context=ctx,
+                action_url=f"/mentor/startups/{m.id}/readiness",
+                entity_type="stage_request",
+                entity_id=str(req.id),
+            )
+            queued = True
+        except Exception:
+            logger.exception(
+                "Failed to notify mentor=%s for stage request=%s", m.mentor_id, req.id
+            )
+
+    await db.commit()
+    if queued and background_tasks is not None:
+        background_tasks.add_task(flush_email_outbox)
+    await db.refresh(req)
+    names = await _user_names(db, {user.id})
+    return StageChangeRequestOutcome(
+        outcome="pending_mentor_approval",
+        summary=await get_summary(db, org.id),
+        request=_request_read(req, names),
+    )
+
+
+async def list_stage_requests(
+    db: AsyncSession, user: User, org_id: uuid.UUID
+) -> list[StageChangeRequestRead]:
+    org = await organization_service.startup_org_or_404(db, org_id)
+    await organization_service.require_membership(db, org.id, user)
+    rows = list(
+        (
+            await db.execute(
+                select(StageChangeRequest)
+                .where(StageChangeRequest.org_id == org.id)
+                .order_by(StageChangeRequest.created_at.desc())
+                .limit(20)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    ids = {
+        uid
+        for r in rows
+        for uid in (r.requested_by, r.reviewed_by)
+        if uid is not None
+    }
+    names = await _user_names(db, ids)
+    return [_request_read(r, names) for r in rows]
+
+
+async def cancel_stage_request(
+    db: AsyncSession,
+    user: User,
+    org_id: uuid.UUID,
+    request_id: uuid.UUID,
+    background_tasks: BackgroundTasks | None = None,
+) -> StageChangeRequestRead:
+    org = await organization_service.startup_org_or_404(db, org_id)
+    await organization_service.require_membership(
+        db, org.id, user, roles=set(_STAGE_CHANGE_ROLES)
+    )
+    req = (
+        await db.execute(
+            select(StageChangeRequest).where(
+                StageChangeRequest.id == request_id,
+                StageChangeRequest.org_id == org.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if req is None:
+        raise not_found("Stage change request not found.")
+    if req.status != StageChangeRequestStatus.pending:
+        raise conflict("Only pending requests can be cancelled.", code="INVALID_STATE")
+
+    req.status = StageChangeRequestStatus.cancelled
+    req.reviewed_at = datetime.now(UTC)
+
+    mentorships = await _active_mentorships(db, org.id)
+    ctx = {
+        "org_name": org.name,
+        "from_stage": _stage_label(StartupStage(str(req.from_stage))),
+        "to_stage": _stage_label(StartupStage(str(req.to_stage))),
+    }
+    queued = False
+    for m in mentorships:
+        try:
+            await notify(
+                db,
+                "stage_change_cancelled",
+                user_ids=[m.mentor_id],
+                org_id=None,
+                role=UserRole.mentor,
+                context=ctx,
+                action_url=f"/mentor/startups/{m.id}/readiness",
+                entity_type="stage_request",
+                entity_id=str(req.id),
+            )
+            queued = True
+        except Exception:
+            logger.exception("Failed to notify mentor=%s for cancel=%s", m.mentor_id, req.id)
+
+    await db.commit()
+    if queued and background_tasks is not None:
+        background_tasks.add_task(flush_email_outbox)
+    await db.refresh(req)
+    ids = {uid for uid in (req.requested_by, req.reviewed_by) if uid is not None}
+    return _request_read(req, await _user_names(db, ids))
+
+
+async def _require_active_mentor_for_request(
+    db: AsyncSession, mentorship_id: uuid.UUID, user: User
+) -> Mentorship:
+    m = (
+        await db.execute(
+            select(Mentorship).where(
+                Mentorship.id == mentorship_id, Mentorship.deleted_at.is_(None)
+            )
+        )
+    ).scalar_one_or_none()
+    if m is None:
+        raise not_found("Mentorship not found.")
+    if m.mentor_id != user.id:
+        raise forbidden("Only the mentor on this mentorship can review stage requests.")
+    if m.status != MentorshipStatus.active:
+        raise conflict("Stage review requires an active mentorship.", code="INVALID_STATE")
+    return m
+
+
+async def list_mentor_stage_requests(
+    db: AsyncSession, user: User, mentorship_id: uuid.UUID
+) -> list[StageChangeRequestRead]:
+    m = await _require_active_mentor_for_request(db, mentorship_id, user)
+    rows = list(
+        (
+            await db.execute(
+                select(StageChangeRequest)
+                .where(StageChangeRequest.org_id == m.startup_org_id)
+                .order_by(StageChangeRequest.created_at.desc())
+                .limit(20)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    ids = {
+        uid
+        for r in rows
+        for uid in (r.requested_by, r.reviewed_by)
+        if uid is not None
+    }
+    names = await _user_names(db, ids)
+    return [_request_read(r, names) for r in rows]
+
+
+async def approve_stage_request(
+    db: AsyncSession,
+    user: User,
+    mentorship_id: uuid.UUID,
+    request_id: uuid.UUID,
+    background_tasks: BackgroundTasks | None = None,
+) -> StageChangeRequestRead:
+    m = await _require_active_mentor_for_request(db, mentorship_id, user)
+    req = (
+        await db.execute(
+            select(StageChangeRequest).where(
+                StageChangeRequest.id == request_id,
+                StageChangeRequest.org_id == m.startup_org_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if req is None:
+        raise not_found("Stage change request not found.")
+    if req.status != StageChangeRequestStatus.pending:
+        raise conflict("This stage change request is no longer pending.", code="INVALID_STATE")
+
+    org = await organization_service.startup_org_or_404(db, m.startup_org_id)
+    profile = await _profile_or_create(db, org.id)
+    now = datetime.now(UTC)
+
+    profile.stage = StartupStage(str(req.to_stage))
+    profile.stage_verification = StageVerificationStatus.verified
+
+    req.status = StageChangeRequestStatus.approved
+    req.reviewed_by = user.id
+    req.reviewed_mentorship_id = m.id
+    req.reviewed_at = now
+
+    db.add(
+        StartupStageHistory(
+            org_id=org.id,
+            from_stage=StartupStage(str(req.from_stage)),
+            to_stage=StartupStage(str(req.to_stage)),
+            changed_by=req.requested_by,
+            approved_by=user.id,
+            verification_status=StageVerificationStatus.verified,
+            changed_at=now,
+            note=req.reason,
+        )
+    )
+
+    ctx = {
+        "org_name": org.name,
+        "from_stage": _stage_label(StartupStage(str(req.from_stage))),
+        "to_stage": _stage_label(StartupStage(str(req.to_stage))),
+        "reviewer_name": user.display_name or "Your mentor",
+    }
+    queued = False
+    try:
+        await notify(
+            db,
+            "stage_change_approved",
+            org_id=org.id,
+            org_roles=[OrgRole.owner, OrgRole.admin],
+            role=UserRole.startup,
+            context=ctx,
+            action_url="/startup/stage",
+            entity_type="stage_request",
+            entity_id=str(req.id),
+        )
+        queued = True
+    except Exception:
+        logger.exception("Failed to notify startup for stage approval req=%s", req.id)
+
+    if await _notify_investors_stage_changed(db, org, ctx):
+        queued = True
+
+    await db.commit()
+    if queued and background_tasks is not None:
+        background_tasks.add_task(flush_email_outbox)
+    await db.refresh(req)
+    ids = {uid for uid in (req.requested_by, req.reviewed_by) if uid is not None}
+    return _request_read(req, await _user_names(db, ids))
+
+
+async def reject_stage_request(
+    db: AsyncSession,
+    user: User,
+    mentorship_id: uuid.UUID,
+    request_id: uuid.UUID,
+    payload: StageChangeRequestReject,
+    background_tasks: BackgroundTasks | None = None,
+) -> StageChangeRequestRead:
+    m = await _require_active_mentor_for_request(db, mentorship_id, user)
+    req = (
+        await db.execute(
+            select(StageChangeRequest).where(
+                StageChangeRequest.id == request_id,
+                StageChangeRequest.org_id == m.startup_org_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if req is None:
+        raise not_found("Stage change request not found.")
+    if req.status != StageChangeRequestStatus.pending:
+        raise conflict("This stage change request is no longer pending.", code="INVALID_STATE")
+
+    org = await organization_service.startup_org_or_404(db, m.startup_org_id)
+    req.status = StageChangeRequestStatus.rejected
+    req.reviewed_by = user.id
+    req.reviewed_mentorship_id = m.id
+    req.review_note = payload.reason
+    req.reviewed_at = datetime.now(UTC)
+
+    ctx = {
+        "org_name": org.name,
+        "from_stage": _stage_label(StartupStage(str(req.from_stage))),
+        "to_stage": _stage_label(StartupStage(str(req.to_stage))),
+        "reviewer_name": user.display_name or "Your mentor",
+    }
+    queued = False
+    try:
+        await notify(
+            db,
+            "stage_change_rejected",
+            org_id=org.id,
+            org_roles=[OrgRole.owner, OrgRole.admin],
+            role=UserRole.startup,
+            context=ctx,
+            action_url="/startup/stage",
+            entity_type="stage_request",
+            entity_id=str(req.id),
+        )
+        queued = True
+    except Exception:
+        logger.exception("Failed to notify startup for stage reject req=%s", req.id)
+
+    await db.commit()
+    if queued and background_tasks is not None:
+        background_tasks.add_task(flush_email_outbox)
+    await db.refresh(req)
+    ids = {uid for uid in (req.requested_by, req.reviewed_by) if uid is not None}
+    return _request_read(req, await _user_names(db, ids))
 
 
 async def get_summary(db: AsyncSession, org_id: uuid.UUID) -> StageSummary:
@@ -387,39 +975,27 @@ async def get_summary(db: AsyncSession, org_id: uuid.UUID) -> StageSummary:
         ).scalar_one()
         since = profile.created_at if not has_any else None
 
-    total = (
+    total, signed_off = await _exit_progress(db, org_id, stage)
+    mentorships = await _active_mentorships(db, org_id)
+    pending_id = (
         await db.execute(
-            select(func.count(ReadinessCriterion.id)).where(
-                ReadinessCriterion.is_active.is_(True),
-                ReadinessCriterion.is_exit_criterion.is_(True),
-                ReadinessCriterion.stage == stage,
+            select(StageChangeRequest.id).where(
+                StageChangeRequest.org_id == org_id,
+                StageChangeRequest.status == StageChangeRequestStatus.pending,
             )
         )
-    ).scalar_one()
-    signed_off = (
-        await db.execute(
-            select(func.count(StartupReadiness.id))
-            .join(
-                ReadinessCriterion,
-                ReadinessCriterion.id == StartupReadiness.criterion_id,
-            )
-            .where(
-                StartupReadiness.org_id == org_id,
-                StartupReadiness.status == ReadinessStatus.signed_off,
-                ReadinessCriterion.is_active.is_(True),
-                ReadinessCriterion.is_exit_criterion.is_(True),
-                ReadinessCriterion.stage == stage,
-            )
-        )
-    ).scalar_one()
+    ).scalar_one_or_none()
 
     return StageSummary(
         org_id=org_id,
         stage=stage,
+        stage_verification=StageVerificationStatus(str(profile.stage_verification)),
         in_stage_since=since,
         exit_criteria_total=total,
         exit_criteria_signed_off=signed_off,
         readiness_pct=profile.readiness_score,
+        has_active_mentor=bool(mentorships),
+        pending_request_id=pending_id,
     )
 
 
@@ -453,8 +1029,15 @@ async def list_history(
         .scalars()
         .all()
     )
+    actor_ids = {
+        uid
+        for row in rows
+        for uid in (row.changed_by, row.approved_by)
+        if uid is not None
+    }
+    names = await _user_names(db, actor_ids)
     return StageHistoryPage(
-        items=[_history_read(row) for row in rows],
+        items=[_history_read(row, names) for row in rows],
         total=total,
         limit=limit,
         offset=offset,

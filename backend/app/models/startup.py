@@ -52,6 +52,14 @@ class StartupStage(enum.StrEnum):
     mature = "mature"
 
 
+class StageVerificationStatus(enum.StrEnum):
+    """Whether the startup's current stage has been verified or self-reported."""
+
+    self_reported = "self_reported"
+    verified = "verified"
+    admin_verified = "admin_verified"
+
+
 class ProfileVisibility(enum.StrEnum):
     """Who may discover the startup profile (schema.sql CHECK values)."""
 
@@ -77,6 +85,12 @@ class StartupProfile(Base):
         nullable=False,
         default=StartupStage.idea,
         server_default="idea",
+    )
+    stage_verification: Mapped[StageVerificationStatus] = mapped_column(
+        String(24),
+        nullable=False,
+        default=StageVerificationStatus.self_reported,
+        server_default="self_reported",
     )
     sector: Mapped[str | None] = mapped_column(Text, nullable=True)
     business_model: Mapped[str | None] = mapped_column(Text, nullable=True)
