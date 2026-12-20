@@ -27,6 +27,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 PASSWORD = "Str0ng!Password99"
 GOAL = "Help us sharpen pricing and the go-to-market motion"
@@ -1138,3 +1139,45 @@ async def test_only_opposite_side_can_confirm_after_schedule_or_reschedule(
     assert (
         await client.post(f"/api/v1/sessions/{sid}/confirm", headers=ctx["mentor"]["headers"])
     ).status_code == 200
+
+
+async def test_session_stays_joinable_after_duration_until_mentor_ends(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.models.session import MentoringSession
+
+    ctx = await _pair(client, "overrun")
+    created = await client.post(
+        f"/api/v1/mentorships/{ctx['mid']}/sessions",
+        json={"scheduled_at": _at(6), "duration_min": 45},
+        headers=ctx["mentor"]["headers"],
+    )
+    assert created.status_code == 201, created.text
+    sid = created.json()["id"]
+    assert (
+        await client.post(f"/api/v1/sessions/{sid}/confirm", headers=ctx["founder"]["headers"])
+    ).status_code == 200
+
+    # Simulate a 45-minute session that started 2 hours ago (well past 45 min).
+    row = await db_session.get(MentoringSession, uuid.UUID(sid))
+    assert row is not None
+    row.scheduled_at = datetime.now(UTC) - timedelta(hours=2)
+    await db_session.commit()
+
+    still_open = (
+        await client.get(f"/api/v1/sessions/{sid}", headers=ctx["mentor"]["headers"])
+    ).json()
+    assert still_open["status"] == "confirmed"
+    assert still_open["can_join"] is True
+
+    # Once the mentor completes/ends the session, joining closes.
+    ended = await client.post(
+        f"/api/v1/sessions/{sid}/complete",
+        json={"summary": "Extended session wrapped up by mentor."},
+        headers=ctx["mentor"]["headers"],
+    )
+    assert ended.status_code == 200, ended.text
+    assert ended.json()["status"] == "completed"
+    assert ended.json()["can_join"] is False

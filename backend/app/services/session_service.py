@@ -260,15 +260,15 @@ async def _same_mentorship_conflict(
     return (await db.execute(stmt)).first() is not None
 
 
-def _can_join(status: str, scheduled_at: datetime, duration_min: int) -> bool:
+def _can_join(status: str, scheduled_at: datetime, _duration_min: int) -> bool:
+    """Confirmed sessions stay joinable from 10 min before start until ended."""
     if status != SessionStatus.confirmed.value:
         return False
     now = datetime.now(UTC)
     start = _aware(scheduled_at)
     if start is None:  # pragma: no cover - scheduled_at is NOT NULL
         return False
-    end = start + timedelta(minutes=duration_min)
-    return start - timedelta(minutes=JOIN_WINDOW_MINUTES) <= now <= end
+    return now >= start - timedelta(minutes=JOIN_WINDOW_MINUTES)
 
 
 async def _as_read(
